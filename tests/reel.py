@@ -52,6 +52,9 @@ def panel(): return any(z[0] == 'panneau' for z in zones())
 def close(): key(27); time.sleep(0.6); (key(27), time.sleep(0.6)) if panel() else None
 
 def start(): return subprocess.Popen([str(EXE)], env=ENV)
+# une app avec une icône cachée
+ico = subprocess.Popen(['powershell', '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Text = 'Essai AyBar'; $n.Visible = $true; [System.Windows.Forms.Application]::Run()"])
+time.sleep(4)
 p = start()
 check('la barre apparaît', until(lambda: zone('Open(Start)', 'barre'), 15))
 time.sleep(3)
@@ -62,6 +65,7 @@ for i, (act, name) in enumerate([('Open(Start)', 'demarrer'), ('Open(Folder', 'd
     click(z); time.sleep(0.6)
     check(f'panneau {name} ouvert', until(panel, 3))
     shot(f'{i + 2:02}-{name}')
+    if name == 'systeme': check('icônes cachées reprises', zone('Tray(', 'panneau'))
     click(z)
     check(f'panneau {name} refermé par le même clic', until(lambda: not panel(), 3))
 # recherche : calcul, puis app
@@ -115,6 +119,7 @@ check('menu de la barre', z)
 if z: click(z)
 check('quitter : AyBar s\'arrête', until(lambda: p.poll() is not None, 5)); check('quitter : la barre de Windows revient', until(tray, 5))
 if p.poll() is None: p.kill()
+ico.kill()
 log = (DIR / 'aybar.log').read_text(encoding='utf8'); print(log)
 check('journal sans erreur', 'ERREUR' not in log)
 print(f'{len(bad)} échec(s)'); sys.exit(bool(bad))

@@ -82,6 +82,7 @@ pub fn start(ui: &mut Ui, a: &App, c: R) -> f32 {
     let bw = 36.;
     ui.button(r(c.x, y, ui.button_w("Réglages", true), bw), "Réglages", Some(ic::GEAR_SIX), Kind::Ghost, Act::Open(Panel::Settings));
     let mut x = c.right() - bw;
+    ui.icon_btn(r(x - 4. * (bw + 4.) - 8., y, bw, bw), ic::TRASH, "Ouvrir la corbeille", Act::OpenUrl("shell:RecycleBinFolder".into()));
     for (i, tip, act) in [(ic::POWER, "Éteindre", Act::Shutdown), (ic::ARROW_CLOCKWISE, "Redémarrer", Act::Restart), (ic::MOON, "Mettre en veille", Act::Sleep), (ic::LOCK, "Verrouiller", Act::Lock)] {
         ui.icon_btn(r(x, y, bw, bw), i, tip, act);
         x -= bw + 4.;

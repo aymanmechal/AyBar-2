@@ -68,6 +68,7 @@ pub fn demo(real: bool) -> App {
     a.accounts = vec![Account { name: "Perso".into(), plan: "Max 5x".into(), limits: vec![lim("Session", 0.42, 7800, 18000), lim("Semaine", 0.71, 190000, 604800)], error: String::new() }, Account { name: "Compte 2".into(), plan: "Pro".into(), limits: vec![lim("Session", 0.08, 15000, 18000), lim("Semaine", 0.93, 86400 * 3, 604800)], error: String::new() }];
     a.clips = Some(vec![Clip::Text("https://github.com/aymanmechal/AyBar".into()), Clip::Text("On se retrouve à 20 h devant le cinéma, je prends les places et tu ramènes à manger pour tout le monde ?".into()), Clip::Text("#FF6B45".into())]);
     a.index = ["Audacity", "Bloc-notes", "Calculatrice", "Discord", "Everything", "Explorateur de fichiers", "Figma", "Google Chrome", "OBS Studio", "Paint", "Paramètres", "Spotify", "Steam", "Terminal", "Visual Studio Code"].iter().map(|n| (n.to_string(), format!("x:{n}"))).collect();
+    a.tray = (0..6).map(|i| { let c = FOLDERS[i * 3].0.to_le_bytes(); (format!("t{i}"), format!("App {i}"), Img::new(1, 1, vec![c[0], c[1], c[2], 255])) }).collect();
     a
 }
 struct Shot<'a> { g: std::rc::Rc<Gfx>, dir: &'a Path, scale: f32 }

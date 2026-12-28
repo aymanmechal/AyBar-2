@@ -34,7 +34,7 @@ pub enum Act {
     Month(i32), Day(Day),
     Clip(usize), ClipClear, Kill(u32),
     Set(&'static str, String), Tile(usize), TileMove(usize, i32),
-    Desktop, TaskView, Notifs, Lock, Sleep, Restart, Shutdown, Quit, ThemeWin,
+    Desktop, TaskView, Tray(String), Awake, Notifs, Lock, Sleep, Restart, Shutdown, Quit, ThemeWin,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -109,6 +109,11 @@ pub struct App {
     pub recent: Vec<isize>,
     /// AyBar 1 tourne : on ne touche pas à la barre de Windows.
     pub v1: bool,
+    /// Icônes cachées : clé, texte, image.
+    pub tray: Vec<(String, String, Rc<Img>)>,
+    /// Pastille posée par une app sur son icône (messages non lus), par fenêtre.
+    pub badges: HashMap<isize, Rc<Img>>,
+    pub awake: bool,
 }
 impl App {
     pub fn new(cfg: Config) -> App {
@@ -116,7 +121,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, pick: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            focus: None, month: Default::default(), day: Default::default(), tab: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false,
+            focus: None, month: Default::default(), day: Default::default(), tab: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }

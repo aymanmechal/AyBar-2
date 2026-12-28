@@ -16,6 +16,8 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
         (if dark { ic::MOON } else { ic::SUN }, if dark { "Sombre".into() } else { "Clair".to_string() }, "Tout Windows".into(), dark, Act::ThemeWin),
         (ic::BLUETOOTH, "Bluetooth".into(), "Ouvrir les réglages".into(), false, Act::OpenUrl("ms-settings:bluetooth".into())),
         (ic::BELL, "Notifications".into(), "Voir le centre".into(), false, Act::Notifs),
+        (ic::COFFEE, "Rester éveillé".into(), if a.awake { "Pas de veille" } else { "Veille normale" }.into(), a.awake, Act::Awake),
+        (ic::CAMERA, "Capture".into(), "Une zone de l'écran".into(), false, Act::OpenUrl("ms-screenclip:".into())),
     ];
     for (i, (icon, title, sub, on, act)) in cells.into_iter().enumerate() {
         let b = r(c.x + (i % 2) as f32 * (hw + S2), y + (i / 2) as f32 * (60. + S2), hw, 60.);
@@ -28,7 +30,22 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.text(&sub, r(ib.right() + 10., b.cy() + 0.5, b.right() - ib.right() - 16., 16.), Font::Text, 11.5, t.muted);
         ui.hit(b, act);
     }
-    y += 2. * (60. + S2) + S2;
+    y += 3. * (60. + S2) + S2;
+    if !a.tray.is_empty() {
+        y = ui.section(c.x, y, c.w, "Icônes cachées");
+        let per = 8;
+        let rows = a.tray.len().div_ceil(per).min(3);
+        let b = r(c.x, y, c.w, rows as f32 * 40. + 8.);
+        ui.card(b);
+        let step = (b.w - 8.) / per as f32;
+        for (i, (k, tip, im)) in a.tray.iter().take(per * 3).enumerate() {
+            let q = r(b.x + 4. + (i % per) as f32 * step, b.y + 4. + (i / per) as f32 * 40., step, 40.).pad(1., 1.);
+            ui.row_bg(key(k, 0), q, false);
+            ui.c.image(im, r(q.cx() - 10., q.cy() - 10., 20., 20.), 0., 1.);
+            ui.hit_tip(q, Act::Tray(k.clone()), tip);
+        }
+        y = b.bottom() + S4;
+    }
     y = ui.section(c.x, y, c.w, "Son");
     let au = &a.audio;
     let rows = 1 + (!au.mic_name.is_empty()) as usize;

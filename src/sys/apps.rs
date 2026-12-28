@@ -56,6 +56,7 @@ fn target(lnk: &str) -> Option<String> {
 }
 /// Icône en `s` pixels. Lent (disque) : à appeler hors du fil de l'interface.
 pub fn pixels(p: &str, s: i32) -> Option<(u32, u32, Vec<u8>)> {
+    if p.is_empty() { return None; }
     unsafe {
         let src = if p.to_lowercase().ends_with(".lnk") { target(p).filter(|t| std::path::Path::new(t).exists()).unwrap_or(p.into()) } else { p.into() };
         let it: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(&src), None).ok()?;
@@ -89,6 +90,17 @@ unsafe fn bitmap(b: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
         return Some((s as u32, s as u32, o));
     }
     Some((w as u32, h as u32, px))
+}
+/// Icône déjà chargée par une app.
+pub fn hicon(h: isize) -> Option<(u32, u32, Vec<u8>)> {
+    unsafe {
+        let mut i = ICONINFO::default();
+        GetIconInfo(HICON(h as _), &mut i).ok()?;
+        let r = if i.hbmColor.is_invalid() { None } else { bitmap(i.hbmColor) };
+        let _ = DeleteObject(i.hbmColor.into());
+        let _ = DeleteObject(i.hbmMask.into());
+        r
+    }
 }
 pub fn icon(p: &str, s: i32) -> Option<Rc<Img>> { pixels(p, s).map(|(w, h, px)| Img::new(w, h, px)) }
 

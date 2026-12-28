@@ -11,7 +11,7 @@ type Px = (u32, u32, Vec<u8>);
 pub enum Msg {
     Icon(String, Option<Px>), Index(Vec<(String, String)>),
     Audio(Audio), Media(Option<Media>), Art(Option<Px>), Net(Net), Cpu(f32), Ram(f64, f64), Disks(Vec<(String, f64, f64)>), Procs(Vec<Proc>), Battery(Option<(u8, bool)>),
-    City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), Files(String, Option<Vec<files::File>>),
+    City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), Files(String, Option<Vec<files::File>>), Tray(Vec<(String, String, Option<Px>)>), Badge(isize, Option<Px>),
 }
 /// Demandes au fil « système ».
 pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), Media(i32), Watch(Watch), ClipPut(String), ClipClear }
@@ -20,13 +20,22 @@ pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(Strin
 pub struct Watch { pub mix: bool, pub procs: bool, pub clips: bool, pub calm: bool }
 pub enum Slow { Weather(Option<City>, String), Ai, Wall }
 
-pub struct Work { pub ask: Sender<Ask>, pub icons: Sender<Option<String>>, pub slow: Sender<Slow>, pub files: Sender<String>, pub rx: Receiver<Msg> }
+pub struct Work { pub ask: Sender<Ask>, pub icons: Sender<Option<String>>, pub slow: Sender<Slow>, pub files: Sender<String>, pub rx: Receiver<Msg>, out: Out }
 
 #[derive(Clone)]
 struct Out { tx: Sender<Msg>, h: isize }
 impl Out { fn send(&self, m: Msg) { if self.tx.send(m).is_ok() { unsafe { let _ = PostMessageW(Some(HWND(self.h as _)), WM_APP, WPARAM(0), LPARAM(0)); } } } }
 
 fn thread(f: impl FnOnce() + Send + 'static) { let _ = std::thread::Builder::new().stack_size(512 << 10).spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); } f() }); }
+
+/// Icônes cachées et pastilles, une fois la barre de Windows remplacée.
+pub fn tray(w: &Work) {
+    let o = w.out.clone();
+    super::tray::start(Box::new(move |e| o.send(match e {
+        super::tray::Event::Icons(l) => Msg::Tray(l.into_iter().map(|i| (i.key.clone(), if i.tip.is_empty() { super::stats::nice(&super::tray::app_of(&i)) } else { i.tip.clone() }, i.px)).collect()),
+        super::tray::Event::Badge(h, p) => Msg::Badge(h, p),
+    })));
+}
 
 /// `h` : fenêtre réveillée à chaque message.
 pub fn start(h: isize) -> Work {
@@ -50,13 +59,14 @@ pub fn start(h: isize) -> Work {
             }
         }
     });
+    let o = out.clone();
     thread(move || {
         while let Ok(mut q) = files_rx.recv() {
             while let Ok(n) = files_rx.recv_timeout(Duration::from_millis(60)) { q = n; } // seulement la dernière frappe
-            out.send(Msg::Files(q.clone(), files::search(&q, 30)));
+            o.send(Msg::Files(q.clone(), files::search(&q, 30)));
         }
     });
-    Work { ask, icons, slow, files: files_tx, rx }
+    Work { ask, icons, slow, files: files_tx, rx, out }
 }
 
 /// N'envoie une valeur que si elle a changé.

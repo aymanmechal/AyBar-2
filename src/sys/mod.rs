@@ -9,6 +9,7 @@ pub mod media;
 pub mod net;
 pub mod shell;
 pub mod stats;
+pub mod tray;
 pub mod wall;
 pub mod weather;
 pub mod windows;

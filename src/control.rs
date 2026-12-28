@@ -51,6 +51,7 @@ impl Core {
             shell::guard(s);
             shell::hide_taskbar();
             self.taskbar = Some(s);
+            tray(&self.work);
         } else if !want { if let Some(s) = self.taskbar.take() { shell::show_taskbar(s); } }
         if !want { self.a.cfg.replace = self.a.cfg.replace && (self.a.v1 || self.try_only); }
     }
@@ -178,6 +179,8 @@ impl Core {
             Msg::Ai(l) => a.accounts = l,
             Msg::Wall(c) => a.wall = c,
             Msg::Clips(l) => a.clips = l.map(|l| l.into_iter().map(|(_, r)| match r { Raw::Text(s) => Clip::Text(s), Raw::Image(w, h, p) => Clip::Image(Img::new(w, h, p)) }).collect()),
+            Msg::Tray(l) => a.tray = l.into_iter().filter_map(|(k, t, p)| Some((k, t, img(p)?))).collect(),
+            Msg::Badge(h, p) => { match img(p) { Some(i) => { a.badges.insert(h, i); } None => { a.badges.remove(&h); } } }
             Msg::Files(q, l) => {
                 if q != a.search.text.trim() { return; }
                 a.no_everything = l.is_none();
@@ -301,6 +304,7 @@ impl Core {
         let sx = on.map(|i| self.bars[i].screen.left + x as i32).or(self.pop.as_ref().map(|p| p.x)).unwrap_or(0);
         let bar = on.or(self.pop.as_ref().map(|p| p.bar)).or(self.tip.as_ref().map(|t| t.bar)).unwrap_or(0);
         match b {
+            1 if matches!(act, Act::Tray(_)) => { if let Act::Tray(k) = act { self.close(); crate::sys::tray::click(&k, true); } }
             1 => { if let Some(m) = self.menu(&act, on.is_some()) { self.open(Panel::Menu(m), sx, bar); } }
             2 => match act { Act::App(k) => self.launch(&k), Act::Window(w) => wins::close(w), _ => {} },
             _ => {
@@ -644,6 +648,8 @@ impl Core {
             Act::TaskView => { self.close(); shell::keys(&[VK_LWIN.0, VK_TAB.0]); }
             Act::Notifs => { self.close(); shell::keys(&[VK_LWIN.0, VK_N.0]); }
             Act::ThemeWin => { let d = !self.a.dark(); shell::set_dark(d); self.a.dark_win = d; if self.a.cfg.mode != "auto" { self.a.cfg.mode = "auto".into(); self.save(); } }
+            Act::Tray(k) => { self.close(); crate::sys::tray::click(&k, false); }
+            Act::Awake => { self.a.awake = !self.a.awake; shell::awake(self.a.awake); }
             Act::Lock => { self.close(); shell::lock(); }
             Act::Sleep => { self.close(); shell::sleep(); }
             Act::Restart | Act::Shutdown => {

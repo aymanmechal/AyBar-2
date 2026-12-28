@@ -87,6 +87,8 @@ pub fn keys(k: &[u16]) {
     let l: Vec<INPUT> = k.iter().map(|v| ev(*v, false)).chain(k.iter().rev().map(|v| ev(*v, true))).collect();
     unsafe { SendInput(&l, size_of::<INPUT>() as i32); }
 }
+/// Empêche l'écran et le PC de se mettre en veille.
+pub fn awake(on: bool) { unsafe { SetThreadExecutionState(if on { ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS }); } }
 pub fn lock() { unsafe { let _ = windows::Win32::System::Shutdown::LockWorkStation(); } }
 pub fn sleep() { unsafe { let _ = SetSuspendState(false, false, false); } }
 /// Passe par `shutdown.exe` : pas de droit spécial à demander, et les apps peuvent retenir l'arrêt pour enregistrer.

@@ -228,6 +228,9 @@ impl Bar<'_, '_> {
                     self.ui.c.with(z, (box_.cx(), box_.cy()), (dx, dy), |cv| folder_icon(cv, &t, col, &ims, box_));
                 }
             }
+            // pastille de l'app (messages non lus)
+            let wk = match slot { Slot::App { key, .. } => vec![key.clone()], Slot::Folder(f) => App::keys_in(f) };
+            if let Some(im) = a.wins.iter().filter(|w| wk.contains(&w.key)).find_map(|w| a.badges.get(&w.hwnd)) { self.ui.c.image(im, r(box_.right() - 11., box_.y - 4. + dy, 16., 16.), 0., 1.); }
             // fenêtres ouvertes : un trait si l'app est devant, sinon un point par fenêtre (3 au plus)
             let (cnt, front) = match slot {
                 Slot::App { key, .. } => { let w = a.wins_of(key); (w.len(), w.iter().any(|w| w.hwnd == a.active)) }
