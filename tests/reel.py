@@ -163,14 +163,14 @@ check('tâche datée enregistrée', len(todo) == 1 and todo[0]['text'] == 'Denti
 todos = lambda: json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
 click(zone('Todo(1)', 'barre')); check('tâche cochée dans la barre', until(lambda: todos()[0]['done'] and not panel(), 4), todos()); click(zone('Open(Todos)', 'barre')); click(zone('Todo(1)', 'panneau')); check('tâche décochée', until(lambda: not todos()[0]['done'], 4)); close()
 # minuteur tapé, mis en pause depuis la barre
-click(zone('Open(Timer)', 'barre')); text('12 min'); time.sleep(0.3); shot('67-minuteur'); key(13); time.sleep(0.6); check('minuteur tapé', zone('TimerStop', 'panneau')); close(); click(zone('TimerToggle', 'barre')); time.sleep(0.4); shot('68-pause'); click(zone('Open(Timer)', 'barre')); click(zone('TimerStop', 'panneau')); close()
+click(zone('Open(Timer)', 'barre')); text('12 min'); time.sleep(0.3); shot('67-minuteur'); key(13); time.sleep(0.6); check('minuteur tapé', until(lambda: zone('TimerStop', 'panneau'))); close(); click(zone('TimerToggle', 'barre')); time.sleep(0.4); shot('68-pause'); click(zone('Open(Timer)', 'barre')); click(zone('TimerStop', 'panneau')); close()
 # pense-bête : un clic, on écrit, il est encore là ensuite ; puis gardé en note
 pb = lambda: json.loads((DIR / 'pense-bete.json').read_text(encoding='utf8')) if (DIR / 'pense-bete.json').exists() else None
 click(zone('Open(Postit)', 'barre')); text('code 48'); key(13); text('suite'); time.sleep(0.4); shot('69-pense-bete'); close(); check('pense-bête gardé', until(lambda: pb() == 'code 48\nsuite', 4), pb())
 click(zone('Open(Postit)', 'barre')); text(' et fin'); click(zone('PostitClear', 'panneau')); close(); check('pense-bête effacé', until(lambda: pb() == '', 4), pb()); click(zone('Restore', 'barre')); check('pense-bête rendu', until(lambda: pb() == 'code 48\nsuite et fin', 4), pb())
 click(zone('Open(Postit)', 'barre')); click(zone('PostitKeep', 'panneau')); check('gardé en note', until(lambda: (OUT / 'notes' / 'code 48.md').exists() and pb() == '', 5), pb()); close()
 # chronomètre : lancé, il compte, puis arrêté
-click(zone('Open(Timer)', 'barre')); click(zone('Chrono', 'panneau')); time.sleep(1.2); shot('52-chrono'); ok = zone('TimerToggle', 'panneau'); click(zone('TimerStop', 'panneau')); check('chronomètre', ok and zone('Chrono', 'panneau')); close()
+click(zone('Open(Timer)', 'barre')); click(zone('Chrono', 'panneau')); time.sleep(1.2); shot('52-chrono'); ok = until(lambda: zone('TimerToggle', 'panneau')); go('TimerStop'); check('chronomètre', ok and until(lambda: zone('Chrono', 'panneau'))); close()
 # test de débit : un vrai, chez Cloudflare
 click(zone('Open(System)', 'barre')); click(zone('Open(Net)', 'panneau')); click(zone('SpeedTest', 'panneau')); time.sleep(4); shot('54-debit')
 tests = lambda: json.loads((DIR / 'debits.json').read_text(encoding='utf8')); check('test de débit', until(lambda: (DIR / 'debits.json').exists() and tests()[-1]['down'] > 1e6 and tests()[-1]['up'] > 1e6, 25), tests() if (DIR / 'debits.json').exists() else 'rien'); time.sleep(0.5); shot('55-debit-fini'); close()
@@ -178,7 +178,7 @@ print('MESURE débit :', tests()[-1] if (DIR / 'debits.json').exists() else '')
 # réveil : même champ, puis il sonne à la minute suivante
 soon = time.localtime(time.time() + 90); click(zone('Open(Timer)', 'barre')); text(f'alarme {soon.tm_hour}h{soon.tm_min:02}'); key(13); time.sleep(0.8); shot('49-reveil')
 click(zone('Alarm(0)', 'panneau'), right=True); shot('60-menu-reveil'); click(zone('AlarmWake(0)', 'panneau')); click(zone('Open(Timer)', 'barre')); click(zone('Alarm(0)', 'panneau'), right=True); click(zone('AlarmSure(0)', 'panneau'))
-click(zone('Open(Timer)', 'barre')); click(zone('Focus25', 'panneau')); time.sleep(1.2); shot('61-focus'); ok = zone('TimerToggle', 'panneau'); click(zone('TimerStop', 'panneau')); check('Focus', ok); close()
+click(zone('Open(Timer)', 'barre')); click(zone('Focus25', 'panneau')); time.sleep(1.2); shot('61-focus'); ok = until(lambda: zone('TimerToggle', 'panneau')); go('TimerStop'); check('Focus', ok); close()
 click(zone('Open(System)', 'barre')); click(zone('Open(Bluetooth)', 'panneau')); time.sleep(1); shot('62-bluetooth'); check('panneau Bluetooth', zone('Set("pods_pause"', 'panneau')); close()
 al = json.loads((DIR / 'reveils.json').read_text(encoding='utf8')); check('réveil ajouté', len(al) == 1 and al[0]['min'] == soon.tm_hour * 60 + soon.tm_min and al[0]['sure'] and al[0]['wake'], al)
 # agenda : sans iCloud, l'ajout devient une tâche du jour dit

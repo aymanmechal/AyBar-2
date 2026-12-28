@@ -24,7 +24,7 @@ Le détail de ce qui a été fusionné ou retiré : [docs/WIDGETS.md](docs/WIDGE
 
 ```powershell
 cargo test                                  # logique, sans fenêtre
-cargo run --release -- --captures captures  # chaque écran en PNG, sans fenêtre
+cargo run --release -- --captures captures  # chaque écran en PNG, sans fenêtre (--site : fond transparent, en double taille)
 cargo run --release -- --lire lire.txt      # ce que lit chaque module sur ce PC
 cargo run --release -- --essai              # lance la barre sans jamais toucher à celle de Windows
 ```

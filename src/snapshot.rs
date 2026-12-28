@@ -29,6 +29,10 @@ pub fn png(path: &Path, w: u32, h: u32, bgra: &[u8]) -> Result<()> {
 /// Pose l'image (prémultipliée) sur un faux fond d'écran.
 fn over(px: &[u8], w: usize, dark: bool) -> Vec<u8> {
     let mut o = px.to_vec();
+    if site() {
+        for p in o.chunks_exact_mut(4) { let a = p[3].max(1) as u32; for c in &mut p[..3] { *c = (*c as u32 * 255 / a).min(255) as u8; } }
+        return o;
+    }
     for (i, p) in o.chunks_exact_mut(4).enumerate() {
         let (x, y) = ((i % w) as f32, (i / w) as f32);
         let k = ((x * 0.004 + y * 0.003).sin() * 0.5 + 0.5) * 40.;
@@ -39,6 +43,8 @@ fn over(px: &[u8], w: usize, dark: bool) -> Vec<u8> {
     }
     o
 }
+/// `--site` : fond transparent et échelle 2, pour le site.
+fn site() -> bool { std::env::args().any(|a| a == "--site") }
 pub fn demo(real: bool) -> App {
     let mut a = App::new(Config::default());
     let app = |n: &str, p: &str| Pin::App(PinApp { name: n.into(), path: p.into() });
@@ -100,9 +106,9 @@ pub fn demo(real: bool) -> App {
     let d = |id: &str, label: &str, icon: &str, color: &str, kind: &str, value: &str| deck::Button { id: id.into(), label: label.into(), icon: icon.into(), color: color.into(), steps: vec![deck::Step { kind: kind.into(), value: value.into(), wait: 0 }] };
     a.cfg.deck = vec![d("a", "Mode Partage", "lib:bolt", "#ffcc00", "app", "C:\\x.vbs"), d("b", "Ménage", "lib:note", "#f2f0ea", "app", "C:\\x.vbs"), d("c", "Clip", "lib:dkRec", "#141414", "app", "C:\\x.vbs"), d("d", "Ranger", "lib:folder", "#30d158", "app", "C:\\x.vbs"), d("e", "Jeu Flash", "lib:dkPad", "#0a84ff", "url", "https://absoluflash.co"), d("f", "Muet", "micro", "#9b5de5", "keys", "Ctrl+Maj+Truc")];
     a.todos.push(Todo { id: 9, text: "Sortir les poubelles".into(), due: Some(a.now.day), min: None, done: true, rung: false, on: Some(a.now.day), every: String::new() });
-    let px: Vec<u8> = (0..96 * 96).flat_map(|i| { let (x, y) = ((i % 96) as f32 / 96., (i / 96) as f32 / 96.); let k = if (x - 0.5).hypot(y - 0.45) < 0.24 { hsl(0.12, 0.9, 0.7) } else { hsl(0.72 + y * 0.12, 0.6, 0.35 + y * 0.2) }; [(k.2 * 255.) as u8, (k.1 * 255.) as u8, (k.0 * 255.) as u8, 255] }).collect();
+    let px: Vec<u8> = (0..256 * 256).flat_map(|i| { let (x, y) = ((i % 256) as f32 / 256., (i / 256) as f32 / 256.); let (s, b, t) = (hsl(0.12, 0.9, 0.7), hsl(0.72 + y * 0.12, 0.6, 0.35 + y * 0.2), ((0.24 - (x - 0.5).hypot(y - 0.45)) * 256.).clamp(0., 1.)); let m = |s: f32, b: f32| ((b + (s - b) * t) * 255.) as u8; [m(s.2, b.2), m(s.1, b.1), m(s.0, b.0), 255] }).collect();
     a.tint = crate::sys::wall::dominant(&px);
-    a.art = Some(Img::new(96, 96, px));
+    a.art = Some(Img::new(256, 256, px));
     a.cfg.tiles = TILES.iter().map(|t| t.0.to_string()).filter(|t| t != "clip").collect();
     a
 }
@@ -133,7 +139,7 @@ impl Shot<'_> {
 pub fn run(dir: &Path, real: bool) -> Result<()> {
     unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
     let _ = std::fs::create_dir_all(dir);
-    let s = Shot { g: Gfx::new()?, dir, scale: if std::env::args().any(|a| a == "--net") { 1.5 } else { 1. } };
+    let s = Shot { g: Gfx::new()?, dir, scale: if site() { 2. } else if std::env::args().any(|a| a == "--net") { 1.5 } else { 1. } };
     for mode in ["clair", "sombre"] {
         let mut a = demo(real);
         a.cfg.mode = mode.into();
