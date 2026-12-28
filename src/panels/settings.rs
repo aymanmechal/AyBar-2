@@ -98,7 +98,7 @@ pub fn news(ui: &mut Ui, a: &App, c: R) -> f32 {
         let version = |ui: &mut Ui, y: f32, i: usize, v: &Version, rh: f32, old: bool| {
             let k = r(c.x, y, c.w - 8., rh);
             let on = a.news == Some(i);
-            ui.row_bg(key("news", i), k.pad(4., 3.), false);
+            ui.row_bg(key("newsrow", i), k.pad(4., 3.), false);
             let name = v.name.strip_prefix("2.0.0-alpha.").map_or(v.name.to_string(), |x| format!("2.0 alpha {x}"));
             let (f, s, col) = if old { (Font::Text, 13., t.muted) } else { (Font::Strong, 14., t.ink) };
             ui.text(&name, r(k.x + S4, k.y, 160., rh), f, s, col);
