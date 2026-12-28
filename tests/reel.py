@@ -36,7 +36,11 @@ def until(f, s=6):
         time.sleep(0.1)
     return False
 def tray(): h = u.FindWindowW('Shell_TrayWnd', None); return bool(h and u.IsWindowVisible(h))
-def zones(): return [l.split('\t') for l in ZONES.read_text(encoding='utf8').splitlines()]
+def zones():
+    for _ in range(20):
+        try: return [l.split('\t') for l in ZONES.read_text(encoding='utf8').splitlines()]
+        except PermissionError: time.sleep(0.02)  # AyBar est en train de l'écrire
+    return []
 def zone(act, where=None):
     for n, a, x, y in zones():
         if a.startswith(act) and (where is None or n == where): return int(x), int(y)
