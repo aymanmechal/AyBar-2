@@ -6,7 +6,7 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 |---|---|
 | **Démarrer** | Démarrer, Recherche, Everything, Calculatrice, Corbeille, bouton Réglages, alimentation |
 | **Apps** | Apps, dossiers, aperçus |
-| **En ce moment** | En ce moment, Musique, Minuteur, Chronomètre, Réveils (aube sur les LED de Lueur), Tâches, Notes rapides (une tâche sans date) |
+| **En ce moment** | En ce moment, Musique, playlists Spotify, Minuteur, Chronomètre, Réveils (aube sur les LED de Lueur), Tâches, Notes rapides (une tâche sans date) |
 | **Limites d'IA** | Claude |
 | **Ressources** | Processeur, Mémoire, Carte graphique, Disques, Apps gourmandes, Boost |
 | **Presse-papiers** | Presse-papiers, Extraits |
@@ -36,7 +36,7 @@ Clic droit sur une app : fenêtre privée (navigateurs), fichiers récents, reno
 |---|---|
 | ChatGPT, Cursor | dans Limites d'IA, si l'un des deux est installé |
 | Claude : compte affiché seul, relance de la session, mini chat | dans Limites d'IA |
-| Musique : playlists Spotify | dans En ce moment |
+| Test de débit | dans Système |
 | Focus ; réveil : arrêt en deux temps, réveiller le PC en veille | dans En ce moment |
 | Agenda : modifier un événement, répétitions, anniversaires des contacts | dans Horloge |
 | Bluetooth : relier un appareil ; AirPods : pause en retirant un écouteur | dans Système |

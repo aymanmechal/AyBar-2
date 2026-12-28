@@ -70,6 +70,10 @@ pub struct Config {
     pub film: String,   // noir | assombri
     /// Force de l'assombrissement (0 à 1).
     pub dim: f32,
+    /// Playlists et albums Spotify épinglés.
+    pub playlists: Vec<Playlist>,
+    /// Prévenir quand une limite d'IA atteint ce pourcentage ; 0 : jamais.
+    pub ai_alert: u32,
     /// Heure où la journée se termine, pour le temps d'écran.
     pub day_end: u32,
     /// Plan d'alimentation à rendre après « Performances élevées ».
@@ -79,6 +83,8 @@ pub struct Config {
     #[serde(skip)] pub fresh: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Playlist { pub name: String, pub uri: String }
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Feed { pub url: String, #[serde(default)] pub color: String }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct City { pub name: String, pub lat: f64, pub lon: f64 }
@@ -86,7 +92,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            replace: false, login: false, winkey: true, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            playlists: vec![], ai_alert: 80, replace: false, login: false, winkey: true, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
@@ -152,7 +158,7 @@ pub fn load() -> Config {
     let c = Config { fresh: true, ..read::<Value>(&v1).map(|v| import(&v)).unwrap_or_default() };
     write(&p, &c);
     // la note en cours dans AyBar 1 devient un fichier à part ; l'original ne bouge pas
-    if let Ok(t) = std::fs::read_to_string(v1.with_file_name("notes.md")) { if !t.trim().is_empty() { let _ = std::fs::write(dir().join("Note d'AyBar 1.md"), t); } }
+    if let Ok(t) = std::fs::read_to_string(v1.with_file_name("notes.md")) { let f = c.notes_dir().join("Note d'AyBar 1.md"); if !t.trim().is_empty() && !f.exists() { let _ = std::fs::create_dir_all(c.notes_dir()).and_then(|_| std::fs::write(f, t)); } }
     c
 }
 /// Tuile qui remplace un widget d'AyBar 1.
@@ -204,6 +210,7 @@ pub fn import(v: &Value) -> Config {
         accent: if s("accent") == "wallpaper" { "fond" } else { "corail" }.into(),
         fx: match s("fx") { "calm" => "calme", "off" => "aucun", _ => "tous" }.into(),
         top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, bars, names, seconds: v["clockSeconds"] == true, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), feeds: list(&v["calendars"]), notes: Some(s("notesDir")).filter(|d| !d.is_empty()).map(PathBuf::from), drawings: Some(s("drawDir")).filter(|d| !d.is_empty()).map(PathBuf::from), from_v1: true, fresh: false,
+        playlists: list(&v["spotifyPins"]), ai_alert: v["claudeAlert"].as_u64().unwrap_or(80) as u32,
         cinema: v["cinema"] == true, day_end: v["screenDayEnd"].as_u64().unwrap_or(0) as u32,
         city: c["lat"].as_f64().zip(c["lon"].as_f64()).map(|(lat, lon)| City { name: c["name"].as_str().unwrap_or("Ma ville").into(), lat, lon }),
         ..Default::default()

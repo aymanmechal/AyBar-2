@@ -1,6 +1,6 @@
 //! Fils de fond. Tout ce qui peut attendre (disque, réseau, son, lecteurs) se passe ici ; l'interface reçoit des `Msg`.
 use super::{ai, apps, cal, devices, discord, foot, lueur, audio::Sound, clip, files, media, net, notes, stats, wall, weather};
-use crate::{app::*, core::{config::City, pods::Pods, foot::{Follow, Team}}, ui::C};
+use crate::{app::*, core::{config::{City, Playlist}, pods::Pods, foot::{Follow, Team}}, ui::C};
 use std::sync::mpsc::*;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
@@ -12,7 +12,7 @@ pub enum Msg {
     Icon(String, Option<Px>), Index(Vec<(String, String)>),
     Audio(Audio), Media(Option<Media>), Art(Option<Px>), Net(Net), Cpu(f32), Ram(f64, f64), Disks(Vec<(String, f64, f64)>), Procs(Vec<Proc>), Battery(Option<(u8, bool)>),
     City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), Files(String, Option<Vec<files::File>>), Tray(Vec<(String, String, Option<Px>)>), Badge(isize, Option<Px>),
-    Cal(cal::State), Voice(discord::State), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
+    Cal(cal::State), Voice(discord::State), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Playlist(Playlist), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
 }
 /// Demandes au fil « système ».
 pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), Device(String), Media(i32), Seek(f32), Watch(Watch), ClipPut(String), ClipClear }
@@ -41,6 +41,8 @@ pub fn tray(w: &Work) {
 
 /// Fichiers récents, pour le prochain clic droit.
 pub fn recents(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Recents(super::recent::list()))); }
+pub fn play(p: Playlist) { thread(move || super::spotify::play(&p)); }
+pub fn pin_playlist(w: &Work, uri: String) { let o = w.out.clone(); thread(move || o.send(Msg::Playlist(super::spotify::named(uri)))); }
 /// Touche Windows, tant qu'AyBar remplace la barre.
 pub fn keys(w: &Work) { let o = w.out.clone(); super::keys::start(move |k| o.send(Msg::Key(k))); }
 

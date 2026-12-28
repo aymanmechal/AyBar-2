@@ -1,6 +1,6 @@
 //! « En ce moment » : ce qui mérite d'être montré, le plus important d'abord.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Topic { Ring, Undo, Volume, Timer, Next, Media, Late, Idle }
+pub enum Topic { Ring, Undo, Volume, Notice, Timer, Next, Media, Late, Idle }
 
 #[derive(Default)]
 pub struct Facts {
@@ -8,6 +8,7 @@ pub struct Facts {
     /// Quelque chose vient d'être supprimé.
     pub undo: bool,
     pub volume: bool,
+    pub notice: bool,
     /// Secondes restantes, en marche.
     pub timer: Option<(u32, bool)>,
     /// Minutes avant la prochaine tâche datée.
@@ -22,6 +23,7 @@ pub fn rank(f: &Facts) -> Vec<Topic> {
     if f.volume { l.push((Topic::Volume, 90)); }
     if let Some((left, on)) = f.timer { l.push((Topic::Timer, if !on { 35 } else if left <= 60 { 80 } else { 60 })); }
     if let Some(m) = f.next.filter(|m| (-5..=60).contains(m)) { l.push((Topic::Next, if m <= 10 { 70 } else { 40 })); }
+    if f.notice { l.push((Topic::Notice, 75)); }
     if f.playing { l.push((Topic::Media, 50)); }
     if f.late { l.push((Topic::Late, 30)); }
     l.sort_by_key(|x| -x.1);
@@ -36,6 +38,6 @@ mod tests {
         assert_eq!(rank(&Facts { timer: Some((300, true)), playing: true, late: true, ..Default::default() }), [Timer, Media, Late, Idle]);
         assert_eq!(rank(&Facts { timer: Some((300, true)), next: Some(5), ..Default::default() }), [Next, Timer, Idle]);
         assert_eq!(rank(&Facts { timer: Some((40, true)), next: Some(5), ringing: true, ..Default::default() }), [Ring, Timer, Next, Idle]);
-        assert_eq!(rank(&Facts { timer: Some((40, false)), next: Some(300), volume: true, undo: true, ..Default::default() }), [Undo, Volume, Timer, Idle]);
+        assert_eq!(rank(&Facts { timer: Some((40, false)), next: Some(300), volume: true, notice: true, undo: true, ..Default::default() }), [Undo, Volume, Notice, Timer, Idle]);
     }
 }

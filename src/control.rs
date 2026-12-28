@@ -266,7 +266,8 @@ impl Core {
             Msg::Battery(x) => a.battery = x,
             Msg::City(c) => { a.cfg.city = Some(c); self.save(); }
             Msg::Weather(w) => a.weather = Some(w),
-            Msg::Ai(l) => a.accounts = l,
+            Msg::Ai(l) => { a.accounts = l; self.limits(); }
+            Msg::Playlist(p) => { a.cfg.playlists.retain(|x| x.uri != p.uri); a.cfg.playlists.push(p); self.save(); }
             Msg::Wall(c) => a.wall = c,
             Msg::Clips(l) => a.clips = l.map(|l| l.into_iter().map(|(_, r)| match r { Raw::Text(s) => Clip::Text(s), Raw::Image(w, h, p) => Clip::Image(Img::new(w, h, p)) }).collect()),
             Msg::Tray(l) => a.tray = l.into_iter().filter_map(|(k, t, p)| Some((k, t, img(p)?))).collect(),
@@ -542,6 +543,7 @@ impl Core {
                 let f = c.folder(id)?;
                 Some(vec![it(' ', &f.name, Act::None), it(ic::FOLDER_OPEN, "Ouvrir", Act::Open(Panel::Folder(id.clone()))), it(ic::PENCIL_SIMPLE, "Renommer", Act::Rename(id.clone())), it(ic::PALETTE, "Changer la couleur", Act::Open(Panel::Folder(id.clone()))), line(), bad(ic::TRASH, "Défaire le dossier", Act::DeleteFolder(id.clone()))])
             }
+            Act::Playlist(i) => Some(vec![bad(ic::TRASH, "Retirer", Act::PlaylistDel(*i))]),
             Act::Deck(id) => Some(vec![it(ic::PENCIL_SIMPLE, "Modifier", Act::Open(Panel::DeckEdit(id.clone()))), bad(ic::TRASH, "Supprimer", Act::DeckDel(id.clone()))]),
             _ if on_bar => Some(vec![it(ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)), it(ic::SQUARES_FOUR, "Choisir les tuiles", Act::Tab(1)), it(ic::CHART_BAR, "Gestionnaire des tâches", Act::Run("taskmgr.exe".into())), it(ic::STACK, "Vue des tâches", Act::TaskView), it(ic::DESKTOP, "Afficher le bureau", Act::Desktop), line(), it(ic::X, "Quitter AyBar", Act::Quit)]),
             _ => None,
@@ -869,7 +871,7 @@ impl Core {
         match k {
             "mode" => c.mode = v, "accent" => { c.accent = v; self.wall_at = Instant::now(); self.next = Instant::now(); } "fx" => c.fx = v,
             "size" => { c.size = v; again = true; } "top" => { c.top = on; again = true; } "stretch" => { c.stretch = on; again = true; } "screens" => { c.all_screens = on; again = true; } "autohide" => { c.autohide = on; again = true; }
-            "winkey" => c.winkey = on, "seconds" => c.seconds = on,
+            "winkey" => c.winkey = on, "seconds" => c.seconds = on, "ai_alert" => c.ai_alert = if on { 80 } else { 0 },
             "login" => { c.login = on; shell::set_login(on); }
             "replace" => { if on && self.a.v1 { return; } c.replace = on; self.taskbar(); again = true; }
             "cinema" => c.cinema = on, "film" => { c.film = v; }

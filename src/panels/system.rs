@@ -328,5 +328,11 @@ pub fn ai(ui: &mut Ui, a: &App, c: R) -> f32 {
         }
         y = b.bottom() + S2;
     }
+    let b = r(c.x, y, c.w, 48.);
+    ui.card(b);
+    ui.text("Prévenir à 80 % utilisés", r(b.x + S4, b.y, b.w - 90., b.h), Font::Strong, 14., t.ink);
+    let on = a.cfg.ai_alert > 0;
+    ui.toggle(b.right() - S3, b.cy(), on, "ai_alert", Act::Set("ai_alert", if on { "non" } else { "oui" }.into()));
+    y = b.bottom() + S2;
     y + P - S2
 }

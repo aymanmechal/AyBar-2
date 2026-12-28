@@ -9,10 +9,11 @@ pub struct Run { id: String, step: usize, at: Instant }
 pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: Instant, /// Prochain enregistrement de la note ; `busy` : un enregistrement est en cours.
     note_at: Option<Instant>, busy: bool, told: Vec<String>, /// Aube : ce que Lueur montre, et jusqu'à quand la garder après l'arrêt (secondes Unix).
     dawn: Option<(u32, f32)>, hold: i64, /// Réveil qui sonne, et rappel « dans 5 min ».
-    awake: Option<Alarm>, later: Option<(String, Instant)> }
+    awake: Option<Alarm>, later: Option<(String, Instant)>, /// Limites d'IA déjà signalées : compte, limite, heure de remise à zéro.
+    warned: Vec<(String, String, i64)> }
 pub(super) fn alarms_file() -> std::path::PathBuf { config::dir().join("reveils.json") }
 fn shot(p: &Paint) -> Rc<Img> { Img::new(p.w as u32, p.h as u32, p.bgra()) }
-impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), note_at: None, busy: false, told: vec![], dawn: None, hold: 0, awake: None, later: None } } }
+impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), note_at: None, busy: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![] } } }
 
 impl Core {
     fn has(&self, t: &str) -> bool { self.a.cfg.uses(t) }
@@ -76,6 +77,22 @@ impl Core {
     }
     /// Lueur rend l'ambiance si AyBar se ferme pendant l'aube.
     pub(super) fn end_dawn(&self) { if self.more.dawn.is_some() { lueur::send(&lueur::Cmd::Dawn(None)); } }
+    /// Prévient une fois par période quand une limite d'IA est presque atteinte.
+    pub(super) fn limits(&mut self) {
+        let max = self.a.cfg.ai_alert as f32 / 100.;
+        if max == 0. { return; }
+        for x in &self.a.accounts {
+            for l in x.limits.iter().filter(|l| l.used >= max) {
+                let end = unix() + l.reset;
+                // l'heure annoncée bouge de quelques secondes d'une lecture à l'autre
+                if self.more.warned.iter().any(|w| w.0 == x.name && w.1 == l.label && (w.2 - end).abs() < 1800) { continue; }
+                self.more.warned.push((x.name.clone(), l.label.clone(), end));
+                self.a.notice = Some((format!("{} : {:.0} % utilisés", x.name, l.used * 100.), l.label.clone(), self.a.clock + 60.));
+            }
+        }
+        let now = unix();
+        self.more.warned.retain(|w| w.2 > now - 1800);
+    }
     fn foot_soon(&mut self, next: u64) { self.more.foot_at = Instant::now() + Duration::from_secs(next); let _ = self.work.foot.send(Match::Follow(self.a.cfg.teams.clone())); }
     fn cal_soon(&mut self, next: u64) { self.more.cal_at = Instant::now() + Duration::from_secs(next); self.cal(cal::Ask::Read(self.a.cfg.feeds.clone())); }
     fn cal(&self, a: cal::Ask) { let _ = self.work.cal.send(a); }
@@ -289,6 +306,12 @@ impl Core {
                 self.pins_changed();
                 (self.more.foot_at, self.more.cal_at) = (Instant::now(), Instant::now());
             },
+            Act::Playlist(i) => if let Some(p) = self.a.cfg.playlists.get(i).cloned() { self.close(); crate::sys::worker::play(p); },
+            Act::PlaylistAdd => match crate::sys::spotify::link(&shell::paste()) {
+                Some(u) => crate::sys::worker::pin_playlist(&self.work, u),
+                None => self.a.notice = Some(("Aucun lien Spotify copié".into(), "Dans Spotify : Partager, Copier le lien".into(), self.a.clock + 8.)),
+            },
+            Act::PlaylistDel(i) => { if i < self.a.cfg.playlists.len() { self.a.cfg.playlists.remove(i); } self.save(); self.close(); }
             Act::NoteClear => { if let Some(n) = self.a.note.as_ref().filter(|_| !self.a.note_busy && !self.a.note_text.text.trim().is_empty()) { let a = notes::Ask::Clear(n.path.clone(), self.a.note_text.text.clone()); self.a.note_error.clear(); self.a.note_busy = true; self.flush_note(); self.note(a); } }
             Act::NoteDraw => { let n = format!("Dessin du {}", self.a.now.day.long()); self.note(notes::Ask::Draw(self.a.cfg.draw_dir(), n)); }
             Act::Tool(t) => self.a.pen.tool = t,

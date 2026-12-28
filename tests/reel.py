@@ -243,13 +243,17 @@ check('quitter : AyBar s\'arrête', until(lambda: p.poll() is not None, 5)); che
 if p.poll() is None: p.kill()
 # tout premier lancement, avec les réglages d'un faux AyBar 1 : l'accueil s'ouvre seul, l'original ne bouge pas
 DATA = OUT / 'neuf'; (DATA / 'AyBar').mkdir(parents=True, exist_ok=True); v1 = DATA / 'AyBar' / 'config.json'
-v1.write_text(json.dumps({'mode': 'light', 'notesDir': str(OUT / 'notes'), 'widgets': ['start', 'apps', 'notes', 'clock'], 'pins': [{'type': 'folder', 'id': 'd1', 'name': 'Outils', 'color': '#3478f6', 'apps': [{'name': 'Regedit', 'path': W + r'\regedit.exe'}]}, {'name': 'Explorateur', 'path': W + r'\explorer.exe'}]}), encoding='utf8')
+(v1.parent / 'notes.md').write_text('à ne pas perdre', encoding='utf8')
+(v1.parent / 'claude-cache.json').write_text(json.dumps({'accounts': [{'name': 'Essai', 'plan': 'Pro', 'session': {'pct': 85, 'resetsAt': (time.time() + 7200) * 1000}}]}), encoding='utf8')
+v1.write_text(json.dumps({'mode': 'light', 'spotifyPins': [{'uri': 'spotify:playlist:71Mkd9dYKJv7Dc25aZnzNc', 'type': 'playlist', 'name': 'Route', 'art': ''}], 'notesDir': str(OUT / 'notes'), 'widgets': ['start', 'apps', 'notes', 'clock'], 'pins': [{'type': 'folder', 'id': 'd1', 'name': 'Outils', 'color': '#3478f6', 'apps': [{'name': 'Regedit', 'path': W + r'\regedit.exe'}]}, {'name': 'Explorateur', 'path': W + r'\explorer.exe'}]}), encoding='utf8')
 was = v1.read_bytes(); ZONES.unlink()
 p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(DATA), 'AYBAR_DIR': str(DATA / 'AyBar 2')})
 check('premier lancement : accueil', until(lambda: ZONES.exists() and zone('Close', 'panneau'), 15)); time.sleep(0.8); shot('45-accueil')
 check('premier lancement : la barre de Windows reste', tray())
+check('limite à 85 % : avis dans En ce moment', until(lambda: not zone('Open(Now)', 'barre'), 8)); shot('53-avis')
 click(zone('Close', 'panneau')); check('accueil refermé', until(lambda: not panel(), 3)); shot('46-au-dessus')
 new = json.loads((DATA / 'AyBar 2' / 'reglages.json').read_text(encoding='utf8'))
+check('note rapide et playlists reprises', (OUT / 'notes' / "Note d'AyBar 1.md").exists() and new['playlists'] == [{'name': 'Route', 'uri': 'spotify:playlist:71Mkd9dYKJv7Dc25aZnzNc'}], new['playlists'])
 check('apps reprises, original intact', len(new['pins']) == 2 and 'notes' in new['tiles'] and v1.read_bytes() == was, new)
 click(zone('Open(Agenda)', 'barre'), right=True); click(zone('Quit', 'panneau')); check('accueil : quitter', until(lambda: p.poll() is not None, 5)); p.kill() if p.poll() is None else None
 ico.kill()

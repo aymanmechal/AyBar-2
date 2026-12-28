@@ -42,6 +42,21 @@ pub fn now(ui: &mut Ui, a: &App, c: R) -> f32 {
         }
         y += 84. + S2;
     }
+    if !a.cfg.playlists.is_empty() || a.media.as_ref().is_some_and(|m| m.app.to_lowercase().contains("spotify")) {
+        let b = r(c.x, y, c.w, 52.);
+        ui.card(b);
+        ui.c.glyph(ic::SPOTIFY_LOGO, b.x + 26., b.cy(), 21., t.accent_ink, Font::Fill);
+        let (mut x, end) = (b.x + 48., b.right() - 48.);
+        for (i, p) in a.cfg.playlists.iter().enumerate() {
+            let w = ui.button_w(&p.name, false).min(150.);
+            if x + w > end { break; }
+            ui.button(r(x, b.y + 9., w, 34.), &p.name, None, Kind::Soft, Act::Playlist(i));
+            x += w + 6.;
+        }
+        if a.cfg.playlists.is_empty() { ui.text("Épingle tes playlists", r(x, b.y, end - x, b.h), Font::Text, 13., t.muted); }
+        ui.icon_btn(r(b.right() - 44., b.y + 9., 34., 34.), ic::PLUS, "Épingler le lien Spotify copié", Act::PlaylistAdd);
+        y += 52. + S2;
+    }
     let b = r(c.x, y, c.w, 60.);
     ui.card(b);
     ui.c.icon(ic::TIMER, b.x + 26., b.cy(), 21., t.accent_ink);

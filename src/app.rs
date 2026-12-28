@@ -32,7 +32,7 @@ pub enum Act {
     CloseApp(String), KillApp(String), KillAsk(String), Window(isize), CloseWindow(isize),
     Result(usize), Tab(usize),
     Media(i32), Mute, MicMute, MixMute(usize),
-    Timer(u32), Chrono, TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), Restore,
+    Timer(u32), Chrono, TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), Restore, Playlist(usize), PlaylistAdd, PlaylistDel(usize),
     Todo(u64), TodoDel(u64),
     Month(i32), Day(Day),
     Clip(usize), ClipClear, Kill(u32),
@@ -109,7 +109,8 @@ pub struct App {
     /// Icônes demandées pendant le dessin, chargées ensuite par le fil de fond.
     pub want: std::cell::RefCell<Vec<String>>,
     pub hop: HashMap<String, (f32, usize)>,
-    pub audio: Audio, pub vol_until: f32, pub undo: Option<Removed>,
+    pub audio: Audio, pub vol_until: f32, pub undo: Option<Removed>, /// Avis passager : titre, détail, jusqu'à quand.
+    pub notice: Option<(String, String, f32)>,
     pub net: Net, pub battery: Option<(u8, bool)>,
     pub stats: Stats,
     pub media: Option<Media>, pub art: Option<Rc<Img>>,
@@ -160,7 +161,7 @@ impl App {
     pub fn new(cfg: Config) -> App {
         App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
-            audio: Default::default(), vol_until: -1., undo: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
+            audio: Default::default(), vol_until: -1., undo: None, notice: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, pick: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
             focus: None, month: Default::default(), day: Default::default(), alarms: vec![], recents: vec![], tab: 0, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
@@ -214,7 +215,7 @@ impl App {
     }
     pub fn topics(&self) -> Vec<Topic> {
         rank(&Facts {
-            ringing: self.ring.is_some(), volume: self.clock < self.vol_until, undo: self.undo.as_ref().is_some_and(|u| self.clock < u.until),
+            ringing: self.ring.is_some(), volume: self.clock < self.vol_until, notice: self.notice.as_ref().is_some_and(|n| self.clock < n.2), undo: self.undo.as_ref().is_some_and(|u| self.clock < u.until),
             timer: self.timer.set().then_some((if self.timer.up { u32::MAX } else { self.timer.shown() }, self.timer.on)),
             next: self.next().map(|n| n.1), playing: self.media.as_ref().is_some_and(|m| m.playing), late: self.todos.iter().any(|t| self.late(t)),
         })
