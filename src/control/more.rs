@@ -409,7 +409,7 @@ impl Core {
             Act::Undo(back) => if self.a.paint.as_mut().is_some_and(|p| p.undo(back)) { self.painted(); },
             Act::Wipe => if self.a.paint.as_mut().is_some_and(Paint::wipe) { self.painted(); },
             Act::NoteDir => { let d = self.a.cfg.notes_dir(); self.close(); self.note(notes::Ask::Pick(d)); }
-            Act::Device(_) | Act::Veil(..) | Act::VeilAll | Act::Lang | Act::Boost => self.desk(act),
+            Act::Lighten(..) | Act::LightenAll | Act::LightenBack | Act::Clear(_) | Act::Moves(_) | Act::Device(_) | Act::Veil(..) | Act::VeilAll | Act::Lang | Act::Boost => self.desk(act),
             Act::DiscordLogin => {
                 let (i, s) = (self.a.client.text.trim().to_string(), self.a.client_secret.text.trim().to_string());
                 if !discord::valid(&i) || s.is_empty() { self.a.voice.error = if s.is_empty() { "Colle aussi le Client Secret." } else { "Le Client ID est une suite de chiffres : recopie-le." }.into(); return; }

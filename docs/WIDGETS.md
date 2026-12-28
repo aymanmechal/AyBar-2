@@ -50,7 +50,6 @@ L'ampoule de Lueur prend les couleurs des LED, le pense-bête devient jaune quan
 - **Quotas de Gemini CLI** : Google y refuse les comptes personnels depuis juin 2026. La barre « Demander à Google IA » est reprise dans Démarrer.
 - **WhatsApp** : son app s'épingle comme les autres et montre sa pastille. AyBar 2 n'a pas de moteur web pour l'afficher lui-même.
 - **Modes Dev et Jeu** : remplacés par « Performances élevées », dans Ressources.
-- **Démarrage de Windows** : la liste est dans les Paramètres de Windows, ouverts depuis Ressources.
 - **Temps d'écran : catégories et limites** : jamais réglées.
 - **Bouger, Horloges du monde** : un minuteur ou une recherche suffit.
 
@@ -61,3 +60,12 @@ Au premier lancement sans AyBar 1, et par Réglages → Tuiles → « Refaire ma
 - **Apps** (`src/core/setup.rs`) : navigateur par défaut, Explorateur, épingles de la barre de Windows, puis un dossier par thème. Une app fournie avec Windows n'a jamais sa place à elle seule.
 - **Ce qui est lu** (`src/sys/setup.rs`) : menu Démarrer, bureau, épingles de Windows, jeux Steam et Epic installés. Les jeux que Windows a reconnus servent seulement à classer une app déjà visible, jamais à en montrer une autre.
 - **Écran principal** : toutes les tuiles utiles à tous. **Autres écrans** : Démarrer, Apps, Musique, Ressources, Son, Horloge.
+
+## Alléger ce PC
+
+Ouvert depuis Ressources (`src/panels/lighten.rs`, `src/core/light.rs`, `src/sys/light.rs`). Rien n'est supprimé, tout se rend d'un clic.
+
+- **Démarrage** : couper écrit la même valeur que le Gestionnaire des tâches (`StartupApproved`, ou l'état de la tâche pour une app du Store). Ce qui est installé pour tout le PC s'ouvre dans les Paramètres de Windows.
+- **Jamais proposé** : sécurité, pilotes, anti-triche, programmes de Windows (`KEEP`). Services et tâches planifiées ne sont ni lus ni changés.
+- **Jeu en plein écran** : plan « Performances élevées » sauf sur batterie, et mode économe de Windows pour une liste fermée d'apps de fond (`ECO`). Rendu à la fin du jeu ou en quittant AyBar.
+- **Gain affiché** : mémoire des apps coupées depuis le lancement d'AyBar, qui tournent encore. Aucune estimation.

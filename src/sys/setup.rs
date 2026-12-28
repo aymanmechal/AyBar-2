@@ -38,6 +38,8 @@ fn played() -> Vec<String> {
 }
 const HOMES: [&str; 7] = ["\\steamapps\\common\\", "\\epic games\\", "\\riot games\\", "\\xboxgames\\", "\\gog galaxy\\games\\", "\\ea games\\", "\\ubisoft game launcher\\games\\"];
 fn is_game(key: &str, played: &[String]) -> bool { (HOMES.iter().any(|h| key.contains(h)) && !key.contains("launcher\\portal") && !key.contains("riot client")) || played.iter().any(|p| p == key) }
+/// Ce programme est un jeu.
+pub fn game(path: &str) -> bool { is_game(&apps::norm(path), &played()) }
 /// Fichier .url : adresse et programme dont il montre l'icône.
 pub fn url_file(p: &str) -> Option<(String, String)> {
     let b = std::fs::read(p).ok()?;

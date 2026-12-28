@@ -275,6 +275,8 @@ impl Core {
             Msg::Login(ok) => self.logged(ok),
             Msg::Backup(e) => self.backup(e),
             Msg::Update(r) => self.updated(r),
+            Msg::Light(s) => a.light = Some(s),
+            Msg::Game(h) => self.gaming(h),
             Msg::Bt(l) => { (a.bts, a.bt_busy) = (Some(l), None); }
             Msg::Ear(e) => { let on = a.media.as_ref().is_some_and(|m| m.playing); if self.more.ears.step(e, on).is_some() { self.act(Act::Media(0), 0, 0); } else { return; } }
             Msg::Key(k) => self.win_key(k),
@@ -955,7 +957,7 @@ impl Core {
         match k {
             "mode" => c.mode = v, "accent" => { c.accent = v; self.wall_at = Instant::now(); self.next = Instant::now(); } "fx" => c.fx = v,
             "size" => { c.size = v; again = true; } "top" => { c.top = on; again = true; } "stretch" => { c.stretch = on; again = true; } "screens" => { c.all_screens = on; again = true; } "autohide" => { c.autohide = on; again = true; }
-            "winkey" => c.winkey = on, "seconds" => c.seconds = on, "pods_pause" => c.pods_pause = on, "ai_solo" => c.ai_solo = on, "ai_chain" => c.ai_chain = on, "no_spoil" => { c.no_spoil = on; self.a.score.clear(); } "ai_alert" => c.ai_alert = if on { 80 } else { 0 },
+            "winkey" => c.winkey = on, "seconds" => c.seconds = on, "game" => { c.game = on; if !on { self.calm(); } } "pods_pause" => c.pods_pause = on, "ai_solo" => c.ai_solo = on, "ai_chain" => c.ai_chain = on, "no_spoil" => { c.no_spoil = on; self.a.score.clear(); } "ai_alert" => c.ai_alert = if on { 80 } else { 0 },
             "login" => { c.login = on; shell::set_login(on); }
             "replace" => { if on && self.a.v1 { return; } c.replace = on; self.taskbar(); again = true; }
             "cinema" => c.cinema = on, "film" => { c.film = v; }

@@ -1,6 +1,7 @@
 //! Panneaux. Chacun se dessine à partir de l'état et renvoie sa hauteur ; la fenêtre s'y adapte.
 mod ai;
 mod daily;
+mod lighten;
 mod more;
 mod settings;
 mod start;
@@ -44,6 +45,7 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Clip => daily::clip(ui, a, c),
         Panel::System => system::system(ui, a, c),
         Panel::Monitor => system::monitor(ui, a, c),
+        Panel::Lighten => lighten::lighten(ui, a, c),
         Panel::Ai => ai::ai(ui, a, c),
         Panel::Lueur => more::lueur(ui, a, c),
         Panel::Foot => more::foot(ui, a, c),

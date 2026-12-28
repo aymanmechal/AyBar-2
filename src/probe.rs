@@ -40,6 +40,10 @@ pub fn run() -> String {
     p("météo", format!("{:?}", c.and_then(|c| weather::load(&c)).map(|w| (w.temp, w.code, w.hours.len(), w.days.len()))));
     p("ia", format!("{:?}", ai::load(&config::load().claude, false).iter().map(|a| (a.plan.clone(), a.limits.len(), a.error.clone())).collect::<Vec<_>>()));
     let t = std::time::Instant::now();
+    let s = light::read();
+    p("alléger", format!("{} gardées, {} partagées, transparence {}, animations {}, en {:?}", s.kept, s.shared, s.clear, s.moves, t.elapsed()));
+    for i in &s.items { p("", format!("{} · {} · allumée {} · conseillée {} · {}", i.name, i.id, i.on, i.advised, crate::app::size(i.ram))); }
+    let t = std::time::Instant::now();
     let (l, has) = setup::ready();
     p("rangement", format!("{has:?} en {:?}", t.elapsed()));
     for x in &l { p("", match x { config::Pin::App(a) => format!("{} · {}", a.name, apps::key_of(&a.path)), config::Pin::Folder(f) => format!("[{}] {}", f.name, f.apps.iter().map(|a| if let config::Pin::App(a) = a { a.name.as_str() } else { "" }).collect::<Vec<_>>().join(", ")) }); }

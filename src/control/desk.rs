@@ -7,8 +7,9 @@ use crate::sys::devices::{self, Light};
 struct Film { h: isize, mon: isize, at: Instant }
 pub struct Desk { veils: Vec<Veil>, /// Choix fait à la main, par écran.
     hand: Vec<(isize, u8)>, film: Option<Film>, /// Écrans rallumés d'un clic pendant ce film.
-    woken: Vec<isize>, count_at: Instant, saved_at: Instant, counted: bool }
-impl Desk { pub fn new() -> Desk { Desk { veils: vec![], hand: vec![], film: None, woken: vec![], count_at: Instant::now(), saved_at: Instant::now(), counted: false } }
+    woken: Vec<isize>, count_at: Instant, saved_at: Instant, counted: bool, /// Jeu en cours : AyBar a changé le plan d'alimentation.
+    playing: Option<bool>, asked: isize }
+impl Desk { pub fn new() -> Desk { Desk { veils: vec![], hand: vec![], film: None, woken: vec![], count_at: Instant::now(), saved_at: Instant::now(), counted: false, playing: None, asked: 0 } }
     /// Une fenêtre en plein écran est au premier plan.
     pub fn in_front(&self) -> bool { self.film.as_ref().is_some_and(|f| f.h == wins::front()) } }
 fn usage_file() -> std::path::PathBuf { config::dir().join("temps.json") }
@@ -29,6 +30,7 @@ impl Core {
     }
     pub(super) fn desk_opened(&mut self, p: &Panel) {
         match p {
+            Panel::Lighten => crate::sys::worker::light(&self.work, || {}),
             Panel::Screens => { let _ = self.work.light.send(Light::Read(self.a.screens.iter().map(|s| s.mon).collect())); }
             Panel::System => { self.a.lang = devices::keyboard(self.last()); if self.a.audio.name.contains("AirPods") { pods(&self.work); } }
             Panel::Sound => if self.a.audio.name.contains("AirPods") { pods(&self.work); },
@@ -42,10 +44,27 @@ impl Core {
         // plein écran : gardé tant que cette fenêtre remplit son écran, même si on clique ailleurs
         if self.desk.film.as_ref().is_some_and(|f| wins::fills(f.h) != Some(f.mon)) { self.desk.film = None; self.desk.woken.clear(); }
         if self.desk.film.is_none() { let h = wins::front(); if let Some(mon) = wins::fills(h) { self.desk.film = Some(Film { h, mon, at: now }); self.desk.woken.clear(); } }
+        let game = self.desk.film.as_ref().filter(|f| f.at.elapsed() > Duration::from_secs(3)).map_or(0, |f| f.h);
+        if game != self.desk.asked { self.desk.asked = game; self.calm(); if game != 0 && self.a.cfg.game { crate::sys::worker::game(&self.work, game); } }
         self.veil();
         self.listen();
         if now >= self.desk.count_at { self.desk.count_at = now + Duration::from_secs(5); self.count(); }
         if self.desk.counted && self.desk.saved_at.elapsed() > Duration::from_secs(60) { self.save_usage(); }
+    }
+    /// Un jeu vient de prendre l'écran : le PC passe pour lui en performances élevées, sauf sur batterie.
+    pub(super) fn gaming(&mut self, h: isize) {
+        if self.desk.asked != h || !self.a.cfg.game { crate::sys::worker::rest(); return; }
+        let plug = self.a.battery.is_none_or(|b| b.1);
+        let own = plug && self.a.cfg.plan.is_none();
+        if own { self.a.cfg.plan = devices::boost(); self.save(); }
+        self.desk.playing = Some(own);
+    }
+    /// Jeu fini : tout revient comme avant.
+    pub(super) fn calm(&mut self) {
+        let Some(own) = self.desk.playing.take() else { return };
+        crate::sys::worker::rest();
+        if own { if let Some(p) = self.a.cfg.plan.take() { devices::unboost(&p); } self.save(); }
+        crate::sys::log("jeu fini : tout est rendu");
     }
     fn count(&mut self) {
         // plus personne depuis 5 minutes : rien n'est compté, sauf pendant un film ou un jeu
@@ -95,6 +114,11 @@ impl Core {
                 self.veil();
             }
             Act::Lang => { let h = self.last(); self.a.lang.0 = devices::next_keyboard(h); }
+            Act::Lighten(id, on) => self.cut(vec![id], on),
+            Act::LightenAll => { let l = self.a.light.as_ref().map(|s| s.advised().map(|i| i.id.clone()).collect()).unwrap_or_default(); self.cut(l, false); }
+            Act::LightenBack => { let l = self.a.cfg.cut.clone(); self.cut(l, true); }
+            Act::Clear(on) => { if let Some(s) = &mut self.a.light { s.clear = on; } crate::sys::worker::light(&self.work, move || crate::sys::light::set_clear(on)); }
+            Act::Moves(on) => { if let Some(s) = &mut self.a.light { s.moves = on; } crate::sys::worker::light(&self.work, move || crate::sys::light::set_moves(on)); }
             Act::Boost => {
                 match self.a.cfg.plan.take() {
                     Some(p) => devices::unboost(&p),
@@ -105,7 +129,19 @@ impl Core {
             _ => {}
         }
     }
+    /// Apps du démarrage : coupées ou rendues. Windows les garde dans sa liste.
+    fn cut(&mut self, mut ids: Vec<String>, on: bool) {
+        use crate::core::light::base;
+        // rendre une app du Store : seulement ce qui était allumé avant
+        if on { for i in &mut ids { if let Some(c) = self.a.cfg.cut.iter().find(|c| base(c) == base(i)) { *i = c.clone(); } } }
+        let mine = |x: &String| ids.iter().any(|i| base(i) == base(x));
+        if let Some(s) = &mut self.a.light { for i in s.items.iter_mut().filter(|i| mine(&i.id)) { i.on = on; } }
+        for l in [&mut self.a.cfg.cut, &mut self.a.cut_now] { l.retain(|c| !mine(c)); if !on { l.extend(ids.iter().cloned()); } }
+        self.save();
+        crate::sys::worker::light(&self.work, move || for i in &ids { crate::sys::light::set(i, on); });
+    }
     pub(super) fn desk_end(&mut self) {
+        if self.desk.playing.is_some() { crate::sys::light::rest(); }
         self.desk.veils.clear();
         self.save_usage();
         if let Some(p) = self.a.cfg.plan.take() { devices::unboost(&p); config::write(&config::dir().join("reglages.json"), &self.a.cfg); }

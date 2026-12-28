@@ -204,6 +204,18 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.panel(&format!("{mode}-ecrans"), &mut a, Panel::Screens, None);
         s.panel(&format!("{mode}-temps"), &mut a, Panel::Time, None);
         s.panel(&format!("{mode}-ressources"), &mut a, Panel::Monitor, None);
+        {
+            use crate::core::light::{Item, State};
+            let x = |n: &str, on, advised, mo: f64| Item { id: n.into(), name: n.into(), path: String::new(), on, advised, ram: mo * 1048576. };
+            a.light = Some(State { items: vec![x("Steam", true, true, 412.), x("Epic Games Launcher", true, true, 286.), x("Spotify", true, true, 0.), x("Discord", true, false, 538.), x("OneDrive", true, false, 96.)], kept: 3, shared: 2, clear: true, moves: true });
+            s.panel(&format!("{mode}-alleger"), &mut a, Panel::Lighten, None);
+            if let Some(l) = &mut a.light { for i in &mut l.items { if i.advised { i.on = false; } } }
+            a.cfg.cut = vec!["Steam".into(), "Epic Games Launcher".into()];
+            a.cut_now = a.cfg.cut.clone();
+            s.panel(&format!("{mode}-allege"), &mut a, Panel::Lighten, None);
+            a.cfg.cut.clear();
+            a.cut_now.clear();
+        }
         s.panel(&format!("{mode}-ia"), &mut a, Panel::Ai, None);
         s.panel(&format!("{mode}-copies"), &mut a, Panel::Clip, None);
         s.panel(&format!("{mode}-calendriers"), &mut a, Panel::Calendars, None);

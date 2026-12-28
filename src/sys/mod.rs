@@ -15,6 +15,7 @@ pub mod foot;
 pub mod http;
 pub mod install;
 pub mod keys;
+pub mod light;
 pub mod lueur;
 pub mod media;
 pub mod net;

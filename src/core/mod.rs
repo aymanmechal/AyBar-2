@@ -5,6 +5,7 @@ pub mod config;
 pub mod deck;
 pub mod foot;
 pub mod ical;
+pub mod light;
 pub mod news;
 pub mod paint;
 pub mod pods;

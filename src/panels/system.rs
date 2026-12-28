@@ -88,7 +88,7 @@ fn level(ui: &mut Ui, b: R, (name, icon, v, mute): (&str, char, f32, bool), s: S
     ui.slider(r(b.x + 52., b.y + 26., b.w - 64., 22.), v, s);
 }
 /// En-tête d'un panneau ouvert depuis un autre.
-fn back(ui: &mut Ui, c: R, title: &str, to: Panel, tip: &str) -> f32 {
+pub fn back(ui: &mut Ui, c: R, title: &str, to: Panel, tip: &str) -> f32 {
     ui.icon_btn(r(c.x - 4., c.y, 32., 32.), ic::CARET_LEFT, tip, Act::Open(to));
     ui.head(r(c.x + 36., c.y, c.w - 36., 0.), title, "")
 }
@@ -297,14 +297,14 @@ pub fn monitor(ui: &mut Ui, a: &App, c: R) -> f32 {
     let b = r(c.x, y, c.w, 104.);
     ui.card(b);
     let on = a.cfg.plan.is_some();
-    let k = ui.setting(r(b.x, b.y, b.w, 56.), "Performances élevées", "Pour jouer. Revient à la normale en quittant", 40.);
+    let k = ui.setting(r(b.x, b.y, b.w, 56.), "Performances élevées", "Tout seul pendant un jeu", 40.);
     ui.toggle(k.right(), k.cy(), on, "boost", Act::Boost);
     ui.filet(b.x + S4, b.y + 56., b.w - 2. * S4);
     let k = r(b.x + 2., b.y + 58., b.w - 4., 44.);
     ui.row_bg(key("startup", 0), k, false);
-    ui.text("Apps lancées au démarrage", r(b.x + S4, k.y, 240., k.h), Font::Strong, 14., t.ink);
-    ui.c.icon(ic::ARROW_SQUARE_OUT, k.right() - 24., k.cy(), 17., t.muted);
-    ui.hit(k, Act::OpenUrl("ms-settings:startupapps".into()));
+    ui.text("Alléger ce PC", r(b.x + S4, k.y, 240., k.h), Font::Strong, 14., t.ink);
+    ui.c.icon(ic::CARET_RIGHT, k.right() - 24., k.cy(), 15., t.muted);
+    ui.hit(k, Act::Open(Panel::Lighten));
     b.bottom() + P
 }
 

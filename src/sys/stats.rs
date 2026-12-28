@@ -62,6 +62,26 @@ impl Meter {
         l
     }
 }
+/// Tous les programmes : numéro, chemin en minuscules, mémoire.
+pub fn all() -> Vec<(u32, String, f64)> {
+    let mut l = vec![];
+    unsafe {
+        let Ok(s) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return l };
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(s, &mut e).is_ok();
+        while more {
+            if let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, e.th32ProcessID) {
+                let mut c = PROCESS_MEMORY_COUNTERS_EX::default();
+                let _ = GetProcessMemoryInfo(p, &mut c as *mut _ as _, size_of_val(&c) as u32);
+                let _ = CloseHandle(p);
+                l.push((e.th32ProcessID, super::windows::exe_of(e.th32ProcessID).to_lowercase(), c.PrivateUsage as f64));
+            }
+            more = Process32NextW(s, &mut e).is_ok();
+        }
+        let _ = CloseHandle(s);
+    }
+    l
+}
 /// (utilisée, totale)
 pub fn ram() -> (f64, f64) {
     let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };

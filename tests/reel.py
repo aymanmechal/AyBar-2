@@ -304,6 +304,36 @@ check('plein écran : barre rangée', until(lambda: not shown(), 10))
 move(960, 1079); check('plein écran : revient au bord', until(shown, 5)); time.sleep(0.6); shot('48-au-bord')
 move(600, 300); check('plein écran : repart', until(lambda: not shown(), 5))
 film.kill(); check('plein écran fini : barre là', until(shown, 5))
+# alléger ce PC : couper le démarrage puis tout rendre, effets de Windows, priorité au jeu
+import shutil, winreg
+FAUX = OUT / 'Programmes'; (FAUX / 'Steam').mkdir(parents=True, exist_ok=True); steam, drive = FAUX / 'Steam' / 'steam.exe', FAUX / 'OneDrive.exe'
+for f in (steam, drive): shutil.copy(W + r'\System32\cmd.exe', f)
+fonds = [subprocess.Popen([str(f), '/k'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, creationflags=0x08000000) for f in (steam, drive)]
+CV = r'Software\Microsoft\Windows\CurrentVersion'; RUN = winreg.CreateKey(winreg.HKEY_CURRENT_USER, CV + r'\Run')
+for n in ('Steam', 'Avast'): winreg.SetValueEx(RUN, n, 0, winreg.REG_SZ, f'"{steam}" -silent')
+def reg(key, name):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k: return winreg.QueryValueEx(k, name)[0]
+    except FileNotFoundError: return None
+start = lambda n='Steam': (reg(CV + r'\Explorer\StartupApproved\Run', n) or b'\2')[0]; clear = lambda: reg(CV + r'\Themes\Personalize', 'EnableTransparency')
+def moves(): v = ctypes.c_int(); u.SystemParametersInfoW(0x1042, 0, ctypes.byref(v), 0); return bool(v.value)
+click(zone('Open(Monitor)', 'barre')); time.sleep(1.2); go('Open(Lighten)'); check('alléger : liste', until(lambda: zone('Lighten("run:Steam"', 'panneau'), 10)); time.sleep(0.6); shot('76-alleger')
+check('alléger : antivirus jamais proposé', not zone('Lighten("run:Avast"', 'panneau'))
+go('LightenAll'); check('alléger : coupée comme le fait Windows', until(lambda: start() == 3) and start('Avast') == 2 and reg(CV + r'\Run', 'Steam'), start()); time.sleep(1.2); shot('77-allege')
+check('alléger : retenue', until(lambda: conf()['cut'] == ['run:Steam']), conf()['cut']); go('LightenBack'); check('alléger : tout rendu', until(lambda: start() == 2 and not conf()['cut']), start()); time.sleep(1)
+c0, m0 = clear() != 0, moves(); go('Clear('); check('transparence changée', until(lambda: (clear() != 0) != c0), clear()); time.sleep(1); go('Clear('); check('transparence rendue', until(lambda: (clear() != 0) == c0), clear())
+go('Moves('); check('animations changées', until(lambda: moves() != m0)); time.sleep(1); go('Moves('); check('animations rendues', until(lambda: moves() == m0)); close()
+class Eco(ctypes.Structure): _fields_ = [('v', ctypes.c_ulong), ('mask', ctypes.c_ulong), ('state', ctypes.c_ulong)]
+def eco(pid):
+    k = ctypes.WinDLL('kernel32'); k.OpenProcess.restype = ctypes.c_void_p; h = k.OpenProcess(0x1000, False, pid); s = Eco(1); k.GetProcessInformation(ctypes.c_void_p(h), 4, ctypes.byref(s), 12); k.CloseHandle(ctypes.c_void_p(h)); return s.state & 1
+GAME = r'System\GameConfigStore\Children\aybar-essai'; winreg.SetValueEx(winreg.CreateKey(winreg.HKEY_CURRENT_USER, GAME), 'MatchedExeFullPath', 0, winreg.REG_SZ, sys.executable)
+was = plan(); move(600, 300); film = subprocess.Popen([sys.executable, '-c', "import tkinter; r = tkinter.Tk(); r.configure(bg='#132'); r.attributes('-fullscreen', True); r.after(200, r.focus_force); r.mainloop()"])
+check('jeu : performances élevées', until(lambda: '8c5e7fda' in plan(), 15), plan()); check('jeu : le fond passe après', until(lambda: eco(fonds[1].pid)) and not eco(fonds[0].pid), [eco(f.pid) for f in fonds])
+film.kill(); check('jeu fini : tout est rendu', until(lambda: plan() == was and not eco(fonds[1].pid), 10), [plan(), eco(fonds[1].pid)])
+winreg.DeleteKey(winreg.HKEY_CURRENT_USER, GAME)
+for n in ('Steam', 'Avast'): winreg.DeleteValue(RUN, n)
+for f in fonds: f.kill()
+check('barre revenue après le jeu', until(shown, 5))
 # nouveautés : AyBar 2, le passage, puis AyBar 1 replié
 options(); go('Open(News)'); time.sleep(0.6); shot('56-nouveautes'); go('News(0)'); check('nouveautés : AyBar 1 se déplie', until(lambda: zone('OldNews', 'panneau'))); go('OldNews'); time.sleep(0.6); check('nouveautés : versions d\'AyBar 1', until(lambda: zone('News(7)', 'panneau'))); shot('57-nouveautes-v1'); close()
 # mesure au repos

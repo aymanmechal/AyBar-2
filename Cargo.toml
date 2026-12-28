@@ -1,6 +1,6 @@
 [package]
 name = "aybar"
-version = "2.0.0-alpha.8"
+version = "2.0.0-alpha.9"
 edition = "2021"
 description = "La barre des tâches d'Ayman, en natif"
 license = "MIT"
@@ -45,6 +45,7 @@ features = [
   "Win32_System_Shutdown",
   "Win32_System_Time",
   "Win32_System_Memory",
+  "Win32_System_Environment",
   "Win32_System_Ole",
   "Win32_System_Diagnostics_Debug",
   "Win32_UI_Controls",

@@ -9,6 +9,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 type Px = (u32, u32, Vec<u8>);
 pub enum Msg {
+    Light(crate::core::light::State), /// Jeu en plein écran reconnu : sa fenêtre.
+    Game(isize),
     Arranged(Vec<crate::core::config::Pin>, crate::core::setup::Has),
     Icon(String, Option<Px>), Index(Vec<(String, String)>),
     Audio(Audio), Media(Option<Media>), Art(Option<Px>), Net(Net), Cpu(f32), Ram(f64, f64), Disks(Vec<(String, f64, f64)>), Procs(Vec<Proc>), Battery(Option<(u8, bool)>),
@@ -61,6 +63,11 @@ pub fn wake(w: &Work, who: Vec<std::path::PathBuf>, all: Vec<Claude>) { let o = 
 pub fn backup(w: &Work, save: bool) { let o = w.out.clone(); let _ = std::thread::Builder::new().spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); } if let Some(e) = if save { super::backup::save() } else { super::backup::load() } { o.send(Msg::Backup(e)); } }); }
 /// Cherche une nouvelle version et la met en place.
 pub fn update(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Update(super::install::update()))); }
+/// Alléger ce PC : fait un changement s'il y en a un, puis relit tout.
+pub fn light(w: &Work, f: impl FnOnce() + Send + 'static) { let o = w.out.clone(); thread(move || { f(); o.send(Msg::Light(super::light::read())); }); }
+/// Fenêtre en plein écran : si c'est un jeu, les apps de fond connues passent après lui.
+pub fn game(w: &Work, h: isize) { let o = w.out.clone(); thread(move || if super::setup::game(&super::windows::exe_of(super::windows::pid(h))) { let n = super::light::slow(); super::log(&format!("jeu en plein écran : {n} programme(s) de fond en mode économe")); o.send(Msg::Game(h)); }); }
+pub fn rest() { thread(super::light::rest); }
 /// Range les apps du PC pour la barre toute prête.
 pub fn arrange(w: &Work) { let o = w.out.clone(); thread(move || { let (l, has) = super::setup::ready(); o.send(Msg::Arranged(l, has)); }); }
 /// Test de débit.

@@ -1,5 +1,12 @@
 # AyBar 2
 
+## 2.0.0-alpha.9 · 28 décembre 2026
+
+- Alléger ce PC (Ressources → « Alléger ce PC ») : coupe en un clic les apps qui se lancent avec Windows pour rien, et montre la mémoire gagnée au prochain démarrage.
+- Rien n'est supprimé : tes apps s'ouvrent toujours, et « Tout rendre » remet tout. L'antivirus, les pilotes et l'anti-triche ne sont jamais proposés.
+- Pendant un jeu en plein écran, le PC passe tout seul en performances élevées, sauf sur batterie, et les apps de fond connues tournent au ralenti. Tout revient comme avant quand tu quittes le jeu.
+- Transparence et animations de Windows se coupent au même endroit, pour un vieux PC.
+
 ## 2.0.0-alpha.8 · 28 décembre 2026
 
 - Plug and play : sur un PC neuf, AyBar range tes apps tout seul. Ton navigateur et tes fichiers d'abord, puis des dossiers Jeux, Musique et vidéo, Discussions, Documents, Création, Code et Outils, selon ce que tu as.
