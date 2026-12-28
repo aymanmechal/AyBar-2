@@ -195,6 +195,13 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.cfg.names.insert("k".into(), "Chrome".into());
         s.panel(&format!("{mode}-renommer"), &mut a, Panel::Name("k".into(), "Google Chrome".into()), None);
         s.panel(&format!("{mode}-accueil"), &mut a, Panel::Welcome, None);
+        a.news = Some(0);
+        s.panel(&format!("{mode}-nouveautes"), &mut a, Panel::News, None);
+        a.news = None;
+        s.panel(&format!("{mode}-nouveautes-passage"), &mut a, Panel::News, None);
+        (a.old_news, a.news) = (true, Some(8));
+        s.panel(&format!("{mode}-nouveautes-v1"), &mut a, Panel::News, None);
+        a.old_news = false;
         a.tour = true;
         s.panel(&format!("{mode}-prise-en-main"), &mut a, Panel::Welcome, None);
         a.tour = false;

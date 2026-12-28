@@ -1,6 +1,7 @@
 //! Réglages : trois onglets, une carte par sujet.
 use super::*;
 use crate::core::config::TILES;
+use crate::core::news::{Version, NEWS};
 
 /// Premier lancement : ce qui a été repris, ce qu'il reste à relier.
 pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
@@ -70,6 +71,69 @@ fn tour(ui: &mut Ui, a: &App, c: R) -> f32 {
     ui.button(r(c.x, y, w, 40.), "Retour", None, Kind::Ghost, Act::Tour(false));
     ui.button(r(c.x + w + S2, y, w, 40.), "C'est parti", None, Kind::Main, Act::Close);
     y + 40. + P
+}
+/// Nouveautés : AyBar 2 d'abord, le passage à la 2.0 bien visible, puis AyBar 1, replié et discret.
+pub fn news(ui: &mut Ui, a: &App, c: R) -> f32 {
+    const ROW: f32 = 38.;
+    const OLD: f32 = 34.;
+    const BANNER: f32 = 92.;
+    let t = ui.t;
+    let n = &*NEWS;
+    let y = ui.head(c, "Nouveautés", concat!("Tu as la ", env!("CARGO_PKG_VERSION")));
+    let g = ui.c.g.clone();
+    // une seule version dépliée à la fois
+    let text = a.news.and_then(|i| {
+        let v = n.two.iter().chain(&n.one).nth(i)?;
+        let w = c.w - 2. * S4 - 14.;
+        Some(v.items.iter().filter_map(|x| g.long(x, 13., w)).collect::<Vec<_>>())
+    }).unwrap_or_default();
+    let open = |i: usize| if a.news == Some(i) { text.iter().map(|l| l.height() + S2).sum::<f32>() + S2 } else { 0. };
+    let two: f32 = (0..n.two.len()).map(|i| ROW + open(i)).sum();
+    let one: f32 = if a.old_news { (0..n.one.len()).map(|i| OLD + open(n.two.len() + i)).sum() } else { 0. };
+    let total = two + S3 + BANNER + S3 + 36. + one;
+    let h = 560.;
+    let b = r(c.x, y, c.w, h);
+    ui.scroll("news", b, total, |ui, y0| {
+        let mut y = y0;
+        let version = |ui: &mut Ui, y: f32, i: usize, v: &Version, rh: f32, old: bool| {
+            let k = r(c.x, y, c.w - 8., rh);
+            let on = a.news == Some(i);
+            ui.row_bg(key("news", i), k.pad(4., 3.), false);
+            let name = v.name.strip_prefix("2.0.0-alpha.").map_or(v.name.to_string(), |x| format!("2.0 alpha {x}"));
+            let (f, s, col) = if old { (Font::Text, 13., t.muted) } else { (Font::Strong, 14., t.ink) };
+            ui.text(&name, r(k.x + S4, k.y, 160., rh), f, s, col);
+            ui.c.text(v.date, r(k.x, k.y, k.w - S4 - 22., rh), Font::Text, 12.5, t.muted, Al::R);
+            ui.c.icon(if on { ic::CARET_UP } else { ic::CARET_DOWN }, k.right() - S4 - 4., k.cy(), 14., t.muted);
+            ui.hit(k, Act::News(i));
+            let mut y = y + rh;
+            if on { for l in &text {
+                ui.c.circle(k.x + S4 + 3., y + 9., 2., if old { t.muted } else { t.accent });
+                ui.c.long(l, (k.x + S4 + 14., y), if old { t.muted } else { t.ink }, (0, 0), t.accent_soft);
+                y += l.height() + S2;
+            } y += S2; }
+            y
+        };
+        ui.card(r(c.x, y, c.w - 8., two));
+        for (i, v) in n.two.iter().enumerate() {
+            if i > 0 { ui.filet(c.x + S4, y, c.w - 8. - 2. * S4); }
+            y = version(ui, y, i, v, ROW, false);
+        }
+        y += S3;
+        let k = r(c.x, y, c.w - 8., BANNER);
+        ui.c.rect(k, R_CARD, t.accent);
+        ui.text("AyBar 2.0", r(k.x + S4, k.y + 9., k.w - 2. * S4, 34.), Font::Title, 26., t.on_accent);
+        ui.text("Tout est réécrit de zéro, en bien plus léger.", r(k.x + S4, k.y + 43., k.w - 2. * S4, 20.), Font::Strong, 13.5, t.on_accent);
+        ui.text(n.two.last().map_or("", |v| v.date), r(k.x + S4, k.y + 62., k.w - 2. * S4, 20.), Font::Text, 12.5, t.on_accent);
+        y += BANNER + S3;
+        let k = r(c.x, y, c.w - 8., 36.);
+        ui.row_bg(key("oldnews", 0), k, false);
+        ui.text(&format!("Avant : AyBar 1, {} versions", n.one.len()), r(k.x + S4, k.y, k.w - 60., k.h), Font::Text, 13., t.muted);
+        ui.c.icon(if a.old_news { ic::CARET_UP } else { ic::CARET_DOWN }, k.right() - S4 - 4., k.cy(), 14., t.muted);
+        ui.hit(k, Act::OldNews);
+        y += 36.;
+        if a.old_news { for (i, v) in n.one.iter().enumerate() { y = version(ui, y, n.two.len() + i, v, OLD, true); } }
+    });
+    y + h + P
 }
 /// Nom affiché pour une app.
 pub fn name(ui: &mut Ui, a: &App, c: R, key: &str, own: &str) -> f32 {
@@ -171,8 +235,9 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.button(r(c.right() - 130. - S2 - 130., y, 130., 36.), "Revoir l'accueil", None, Kind::Ghost, Act::Open(Panel::Welcome));
             ui.button(r(c.right() - 130., y, 130., 36.), "Quitter AyBar", None, Kind::Danger, Act::Quit);
             y += 36. + S2;
-            ui.text(if !a.update.is_empty() { &a.update } else if a.installed { "Mises à jour automatiques" } else { "Pas encore installé" }, r(c.x + 2., y, c.w - 160., 36.), Font::Text, 12.5, if a.ready.is_some() { t.accent_ink } else { t.muted });
+            ui.text(if !a.update.is_empty() { &a.update } else if a.installed { "Mises à jour automatiques" } else { "Pas encore installé" }, r(c.x + 2., y, c.w - 290., 36.), Font::Text, 12.5, if a.ready.is_some() { t.accent_ink } else { t.muted });
             let (label, kind, act) = if !a.installed { ("Installer AyBar", Kind::Soft, Act::Install) } else if a.ready.is_some() { ("Redémarrer", Kind::Main, Act::Relaunch) } else { ("Vérifier", Kind::Ghost, Act::Update) };
+            ui.button(r(c.right() - 150. - S2 - 114., y, 114., 36.), "Nouveautés", None, Kind::Ghost, Act::Open(Panel::News));
             ui.button(r(c.right() - 150., y, 150., 36.), label, None, kind, act);
             y += 36. + S2;
             ui.text(a.saved.as_deref().unwrap_or("Sauvegarde : réglages, tâches et réveils"), r(c.x + 2., y, c.w - 270., 36.), Font::Text, 12.5, if a.saved.is_some() { t.accent_ink } else { t.muted });

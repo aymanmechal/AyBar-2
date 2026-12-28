@@ -508,6 +508,7 @@ impl Core {
             Panel::Start => { self.a.search.clear(); self.a.found.clear(); self.files.clear(); self.a.focus = Some(Field::Search); }
             Panel::Agenda => { if self.a.cal_edit.take().is_some() { self.a.plan.clear(); } self.a.month = self.a.now.day; self.a.day = self.a.now.day; }
             Panel::Settings | Panel::Welcome => { self.a.tour = false; self.a.v1 = shell::v1_running(); self.a.city.clear(); }
+            Panel::News => (self.a.news, self.a.old_news) = (Some(0), false),
             Panel::Ai => { let _ = self.work.slow.send(Slow::Ai(self.a.cfg.claude.clone())); }
             Panel::Chat => self.a.focus = Some(Field::Chat),
             Panel::Todos => self.a.focus = Some(Field::Todo),
@@ -870,6 +871,8 @@ impl Core {
                 }
             }
             Act::Tour(on) => self.a.tour = on,
+            Act::News(i) => self.a.news = (self.a.news != Some(i)).then_some(i),
+            Act::OldNews => { self.a.old_news = !self.a.old_news; self.a.news = None; }
             Act::Tab(i) => { self.a.tab = i; if self.pop.as_ref().is_none_or(|p| p.p != Panel::Settings) { let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x); self.open(Panel::Settings, from, bar); } }
             Act::Media(d) => { if d == 0 { if let Some(m) = &mut self.a.media { m.playing = !m.playing; } } ask(self, Ask::Media(d)); }
             Act::Mute => { self.a.audio.mute = !self.a.audio.mute; ask(self, Ask::Mute(false)); }

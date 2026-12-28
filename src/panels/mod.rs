@@ -13,7 +13,7 @@ use crate::ui::{icons as ic, *};
 pub const P: f32 = S4;
 
 pub fn width(p: &Panel, a: &App) -> f32 {
-    match p { Panel::Start => 580., Panel::Settings => 560., Panel::Welcome | Panel::Chat => 460., Panel::Notes => if a.note.as_ref().is_some_and(|n| n.art.is_some()) { 560. } else { 400. }, Panel::Postit => 320., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
+    match p { Panel::Start => 580., Panel::Settings => 560., Panel::Welcome | Panel::News | Panel::Chat => 460., Panel::Notes => if a.note.as_ref().is_some_and(|n| n.art.is_some()) { 560. } else { 400. }, Panel::Postit => 320., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
 }
 /// `h` : hauteur connue (celle de l'image d'avant). Renvoie la vraie.
 pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
@@ -51,6 +51,7 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::DeckEdit(id) => more::deck_edit(ui, a, c, id),
         Panel::Settings => settings::settings(ui, a, c),
         Panel::Name(k, own) => settings::name(ui, a, c, k, own),
+        Panel::News => settings::news(ui, a, c),
         Panel::Welcome => settings::welcome(ui, a, c),
         Panel::Menu(l) => menu(ui, l, w),
     }
