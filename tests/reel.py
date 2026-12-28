@@ -222,7 +222,9 @@ png = next(iter(NOTES.glob('Dessin du*.png')), None); mid = lambda: Image.open(p
 check('dessin enregistré tout seul', png and mid() == (20, 20, 20), png and mid())
 key(17, 90); time.sleep(1.2); check('Ctrl+Z efface le trait', png and mid() == (255, 255, 255), png and mid()); close()
 # le réveil ajouté plus haut a sonné : on l'arrête
-check('le réveil sonne', until(lambda: zone('RingStop', 'barre'), 80)); shot('50-sonne'); click(zone('RingStop', 'barre')); time.sleep(0.5); check('un premier clic ne suffit pas', zone('RingStop', 'barre')); click(zone('RingStop', 'barre')); check('réveil arrêté', until(lambda: not zone('RingStop', 'barre'), 3))
+check('le réveil sonne', until(lambda: zone('RingStop', 'barre'), 80)); shot('50-sonne'); click(zone('RingStop', 'barre')); time.sleep(0.5)
+if not zone('RingStop', 'barre'): print('un rappel sonnait avant le réveil'); until(lambda: zone('RingStop', 'barre'), 80); click(zone('RingStop', 'barre')); time.sleep(0.5)
+check('un premier clic ne suffit pas', zone('RingStop', 'barre')); click(zone('RingStop', 'barre')); check('réveil arrêté', until(lambda: not zone('RingStop', 'barre'), 3))
 # mode cinéma : écran noir, un clic le rallume
 black = lambda: ImageGrab.grab().resize((8, 8)).convert('L').getextrema()[1] < 8
 click(zone('Open(System)', 'barre')); click(zone('Open(Screens)', 'panneau')); time.sleep(0.8); shot('37-ecrans')
