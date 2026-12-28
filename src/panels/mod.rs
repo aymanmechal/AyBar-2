@@ -29,6 +29,7 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Now => daily::now(ui, a, c),
         Panel::Agenda => daily::agenda(ui, a, c),
         Panel::Sound => system::sound(ui, a, c),
+        Panel::Net => system::net(ui, a, c),
         Panel::Screens => system::screens(ui, a, c),
         Panel::Time => system::time(ui, a, c),
         Panel::Notes => daily::notes(ui, a, c),

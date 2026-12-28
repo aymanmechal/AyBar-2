@@ -11,6 +11,7 @@ pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: 
     dawn: Option<(u32, f32)>, hold: i64, /// Réveil qui sonne, et rappel « dans 5 min ».
     awake: Option<Alarm>, later: Option<(String, Instant)>, /// Limites d'IA déjà signalées : compte, limite, heure de remise à zéro.
     warned: Vec<(String, String, i64)> }
+pub(super) fn speeds_file() -> std::path::PathBuf { config::dir().join("debits.json") }
 pub(super) fn alarms_file() -> std::path::PathBuf { config::dir().join("reveils.json") }
 fn shot(p: &Paint) -> Rc<Img> { Img::new(p.w as u32, p.h as u32, p.bgra()) }
 impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), note_at: None, busy: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![] } } }
@@ -92,6 +93,19 @@ impl Core {
         }
         let now = unix();
         self.more.warned.retain(|w| w.2 > now - 1800);
+    }
+    pub(super) fn speed(&mut self, e: crate::sys::speed::Event) {
+        use crate::sys::speed::*;
+        match e {
+            Event::Step(s) => if self.a.speed.is_some() { self.a.speed = Some(s); self.a.speed_got[s.phase as usize] = s.value; },
+            // arrêté à la main : `speed` est déjà vide
+            Event::Done(t) => {
+                self.a.speed_bad = t.is_none() && self.a.speed.is_some();
+                self.a.speed = None;
+                if let Some(t) = t { self.a.speeds.push(t); let n = self.a.speeds.len().saturating_sub(20); self.a.speeds.drain(..n); config::write(&speeds_file(), &self.a.speeds); }
+            }
+        }
+        if let Some(p) = &mut self.pop { p.v.dirty = true; }
     }
     fn foot_soon(&mut self, next: u64) { self.more.foot_at = Instant::now() + Duration::from_secs(next); let _ = self.work.foot.send(Match::Follow(self.a.cfg.teams.clone())); }
     fn cal_soon(&mut self, next: u64) { self.more.cal_at = Instant::now() + Duration::from_secs(next); self.cal(cal::Ask::Read(self.a.cfg.feeds.clone())); }
@@ -311,6 +325,7 @@ impl Core {
                 Some(u) => crate::sys::worker::pin_playlist(&self.work, u),
                 None => self.a.notice = Some(("Aucun lien Spotify copié".into(), "Dans Spotify : Partager, Copier le lien".into(), self.a.clock + 8.)),
             },
+            Act::SpeedTest => if self.a.speed.take().is_some() { crate::sys::speed::stop(); } else { (self.a.speed, self.a.speed_bad) = (Some(Default::default()), false); crate::sys::worker::speed(&self.work); },
             Act::PlaylistDel(i) => { if i < self.a.cfg.playlists.len() { self.a.cfg.playlists.remove(i); } self.save(); self.close(); }
             Act::NoteClear => { if let Some(n) = self.a.note.as_ref().filter(|_| !self.a.note_busy && !self.a.note_text.text.trim().is_empty()) { let a = notes::Ask::Clear(n.path.clone(), self.a.note_text.text.clone()); self.a.note_error.clear(); self.a.note_busy = true; self.flush_note(); self.note(a); } }
             Act::NoteDraw => { let n = format!("Dessin du {}", self.a.now.day.long()); self.note(notes::Ask::Draw(self.a.cfg.draw_dir(), n)); }

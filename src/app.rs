@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Deck, DeckEdit(String), Calendars, Discord, Notes, Sound, Screens, Time, Settings, Welcome, /// Renommer une app : clé et nom d'origine.
+pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Deck, DeckEdit(String), Calendars, Discord, Notes, Sound, Net, Screens, Time, Settings, Welcome, /// Renommer une app : clé et nom d'origine.
     Name(String, String), Menu(Vec<Item>) }
 /// Ligne de menu : icône, texte, action. `Act::None` : titre.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,7 +32,7 @@ pub enum Act {
     CloseApp(String), KillApp(String), KillAsk(String), Window(isize), CloseWindow(isize),
     Result(usize), Tab(usize),
     Media(i32), Mute, MicMute, MixMute(usize),
-    Timer(u32), Chrono, TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), Restore, Playlist(usize), PlaylistAdd, PlaylistDel(usize),
+    Timer(u32), Chrono, TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), Restore, Playlist(usize), PlaylistAdd, SpeedTest, PlaylistDel(usize),
     Todo(u64), TodoDel(u64),
     Month(i32), Day(Day),
     Clip(usize), ClipClear, Kill(u32),
@@ -109,7 +109,10 @@ pub struct App {
     /// Icônes demandées pendant le dessin, chargées ensuite par le fil de fond.
     pub want: std::cell::RefCell<Vec<String>>,
     pub hop: HashMap<String, (f32, usize)>,
-    pub audio: Audio, pub vol_until: f32, pub undo: Option<Removed>, /// Avis passager : titre, détail, jusqu'à quand.
+    pub audio: Audio, pub vol_until: f32,     /// Test de débit en cours, son résultat raté, et les derniers réussis.
+    pub speed: Option<crate::sys::speed::Step>, pub speed_bad: bool, /// Chiffres du test en cours, par étape.
+    pub speed_got: [f64; 3], pub speeds: Vec<crate::sys::speed::Test>,
+    pub undo: Option<Removed>, /// Avis passager : titre, détail, jusqu'à quand.
     pub notice: Option<(String, String, f32)>,
     pub net: Net, pub battery: Option<(u8, bool)>,
     pub stats: Stats,
@@ -161,7 +164,7 @@ impl App {
     pub fn new(cfg: Config) -> App {
         App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
-            audio: Default::default(), vol_until: -1., undo: None, notice: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
+            audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, pick: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
             focus: None, month: Default::default(), day: Default::default(), alarms: vec![], recents: vec![], tab: 0, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }

@@ -13,7 +13,7 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
     let dark = a.dark();
     let pods = a.pods.as_ref().filter(|_| a.audio.name.contains("AirPods"));
     let cells = [
-        (net_icon(n), if n.on { n.name.clone() } else { "Pas de connexion".into() }, if n.on { format!("↓ {}", speed(n.down)) } else { "Ouvrir les réglages".into() }, n.on, Act::OpenUrl("ms-settings:network-status".into())),
+        (net_icon(n), if n.on { n.name.clone() } else { "Pas de connexion".into() }, if n.on { format!("↓ {}", speed(n.down)) } else { "Voir le réseau".into() }, n.on, Act::Open(Panel::Net)),
         (if dark { ic::MOON } else { ic::SUN }, if dark { "Sombre".into() } else { "Clair".to_string() }, "Tout Windows".into(), dark, Act::ThemeWin),
         (if pods.is_some() { ic::HEADPHONES } else { ic::BLUETOOTH }, pods.map_or("Bluetooth".into(), |p| p.name.into()), pods.and_then(|p| p.low()).map_or("Ouvrir les réglages".into(), |l| format!("{l} % de batterie")), pods.is_some(), if pods.is_some() { Act::Open(Panel::Sound) } else { Act::OpenUrl("ms-settings:bluetooth".into()) }),
         (ic::MONITOR, "Écrans".into(), match a.screens.iter().filter(|s| s.veil > 0).count() { 0 => if a.cfg.cinema { "Cinéma automatique".into() } else { "Luminosité, cinéma".into() }, n => format!("{n} écran{} au repos", if n > 1 { "s" } else { "" }) }, a.screens.iter().any(|s| s.veil > 0), Act::Open(Panel::Screens)),
@@ -298,6 +298,60 @@ pub fn monitor(ui: &mut Ui, a: &App, c: R) -> f32 {
     ui.c.icon(ic::ARROW_SQUARE_OUT, k.right() - 24., k.cy(), 17., t.muted);
     ui.hit(k, Act::OpenUrl("ms-settings:startupapps".into()));
     b.bottom() + P
+}
+
+pub fn net(ui: &mut Ui, a: &App, c: R) -> f32 {
+    use crate::sys::speed::mbps;
+    let t = ui.t;
+    let n = &a.net;
+    let mut y = ui.head(c, "Réseau", "");
+    ui.icon_btn(r(c.right() - 34., c.y, 34., 34.), ic::GEAR_SIX, "Réglages réseau de Windows", Act::OpenUrl("ms-settings:network-status".into()));
+    let b = r(c.x, y, c.w, 60.);
+    ui.card(b);
+    ui.c.icon(net_icon(n), b.x + 26., b.cy(), 21., if n.on { t.accent_ink } else { t.muted });
+    ui.text(if n.on { &n.name } else { "Pas de connexion" }, r(b.x + 48., b.y + 11., b.w - 60., 20.), Font::Strong, 14., t.ink);
+    ui.text(&format!("↓ {}/s   ↑ {}/s", size(n.down), size(n.up)), r(b.x + 48., b.y + 32., b.w - 60., 16.), Font::Text, 12., t.muted);
+    y = b.bottom() + S4;
+    y = ui.section(c.x, y, c.w, "Test de débit");
+    let b = r(c.x, y, c.w, 116.);
+    ui.card(b);
+    let last = a.speeds.last().copied();
+    let (s, v) = (a.speed, last.unwrap_or_default());
+    let live = |phase: u8, end: f64| match s { Some(s) if s.phase >= phase => Some(a.speed_got[phase as usize]), Some(_) => None, None => last.map(|_| end) };
+    let w = b.w / 3.;
+    for (i, (name, unit, x)) in [("Descendant", "Mb/s", live(1, v.down)), ("Montant", "Mb/s", live(2, v.up)), ("Latence", "ms", live(0, v.ping))].into_iter().enumerate() {
+        let k = r(b.x + i as f32 * w, b.y, w, 0.);
+        let on = s.is_some_and(|s| s.phase as usize == [1, 2, 0][i]);
+        ui.c.text(name, r(k.x, b.y + 10., w, 16.), Font::Text, 12., if on { t.accent_ink } else { t.muted }, Al::M);
+        ui.c.text(&match x { Some(x) if i == 2 => format!("{x:.0}"), Some(x) => mbps(x), None => "–".into() }, r(k.x, b.y + 25., w, 26.), Font::Title, 21., t.ink, Al::M);
+        ui.c.text(unit, r(k.x, b.y + 50., w, 14.), Font::Text, 11., t.muted, Al::M);
+    }
+    let k = r(b.x + S3, b.bottom() - 44., b.w - 2. * S3, 34.);
+    match s {
+        Some(s) => {
+            ui.bar(r(k.x, k.cy() - 3., k.w - 98., 6.), (s.phase as f32 + s.part) / 3., t.accent);
+            ui.button(r(k.right() - 86., k.y, 86., 34.), "Arrêter", None, Kind::Soft, Act::SpeedTest);
+        }
+        None => ui.button(k, if last.is_some() { "Refaire le test" } else { "Lancer le test" }, None, Kind::Main, Act::SpeedTest),
+    }
+    y = b.bottom() + S2;
+    ui.text(if a.speed_bad { "Pas de réponse du serveur : réessaie dans une minute" } else { "Environ 15 s, avec un serveur de Cloudflare." }, r(c.x + 4., y, c.w - 8., 18.), Font::Text, 12., if a.speed_bad { t.danger } else { t.muted });
+    y += 18. + S4;
+    let old: Vec<_> = a.speeds.iter().rev().skip(1).take(4).collect();
+    if !old.is_empty() {
+        y = ui.section(c.x, y, c.w, "Avant");
+        let b = r(c.x, y, c.w, old.len() as f32 * 38.);
+        ui.card(b);
+        for (i, x) in old.iter().enumerate() {
+            let k = r(b.x + S4, b.y + i as f32 * 38., b.w - 2. * S4, 38.);
+            if i > 0 { ui.filet(k.x, k.y, k.w); }
+            let (d, m) = crate::sys::shell::local(x.at / 1000);
+            ui.text(&format!("{}, {:02}:{:02}", crate::core::time::cap(&d.near(a.now.day)), m / 60, m % 60), r(k.x, k.y, k.w * 0.45, k.h), Font::Text, 12.5, t.muted);
+            ui.c.text(&format!("↓ {}   ↑ {}   {:.0} ms", mbps(x.down), mbps(x.up), x.ping), r(k.x + k.w * 0.4, k.y, k.w * 0.6, k.h), Font::Strong, 12.5, t.ink, Al::R);
+        }
+        y = b.bottom() + S4;
+    }
+    y + P - S4
 }
 
 pub fn ai(ui: &mut Ui, a: &App, c: R) -> f32 {

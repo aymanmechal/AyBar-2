@@ -122,6 +122,10 @@ todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
 check('tâche datée enregistrée', len(todo) == 1 and todo[0]['text'] == 'Dentiste' and todo[0]['min'] == 900, todo)
 # chronomètre : lancé, il compte, puis arrêté
 click(zone('Open(Now)', 'barre')); click(zone('Chrono', 'panneau')); time.sleep(1.2); shot('52-chrono'); ok = zone('TimerToggle', 'panneau'); click(zone('TimerStop', 'panneau')); check('chronomètre', ok and zone('Chrono', 'panneau')); close()
+# test de débit : un vrai, chez Cloudflare
+click(zone('Open(System)', 'barre')); click(zone('Open(Net)', 'panneau')); click(zone('SpeedTest', 'panneau')); time.sleep(4); shot('54-debit')
+tests = lambda: json.loads((DIR / 'debits.json').read_text(encoding='utf8')); check('test de débit', until(lambda: (DIR / 'debits.json').exists() and tests()[-1]['down'] > 1e6 and tests()[-1]['up'] > 1e6, 25), tests() if (DIR / 'debits.json').exists() else 'rien'); time.sleep(0.5); shot('55-debit-fini'); close()
+print('MESURE débit :', tests()[-1] if (DIR / 'debits.json').exists() else '')
 # réveil : même champ, puis il sonne à la minute suivante
 soon = time.localtime(time.time() + 75); click(zone('Open(Now)', 'barre')); click(zone('Focus(Todo)')); text(f'alarme {soon.tm_hour}h{soon.tm_min:02}'); key(13); time.sleep(0.8); shot('49-reveil'); close()
 al = json.loads((DIR / 'reveils.json').read_text(encoding='utf8')); check('réveil ajouté', len(al) == 1 and al[0]['min'] == soon.tm_hour * 60 + soon.tm_min, al)

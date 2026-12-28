@@ -18,6 +18,7 @@ pub mod notes;
 pub mod recent;
 pub mod secret;
 pub mod shell;
+pub mod speed;
 pub mod spotify;
 pub mod stats;
 pub mod tray;

@@ -66,6 +66,7 @@ pub fn demo(real: bool) -> App {
     a.cfg.day_end = 4;
     a.timer = Default::default();
     a.cfg.playlists = ["Conduite", "Révisions"].map(|n| crate::core::config::Playlist { name: n.into(), uri: String::new() }).to_vec();
+    a.speeds = [(138e6, 187.9e6, 71.), (230e6, 230.8e6, 50.), (938e6, 612e6, 9.)].iter().enumerate().map(|(i, x)| crate::sys::speed::Test { down: x.0, up: x.1, ping: x.2, jitter: 2., at: (a.unix - (2 - i as i64) * 90000) * 1000 }).collect();
     a.alarms = vec![crate::core::alarm::Alarm { dawn: 20, ..crate::core::alarm::Alarm::new(410, crate::core::alarm::Repeat::Week) }, crate::core::alarm::Alarm { on: false, ..crate::core::alarm::Alarm::new(1140, crate::core::alarm::Repeat::Once) }];
     a.media = Some(Media { title: "Nuit blanche".into(), artist: "Les Idoles".into(), app: "Spotify".into(), playing: true, pos: 83., dur: 214., prev: true, next: true, seek: true, shuffle: Some(true), repeat: Some(0) });
     let d = a.now.day;
@@ -148,6 +149,7 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.panel(&format!("{mode}-systeme"), &mut a, Panel::System, None);
         a.pods = crate::core::pods::decode(&[7, 0x19, 1, 0x14, 0x20, 0x2b, 0x79, 0x45]);
         let name = std::mem::replace(&mut a.audio.name, "AirPods Pro d'Ayman".into());
+        s.panel(&format!("{mode}-reseau"), &mut a, Panel::Net, None);
         s.panel(&format!("{mode}-son"), &mut a, Panel::Sound, None);
         a.audio.name = name;
         s.panel(&format!("{mode}-ecrans"), &mut a, Panel::Screens, None);

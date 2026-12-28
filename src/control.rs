@@ -35,6 +35,8 @@ impl Core {
             crate::core::v1::stored("todos").map(|v| crate::core::v1::todos(&v)).unwrap_or_default().into_iter().enumerate().map(|(i, (text, due, min))| Todo { id: i as u64 + 1, text, due, min, done: false, rung: false }).collect()
         });
         a.alarms = config::read(&more::alarms_file()).unwrap_or_else(|| crate::core::v1::stored("reveils").map(|v| crate::core::alarm::from_v1(&v)).unwrap_or_default());
+        a.speeds = config::read(&more::speeds_file()).or_else(|| crate::core::v1::stored("speedtests").and_then(|v| serde_json::from_value(v).ok())).unwrap_or_default();
+        a.speeds.sort_by_key(|s| s.at);
         a.cfg.names = std::mem::take(&mut a.cfg.names).into_iter().map(|(k, n)| (apps::norm(&k), n)).collect();
         a.dark_win = shell::dark();
         a.now = shell::now();
@@ -165,7 +167,7 @@ impl Core {
     }
     fn rewatch(&mut self) {
         let p = self.pop.as_ref().filter(|p| !p.closing).map(|p| &p.p);
-        let w = Watch { mix: p == Some(&Panel::Sound), net: p == Some(&Panel::System), procs: p == Some(&Panel::Monitor), clips: p == Some(&Panel::Clip), calm: !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden) };
+        let w = Watch { mix: p == Some(&Panel::Sound), net: matches!(p, Some(Panel::System | Panel::Net)), procs: p == Some(&Panel::Monitor), clips: p == Some(&Panel::Clip), calm: !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden) };
         if w != self.watch { self.watch = w; let _ = self.work.ask.send(Ask::Watch(w)); }
     }
     fn save(&mut self) { self.save_at = Some(Instant::now() + Duration::from_millis(400)); }
@@ -239,7 +241,7 @@ impl Core {
         let pc = |v: f32| (v * 50.) as i32;
         let s = format!("{}|{}|{}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}", if a.cfg.seconds { format!("{}{}", a.now.hm(), a.now.sec) } else { a.now.hm() }, pc(a.stats.cpu), pc(a.stats.ram), pc(a.audio.vol), a.topic(), a.battery, a.timer.shown(), a.media.as_ref().map(|m| (m.title.clone(), m.playing, if m.dur > 0. { (m.pos / m.dur * 100.) as i32 } else { 0 })), a.next().map(|n| n.1), a.ring, a.net.on) + &a.foot.iter().filter_map(|f| f.main(a.unix)).map(|m| format!("{:?}{}{}", m.score, m.clock, (m.start - a.unix) / 60)).collect::<String>();
         if s != self.sig { self.sig = s; for b in &mut self.bars { b.v.dirty = true; } }
-        if let Some(p) = &mut self.pop { if matches!(p.p, Panel::Now | Panel::Monitor | Panel::System | Panel::Time) { p.v.dirty = true; } }
+        if let Some(p) = &mut self.pop { if matches!(p.p, Panel::Now | Panel::Monitor | Panel::System | Panel::Net | Panel::Time) { p.v.dirty = true; } }
     }
     fn ring(&mut self, s: String) { self.a.ring = Some(s); (self.ring_at, self.ringing) = (Some(Instant::now()), Instant::now()); self.dirty(); }
 
@@ -248,6 +250,7 @@ impl Core {
         let img = |x: Option<(u32, u32, Vec<u8>)>| x.map(|(w, h, p)| Img::new(w, h, p));
         match m {
             Msg::Recents(l) => a.recents = l,
+            Msg::Speed(e) => self.speed(e),
             Msg::Key(k) => self.win_key(k),
             Msg::Icon(p, i) => { a.icons.insert(p, img(i)); }
             Msg::Index(l) => { a.index = l; a.rebuild(); }
