@@ -282,6 +282,13 @@ impl Core {
             Act::Alarm(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.on = !a.on; a.rung = None; } self.save_alarms(); }
             Act::AlarmDawn(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.dawn = match a.dawn { 0 => 20, 20 => 40, _ => 0 }; } self.save_alarms(); }
             Act::AlarmDel(i) => { if i < self.a.alarms.len() { self.a.alarms.remove(i); } self.save_alarms(); }
+            Act::Restore => if let Some(u) = self.a.undo.take() {
+                let c = &mut self.a.cfg;
+                (c.pins, c.deck, c.teams, c.feeds, self.a.todos, self.a.alarms) = (u.pins, u.deck, u.teams, u.feeds, u.todos, u.alarms);
+                self.save_alarms();
+                self.pins_changed();
+                (self.more.foot_at, self.more.cal_at) = (Instant::now(), Instant::now());
+            },
             Act::NoteClear => { if let Some(n) = self.a.note.as_ref().filter(|_| !self.a.note_busy && !self.a.note_text.text.trim().is_empty()) { let a = notes::Ask::Clear(n.path.clone(), self.a.note_text.text.clone()); self.a.note_error.clear(); self.a.note_busy = true; self.flush_note(); self.note(a); } }
             Act::NoteDraw => { let n = format!("Dessin du {}", self.a.now.day.long()); self.note(notes::Ask::Draw(self.a.cfg.draw_dir(), n)); }
             Act::Tool(t) => self.a.pen.tool = t,

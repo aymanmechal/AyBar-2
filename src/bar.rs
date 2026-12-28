@@ -320,6 +320,7 @@ impl Bar<'_, '_> {
         let topic = a.topic();
         let (icon, title, sub, right, fill, act): (char, String, String, String, f32, Option<(char, Act, &str)>) = match topic {
             Topic::Ring => (ic::BELL, a.ring.clone().unwrap_or_default(), "Ça sonne".into(), String::new(), 1., Some((ic::STOP, Act::RingStop, "Arrêter"))),
+            Topic::Undo => (ic::TRASH, a.undo.as_ref().map_or("", |u| u.what).into(), "Clique pour annuler".into(), String::new(), 0., Some((ic::ARROW_U_UP_LEFT, Act::Restore, "Annuler"))),
             Topic::Volume => (vol_icon(&a.audio), if a.audio.mute { "Son coupé".into() } else { "Volume".into() }, a.audio.name.clone(), format!("{:.0} %", a.audio.vol * 100.), if a.audio.mute { 0. } else { a.audio.vol }, None),
             Topic::Timer => {
                 let l = a.timer.left.ceil() as u32;
@@ -339,7 +340,7 @@ impl Bar<'_, '_> {
             }
         };
         let tip = [title.as_str(), sub.as_str(), right.as_str()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
-        self.base("now", b, Act::Open(Panel::Now), &tip, true);
+        self.base("now", b, if topic == Topic::Undo { Act::Restore } else { Act::Open(Panel::Now) }, &tip, true);
         let warn = matches!(topic, Topic::Ring | Topic::Late);
         // la tuile se remplit : minuteur, morceau, volume
         // seul le volume glisse : animer une valeur qui change chaque seconde ferait redessiner la barre sans arrêt

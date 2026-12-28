@@ -26,6 +26,8 @@ Vue des tâches et Gestionnaire des tâches : clic droit sur la barre. Espace et
 
 Chaque écran peut avoir sa propre barre (Réglages → Tuiles). Celles d'AyBar 1 sont reprises.
 
+Supprimer une app, un dossier, une tâche, un réveil, un calendrier, une équipe ou un raccourci : « En ce moment » propose d'annuler pendant 8 secondes.
+
 Clic droit sur une app : fenêtre privée (navigateurs), fichiers récents, renommer. Ctrl+clic : fenêtre suivante. Maj+clic : nouvelle fenêtre.
 
 ## Pas encore repris
@@ -40,7 +42,6 @@ Clic droit sur une app : fenêtre privée (navigateurs), fichiers récents, reno
 | Bluetooth : relier un appareil ; AirPods : pause en retirant un écouteur | dans Système |
 | Foot : sans spoiler | dans Foot |
 | Sauvegarde : exporter et importer | dans Réglages |
-| Dossiers : confirmer avant de forcer l'arrêt, annuler une suppression | partout |
 
 ## Retiré exprès
 

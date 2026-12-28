@@ -202,6 +202,11 @@ click(app(), right=True); check('menu du clic droit', panel()); shot('14-menu');
 u.ShowWindow(h, 3); time.sleep(1.6); shot('15-agrandie')
 r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r))
 u.ShowWindow(h, 9); u.PostMessageW(h, 16, 0, 0); time.sleep(1)
+# supprimer un raccourci, puis changer d'avis
+decks = lambda: len(json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['deck'])
+click(zone('Open(Deck)', 'barre')); time.sleep(0.4); click(zone('Deck("r1")', 'panneau'), right=True); click(zone('DeckDel("r1")', 'panneau')); close()
+check('raccourci supprimé', until(lambda: decks() == 1, 4), decks()); shot('51-annuler')
+click(zone('Restore', 'barre')); check('suppression annulée', until(lambda: decks() == 2, 4), decks())
 # renommer une app
 click(app(), right=True); click(zone('NameApp', 'panneau')); text('Lettres'); shot('47-renommer'); key(13); time.sleep(1.2)
 names = json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['names']; check('app renommée', any(k.endswith('charmap.exe') and v == 'Lettres' for k, v in names.items()), names)

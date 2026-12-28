@@ -119,7 +119,7 @@ impl Core {
             },
         };
         let Act::Open(p) = &act else { return };
-        if self.pop.as_ref().is_some_and(|q| q.p == *p && !q.closing) { self.close(); return; }
+        if self.pop.as_ref().is_some_and(|q| q.p == *p && q.bar == i && !q.closing) { self.close(); return; }
         let Some(b) = self.bars.get_mut(i) else { return };
         (b.away, b.v.dirty) = (false, true);
         // tuile retirée de la barre : au début
@@ -407,9 +407,9 @@ impl Core {
             2 => match act { Act::App(k) => self.launch(&k), Act::Window(w) => wins::close(w), _ => {} },
             _ => {
                 if press.is_none_or(|q| q.0 != h || q.1 != act) { return; }
-                // panneau d'une tuile : centré sur elle ; un second clic le ferme
+                // panneau d'une tuile : centré sur elle ; un second clic le ferme, sur le même écran
                 if let (Act::Open(p), Some(i)) = (&act, on) {
-                    if self.pop.as_ref().is_some_and(|q| q.p == *p && !q.closing) { self.close(); return; }
+                    if self.pop.as_ref().is_some_and(|q| q.p == *p && q.bar == i && !q.closing) { self.close(); return; }
                     let c = self.bars[i].v.at(self.bars[i].v.mouse.unwrap_or_default()).map(|h| h.r.cx()).unwrap_or(0.);
                     let cx = self.bars[i].screen.left + (c * self.bars[i].v.scale) as i32;
                     self.open(p.clone(), cx, i);
@@ -506,7 +506,7 @@ impl Core {
                 l.push(line());
                 l.push(if *pinned { it(ic::PUSH_PIN_SLASH, "Retirer de la barre", Act::Unpin(k.clone())) } else { it(ic::PUSH_PIN, "Garder dans la barre", Act::Pin(path.clone(), name.clone())) });
                 self.folders(&mut l, path);
-                if n > 0 { l.push(line()); l.push(it(ic::X, if n > 1 { "Fermer toutes les fenêtres" } else { "Fermer" }, Act::CloseApp(k.clone()))); l.push(bad(ic::POWER, "Forcer l'arrêt", Act::KillApp(k.clone()))); }
+                if n > 0 { l.push(line()); l.push(it(ic::X, if n > 1 { "Fermer toutes les fenêtres" } else { "Fermer" }, Act::CloseApp(k.clone()))); l.push(bad(ic::POWER, "Forcer l'arrêt…", Act::KillAsk(k.clone()))); }
                 Some(l)
             }
             Act::Run(p) => {
@@ -708,6 +708,8 @@ impl Core {
     // ---------- actions ----------
     pub fn act(&mut self, act: Act, x: i32, bar: usize) {
         let ask = |s: &Core, a| { let _ = s.work.ask.send(a); };
+        let gone = match &act { Act::Unpin(_) => "App retirée", Act::DeleteFolder(_) => "Dossier supprimé", Act::TodoDel(_) => "Tâche supprimée", Act::AlarmDel(_) => "Réveil supprimé", Act::FeedDel(_) => "Calendrier retiré", Act::TeamDel(_) => "Équipe retirée", Act::DeckDel(_) => "Raccourci supprimé", _ => "" };
+        if !gone.is_empty() { let a = &mut self.a; a.undo = Some(Removed { what: gone, until: a.clock + 8., pins: a.cfg.pins.clone(), deck: a.cfg.deck.clone(), teams: a.cfg.teams.clone(), feeds: a.cfg.feeds.clone(), todos: a.todos.clone(), alarms: a.alarms.clone() }); }
         match act {
             Act::None | Act::Scroll(_) | Act::Slide(_) => {}
             Act::Close => self.close(),
@@ -767,6 +769,11 @@ impl Core {
             }
             Act::CloseApp(k) => { for w in self.a.wins_of(&k) { wins::close(w.hwnd); } self.close(); }
             Act::KillApp(k) => { for w in self.a.wins_of(&k) { wins::kill(wins::pid(w.hwnd)); } self.close(); }
+            Act::KillAsk(k) => {
+                let l = vec![Item { icon: ' ', label: "Ce qui n'est pas enregistré sera perdu".into(), act: Act::None, danger: false }, Item { icon: ic::POWER, label: "Forcer l'arrêt".into(), act: Act::KillApp(k), danger: true }];
+                let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x);
+                self.open(Panel::Menu(l), from, bar);
+            }
             Act::Window(h) => { self.tip = None; self.hover = None; wins::show(h); }
             Act::CloseWindow(h) => wins::close(h),
             Act::Result(i) => {

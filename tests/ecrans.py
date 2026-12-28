@@ -53,7 +53,7 @@ check('chacune ses tuiles', has(A, 'Open(Notes)') and not has(B, 'Open(Notes)') 
 check('barre en bas du second écran', all(z[2] > B[3] - 140 for z in on(B)), on(B))
 click(has(B, 'Open(Agenda)')); shot('02-panneau-ecran-2')
 pan = zones('panneau'); check('panneau sur le second écran', pan and all(inside(z, B) for z in pan), pan[:4])
-click((0, (B[0] + B[2]) // 2, (B[1] + B[3]) // 3))
+# encore ouvert sur le second : le même bouton du premier doit l'y amener, pas le fermer
 click(has(A, 'Open(Agenda)')); pan = zones('panneau'); check('panneau sur le premier écran', pan and all(inside(z, A) for z in pan), pan[:4]); shot('03-panneau-ecran-1')
 click((0, (A[0] + A[2]) // 2, (A[1] + A[3]) // 3))
 # réglages : le second écran garde sa barre
@@ -66,7 +66,8 @@ w = subprocess.Popen(['mspaint.exe']); time.sleep(5); h = u.GetForegroundWindow(
 u.ShowWindow(h, 9); u.SetWindowPos(h, 0, B[0] + 60, B[1] + 60, 700, 500, 4); time.sleep(0.6); u.ShowWindow(h, 3); time.sleep(1.8); shot('05-agrandie')
 r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r)); check('fenêtre agrandie au-dessus de la barre', B[3] - 70 <= r.bottom <= B[3] - 30, (r.left, r.top, r.right, r.bottom))
 n.kill(); w.kill(); subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], capture_output=True)
-click(has(A, 'Open(Start)')); q = has(A, 'Open(Settings)', 'panneau'); q and click(q); shot('06-reglages')
+time.sleep(2.5); click(has(A, 'Open(Start)')); q = has(A, 'Open(Settings)', 'panneau'); q and click(q); shot('06-reglages')
+check('réglages ouverts', q and on(A, 'panneau'), q)
 p.kill(); time.sleep(3); check('tué : les barres de Windows reviennent', bars('Shell_TrayWnd') and bars('Shell_SecondaryTrayWnd'))
 log = (DIR / 'aybar.log').read_text(encoding='utf8'); check('journal sans erreur', 'ERREUR' not in log, log)
 print(f'{len(bad)} échec(s)'); sys.exit(bool(bad))
