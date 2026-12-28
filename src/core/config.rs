@@ -54,7 +54,8 @@ pub struct Config {
     pub deck: Vec<Button>,
     /// Liens .ics.
     pub feeds: Vec<Feed>,
-    pub notes: Option<PathBuf>,
+    pub notes: Option<PathBuf>, /// Dossier des dessins ; à défaut, celui des notes.
+    pub drawings: Option<PathBuf>,
     /// Mode cinéma tout seul pendant un film ou un jeu.
     pub cinema: bool,
     pub film: String,   // noir | assombri
@@ -74,7 +75,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            replace: false, login: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false,
+            replace: false, login: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false,
         }
     }
 }
@@ -94,6 +95,7 @@ impl Config {
         self
     }
     pub fn notes_dir(&self) -> PathBuf { self.notes.clone().unwrap_or_else(|| PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Documents").join("Notes")) }
+    pub fn draw_dir(&self) -> PathBuf { self.drawings.clone().unwrap_or_else(|| self.notes_dir()) }
     pub fn folder(&mut self, id: &str) -> Option<&mut Folder> { find(&mut self.pins, id) }
 }
 pub fn find<'a>(l: &'a mut [Pin], id: &str) -> Option<&'a mut Folder> {
@@ -156,7 +158,7 @@ pub fn import(v: &Value) -> Config {
         size: match s("size") { "small" => "s", "large" => "l", _ => "m" }.into(),
         accent: if s("accent") == "wallpaper" { "fond" } else { "corail" }.into(),
         fx: match s("fx") { "calm" => "calme", "off" => "aucun", _ => "tous" }.into(),
-        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), feeds: list(&v["calendars"]), notes: Some(s("notesDir")).filter(|d| !d.is_empty()).map(PathBuf::from), from_v1: true,
+        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), feeds: list(&v["calendars"]), notes: Some(s("notesDir")).filter(|d| !d.is_empty()).map(PathBuf::from), drawings: Some(s("drawDir")).filter(|d| !d.is_empty()).map(PathBuf::from), from_v1: true,
         cinema: v["cinema"] == true, day_end: v["screenDayEnd"].as_u64().unwrap_or(0) as u32,
         city: c["lat"].as_f64().zip(c["lon"].as_f64()).map(|(lat, lon)| City { name: c["name"].as_str().unwrap_or("Ma ville").into(), lat, lon }),
         ..Default::default()

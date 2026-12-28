@@ -20,7 +20,8 @@ pub struct Core {
     pub a: App, pub g: Rc<Gfx>, pub bars: Vec<Bar>, pub pop: Option<Pop>, pub tip: Option<Tip>,
     work: Work, hub: HWND, t0: Instant, next: Instant, wins_at: Option<Instant>, screens_at: Option<Instant>, sig: String, watch: Watch,
     hover: Option<Hover>, tip_out: Option<Instant>, press: Option<(isize, Act, f32)>, grab: Option<(Sl, R)>, /// Sélection en cours dans une note.
-    text: Option<R>, left: Option<Instant>,
+    text: Option<R>, /// Feuille de dessin, pendant un trait.
+    brush: Option<R>, left: Option<Instant>,
     timer_end: Option<Instant>, ring_at: Option<Instant>, save_at: Option<Instant>, ai_at: Instant, wx_at: Instant, wall_at: Instant, wall_seen: Option<std::time::SystemTime>,
     taskbar: Option<u32>, try_only: bool, files: Vec<Found>, quit: bool, more: more::More, desk: desk::Desk,
 }
@@ -43,7 +44,7 @@ impl Core {
         let now = Instant::now();
         let mut c = Core {
             a, g: Gfx::new()?, bars: vec![], pop: None, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
-            hover: None, tip_out: None, press: None, grab: None, text: None, left: None, timer_end: None, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(),
+            hover: None, tip_out: None, press: None, grab: None, text: None, brush: None, left: None, timer_end: None, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(),
         };
         if !todos_file().exists() { c.save(); }
         let _ = c.work.icons.send(None);
@@ -270,6 +271,7 @@ impl Core {
                 let Some((act, r)) = v.at(m).map(|x| (x.act.clone(), x.r)) else { return true };
                 self.press = Some((h, act.clone(), m.0));
                 if act == Act::Focus(Field::Note) { self.a.focus = Some(Field::Note); self.note_point(r, m, unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0); self.text = Some(r); return true; }
+                if act == Act::Canvas { self.a.focus = None; self.pen_down(r, m); return true; }
                 if let Act::Slide(s) = act { self.grab = Some((s, r)); self.slide(m.0); }
                 if self.bars.iter().any(|b| b.v.h.0 as isize == h) { self.tip = None; }
             }
@@ -290,6 +292,7 @@ impl Core {
         let down = v.down;
         if self.grab.is_some() { self.slide(p.0); return; }
         if let Some(r) = self.text { self.note_point(r, p, true); return; }
+        if self.brush.is_some() { self.pen_go(p); return; }
         let Some(i) = self.bars.iter().position(|b| b.v.h.0 as isize == h) else { self.tip_out = None; return };
         if self.bars[i].away { self.bars[i].away = false; }
         if down {
@@ -331,6 +334,7 @@ impl Core {
         let hit = v.at(p).map(|x| x.act.clone());
         let press = self.press.take();
         if self.text.take().is_some() { return; }
+        if self.brush.take().is_some() { self.pen_up(); return; }
         if self.grab.take().is_some() { self.save(); return; }
         if let Some((id, _)) = self.a.drag.take() { self.dropped(h, &id, p); return; }
         let Some(act) = hit else { return };
@@ -389,6 +393,7 @@ impl Core {
             Sl::Voice(i) => { if let Some(m) = self.a.voice.members.get_mut(i) { m.volume = f * 200.; let _ = self.work.voice.send(crate::sys::discord::Ask::Volume(m.id.clone(), m.volume)); } }
             Sl::Dim => { self.a.cfg.dim = 0.1 + 0.85 * f; self.redim(); }
             Sl::Light(i) => { if let Some(s) = self.a.screens.get_mut(i) { s.light = Some(f); let _ = self.work.light.send(crate::sys::devices::Light::Set(s.mon, f)); } }
+            Sl::Ink => { let c = hsl(f, 0.78, 0.52); self.ink(u32::from_str_radix(&c.to_hex()[1..], 16).unwrap_or(0)); }
             Sl::Hue => { if let Some(id) = self.a.hue.clone() { if let Some(p) = self.a.cfg.folder(&id) { p.color = hsl(f, 0.78, 0.62).to_hex(); } self.a.rebuild(); } }
         }
         self.dirty();
@@ -542,6 +547,7 @@ impl Core {
             VK_UP | VK_DOWN | VK_HOME | VK_END | VK_PRIOR | VK_NEXT if self.a.focus == Some(Field::Note) => { self.note_go(VIRTUAL_KEY(k), ctrl, shift); return; }
             _ => {}
         }
+        if self.a.focus.is_none() && self.pen_key(VIRTUAL_KEY(k), ctrl, shift) { return; }
         let secret = matches!(self.a.focus, Some(Field::Pass | Field::ClientSecret));
         let Some(e) = self.edit() else { return };
         match VIRTUAL_KEY(k) {

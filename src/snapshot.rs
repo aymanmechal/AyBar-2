@@ -89,7 +89,7 @@ pub fn demo(real: bool) -> App {
     a.cal.events = vec![ev("Vacances", 24, None, 5 * 1440, "#34c759"), ev("Dîner chez Léa", 28, Some(1200), 120, "#3478f6"), ev("Nouvel An", 31, None, 1440, "#ff9f0a")];
     a.cal.cals = ["Perso", "Travail", "Famille"].iter().zip(["#3478f6", "#ff9f0a", "#34c759"]).enumerate().map(|(i, (n, k))| crate::sys::cal::Cal { url: n.to_string(), name: n.to_string(), color: k.into(), on: i != 1 }).collect();
     let nt = |t: &str, s: &str, d: u64| crate::sys::notes::Note { path: format!("C:\\{t}.md").into(), title: t.into(), start: s.into(), at: std::time::UNIX_EPOCH + std::time::Duration::from_secs(1798466400 - d * 86400) };
-    a.notes = vec![nt("Courses de samedi", "Pain, lait, œufs, café", 0), nt("Choses à faire", "Rappeler le garage avant midi", 1), nt("Idées de projets", "Une app qui range les photos par lieu", 9)];
+    a.notes = vec![nt("Courses de samedi", "Pain, lait, œufs, café", 0), nt("Choses à faire", "Rappeler le garage avant midi", 1), crate::sys::notes::Note { path: "C:\\x.png".into(), ..nt("Plan du salon", "Dessin", 2) }, nt("Idées de projets", "Une app qui range les photos par lieu", 9)];
     use crate::sys::discord::{Member, State as Voice, Status};
     a.voice = Voice { status: Status::Ready, user: "Ayman".into(), channel: Some(("Général".into(), "Les potes".into())), members: ["Ayman", "Léa", "Karim", "Tom"].iter().enumerate().map(|(i, n)| Member { id: i.to_string(), name: n.to_string(), me: i == 0, talks: i == 1, mute: i == 2, volume: 100. - 30. * (i == 3) as i32 as f32, ..Default::default() }).collect(), ..Default::default() };
     let d = |id: &str, label: &str, icon: &str, color: &str, kind: &str, value: &str| deck::Button { id: id.into(), label: label.into(), icon: icon.into(), color: color.into(), steps: vec![deck::Step { kind: kind.into(), value: value.into(), wait: 0 }] };
@@ -156,13 +156,24 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.panel(&format!("{mode}-calendriers-relies"), &mut a, Panel::Calendars, None);
         a.cal.user.clear();
         s.panel(&format!("{mode}-notes"), &mut a, Panel::Notes, None);
-        a.note = Some(crate::sys::notes::Open { path: "C:\\x.md".into(), text: String::new(), crlf: false, at: None });
+        a.note = Some(crate::sys::notes::Open { path: "C:\\x.md".into(), text: String::new(), crlf: false, at: None, art: None });
         a.note_title.set("Courses de samedi");
         a.note_text.set("# Courses\n\n- Pain, lait, œufs\n- Café en grains, celui de la dernière fois, parce que l'autre était vraiment trop amer\n\n## Pour dimanche\nPrendre un dessert pour six.");
         a.note_text.put(12, false);
         a.note_text.put(27, true);
         a.focus = Some(Field::Note);
         s.panel(&format!("{mode}-note"), &mut a, Panel::Notes, None);
+        {
+            use crate::core::paint::*;
+            let mut p = Paint::blank();
+            for (tool, color, size, l) in [(Tool::Rect, 0x141414, 0, [(90., 90.), (640., 440.)]), (Tool::Ellipse, 0x3478F6, 1, [(300., 200.), (460., 330.)]), (Tool::Line, 0xE5484D, 1, [(90., 300.), (230., 300.)]), (Tool::Brush, 0x36B25B, 2, [(520., 150.), (580., 210.)])] { p.down(Pen { tool, color, size }, l[0]); p.go(l[1], false); p.up(); }
+            p.down(Pen { tool: Tool::Fill, color: 0xFFB59E, size: 0 }, (380., 260.));
+            a.note = Some(crate::sys::notes::Open { path: "C:\\x.png".into(), text: String::new(), crlf: false, at: None, art: Some(Default::default()) });
+            a.note_title.set("Plan du salon");
+            a.paint_img = Some(Img::new(p.w as u32, p.h as u32, p.bgra()));
+            a.paint = Some(p);
+            s.panel(&format!("{mode}-dessin"), &mut a, Panel::Notes, None);
+        }
         a.note = None;
         a.focus = None;
         s.panel(&format!("{mode}-discord"), &mut a, Panel::Discord, None);

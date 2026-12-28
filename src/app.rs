@@ -1,5 +1,5 @@
 //! État de la barre et liste des actions. Les panneaux lisent `App` pour se dessiner et renvoient des `Act` ; `control.rs` les exécute.
-use crate::core::{config::*, foot::{Follow, Team}, now::*, pods::Pods, time::*, usage::Usage};
+use crate::core::{config::*, foot::{Follow, Team}, now::*, paint::{Paint, Pen, Tool}, pods::Pods, time::*, usage::Usage};
 use crate::sys::{notes, cal::State as Cals, devices::Gpu, discord::{Ask as Voice, State as VoiceState}, lueur::{Cmd, Lueur}};
 use crate::ui::*;
 use serde::{Deserialize, Serialize};
@@ -14,8 +14,8 @@ pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, 
 pub struct Item { pub icon: char, pub label: String, pub act: Act, pub danger: bool }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Sl { Volume, Mic, Hue, Glow, Mixer(usize), Voice(usize), Dim, Light(usize) }
-impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Glow => 3, Sl::Mixer(i) => 10 + i, Sl::Voice(i) => 100 + i, Sl::Dim => 4, Sl::Light(i) => 200 + i } } }
+pub enum Sl { Volume, Mic, Hue, Ink, Glow, Mixer(usize), Voice(usize), Dim, Light(usize) }
+impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Ink => 5, Sl::Glow => 3, Sl::Mixer(i) => 10 + i, Sl::Voice(i) => 100 + i, Sl::Dim => 4, Sl::Light(i) => 200 + i } } }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Field { Search, Todo, City, Name, Team, DeckName, DeckValue, Plan, User, Pass, Feed, ClientId, ClientSecret, Note, NoteTitle }
 
@@ -38,7 +38,7 @@ pub enum Act {
     Set(&'static str, String), Tile(usize), TileMove(usize, i32),
     Lueur(Cmd), LueurOpen,
     Device(String), Veil(isize, u8), VeilAll, Lang, Boost,
-    NoteOpen(PathBuf), NoteNew, NoteBack, NoteDel(PathBuf), NoteDir, NoteClear,
+    NoteOpen(PathBuf), NoteNew, NoteBack, NoteDel(PathBuf), NoteDir, NoteClear, NoteDraw, Canvas, Tool(Tool), Ink(u32), PenSize(usize), Undo(bool), Wipe,
     Voice(Voice), DiscordLogin, DiscordShow,
     CalLogin, CalLogout, CalToggle(String), CalDelete(String), FeedDel(String),
     TeamAdd(usize), TeamDel(String), TeamRemind(String, u32),
@@ -133,6 +133,8 @@ pub struct App {
     pub screens: Vec<Screen>, pub pods: Option<Pods>, /// Langue du clavier, et nombre de langues.
     pub lang: (String, usize), pub usage: Usage, pub use_day: Day,
     pub notes: Vec<notes::Note>, pub note: Option<notes::Open>, pub note_text: Edit, pub note_title: Edit, pub note_error: String, /// Tapé, pas encore écrit.
+    /// Dessin ouvert, son image à l'écran et le crayon.
+    pub paint: Option<Paint>, pub paint_img: Option<Rc<Img>>, pub pen: Pen,
     pub note_dirty: bool, /// Claude relit la note.
     pub note_busy: bool, pub note_info: &'static str,
     pub voice: VoiceState, pub client: Edit, pub client_secret: Edit,
@@ -148,7 +150,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, pick: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            focus: None, month: Default::default(), day: Default::default(), tab: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
+            focus: None, month: Default::default(), day: Default::default(), tab: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }

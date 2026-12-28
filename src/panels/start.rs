@@ -146,7 +146,7 @@ pub fn folder(ui: &mut Ui, a: &App, c: R, id: &str) -> f32 {
     }
     y + P - S2
 }
-fn hue_of(C(r, g, b, _): C) -> f32 {
+pub fn hue_of(C(r, g, b, _): C) -> f32 {
     let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
     let d = mx - mn;
     if d < 1e-4 { return 0.; }

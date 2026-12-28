@@ -43,7 +43,7 @@ pub fn run() -> String {
     let c = config::load();
     o += &format!("\nréglages : tuiles {:?}, {} raccourcis {:?}\n", c.tiles, c.deck.len(), c.deck.iter().filter_map(|b| b.steps.iter().find_map(deck::problem)).collect::<Vec<_>>());
     for f in foot::Foot::default().read(&c.teams) { o += &format!("foot : {} · {} à venir, {} joués, classement {} · {:?}\n", f.team.name, f.next.len(), f.past.len(), f.table.len(), f.main(ai::unix())); }
-    p2(&mut o, "notes", format!("{:?} : {} notes", c.notes_dir(), notes::list(&c.notes_dir()).len()));
+    p2(&mut o, "notes", format!("{:?} : {} notes", c.notes_dir(), notes::list(&c.notes_dir(), &c.draw_dir()).len()));
     let u = config::read::<serde_json::Value>(&std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar").join("screentime.json")).map(|v| crate::core::usage::Usage::from_v1(&v, c.day_end)).unwrap_or_default();
     p2(&mut o, "écran", format!("{} jours, aujourd'hui {}, moyenne {}", u.days.len(), crate::core::usage::dur(u.total(n.day)), crate::core::usage::dur(u.mean(n.day))));
     p2(&mut o, "clavier", format!("{:?}", devices::keyboard(windows::front())));

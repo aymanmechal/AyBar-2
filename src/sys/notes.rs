@@ -1,6 +1,7 @@
-//! Notes : de simples fichiers .md dans le dossier choisi. Lus et écrits hors du fil de l'interface.
+//! Notes : de simples fichiers .md dans le dossier choisi, et des dessins .png dans le leur. Lus et écrits hors du fil de l'interface.
 use crate::core::config;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 use windows::core::*;
 use windows::Win32::System::Com::*;
@@ -11,8 +12,11 @@ pub struct Note { pub path: PathBuf, pub title: String, /// Première ligne util
     pub start: String, pub at: SystemTime }
 /// Note ouverte : texte avec des « \n », fins de ligne d'origine et date du fichier lu.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Open { pub path: PathBuf, pub text: String, pub crlf: bool, pub at: Option<SystemTime> }
-pub enum Ask { List(PathBuf), Read(PathBuf), Save(Open), New(PathBuf), Rename(PathBuf, String), Delete(PathBuf), Pick(PathBuf), Clear(PathBuf, String) }
+pub struct Open { pub path: PathBuf, pub text: String, pub crlf: bool, pub at: Option<SystemTime>, /// Dessin : largeur, hauteur, pixels BGRA.
+    pub art: Option<Arc<Art>> }
+pub type Art = (u32, u32, Vec<u8>);
+pub enum Ask { /// Dossiers des notes et des dessins.
+    List(PathBuf, PathBuf), Read(PathBuf), Save(Open), New(PathBuf), Draw(PathBuf, String), Rename(PathBuf, String), Delete(PathBuf), Pick(PathBuf), Clear(PathBuf, String) }
 pub enum Out { List(Vec<Note>), Open(Open), /// Écrite : ancien chemin et note à jour (le chemin change si le fichier a été modifié ailleurs).
     Saved(PathBuf, Open), Dir(PathBuf), Error(String), /// Note relue par Claude.
     Clear(PathBuf, String, std::result::Result<String, String>) }
@@ -26,11 +30,13 @@ pub fn clean(s: &str) -> String {
     let low = t.to_lowercase();
     if ["con", "prn", "aux", "nul"].contains(&low.as_str()) || (low.len() == 4 && (low.starts_with("com") || low.starts_with("lpt"))) { format!("_{t}") } else { t }
 }
-fn free(dir: &Path, name: &str) -> PathBuf { (1..).map(|i| dir.join(if i == 1 { format!("{name}.md") } else { format!("{name} ({i}).md") })).find(|p| !p.exists()).unwrap_or_default() }
-pub fn list(dir: &Path) -> Vec<Note> {
+fn is(p: &Path, x: &str) -> bool { p.extension().is_some_and(|e| e.eq_ignore_ascii_case(x)) }
+pub fn drawn(p: &Path) -> bool { is(p, "png") }
+fn free(dir: &Path, name: &str, x: &str) -> PathBuf { (1..).map(|i| dir.join(if i == 1 { format!("{name}.{x}") } else { format!("{name} ({i}).{x}") })).find(|p| !p.exists()).unwrap_or_default() }
+pub fn list(dir: &Path, art: &Path) -> Vec<Note> {
     // les brouillons repris d'AyBar 1 sont dans le dossier des réglages
-    let mut o: Vec<Note> = [dir.to_path_buf(), config::dir()].iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("md")))
-        .filter_map(|p| Some(Note { title: title(&p), at: when(&p)?, start: start(&p), path: p })).collect();
+    let mut o: Vec<Note> = [(dir, "md"), (&config::dir(), "md"), (art, "png")].iter().filter_map(|(d, x)| Some(std::fs::read_dir(d).ok()?.flatten().map(|e| e.path()).filter(|p| is(p, x)).collect::<Vec<_>>())).flatten()
+        .filter_map(|p| Some(Note { title: title(&p), at: when(&p)?, start: if drawn(&p) { "Dessin".into() } else { start(&p) }, path: p })).collect();
     o.sort_by_key(|n| std::cmp::Reverse(n.at));
     o.truncate(200);
     o
@@ -43,17 +49,24 @@ fn start(p: &Path) -> String {
 }
 pub fn read(p: &Path) -> std::result::Result<Open, String> {
     let b = std::fs::read(p).map_err(|_| "Cette note n'est plus là.".to_string())?;
+    if drawn(p) {
+        // réduit à l'ouverture, il serait abîmé en l'enregistrant
+        if b.get(16..24).is_none_or(|x| [&x[..4], &x[4..]].iter().any(|n| u32::from_be_bytes((*n).try_into().unwrap_or_default()) > 4096)) { return Err("Ce dessin est trop grand pour AyBar.".into()); }
+        let (w, h, px) = super::wall::decode(&b, 4096).ok_or("Ce dessin est illisible.")?;
+        return Ok(Open { path: p.into(), text: String::new(), crlf: false, at: when(p), art: Some(Arc::new((w, h, px))) });
+    }
     if b.len() > 400_000 { return Err("Cette note est trop longue pour AyBar.".into()); }
     // autre encodage : on n'y touche pas, l'enregistrer l'abîmerait
     let t = String::from_utf8(b).map_err(|_| "Cette note n'est pas en UTF-8 : ouvre-la dans le Bloc-notes.".to_string())?;
-    Ok(Open { path: p.into(), crlf: t.contains("\r\n"), text: t.trim_start_matches('\u{feff}').replace("\r\n", "\n"), at: when(p) })
+    Ok(Open { path: p.into(), crlf: t.contains("\r\n"), text: t.trim_start_matches('\u{feff}').replace("\r\n", "\n"), at: when(p), art: None })
 }
 /// Si le fichier a changé ailleurs depuis sa lecture, les deux versions sont gardées.
 pub fn save(mut o: Open) -> std::result::Result<Open, String> {
-    if o.at.is_some() && when(&o.path).is_some_and(|t| Some(t) != o.at) { o.path = free(o.path.parent().unwrap_or(Path::new(".")), &title(&o.path)); }
+    if o.at.is_some() && when(&o.path).is_some_and(|t| Some(t) != o.at) { o.path = free(o.path.parent().unwrap_or(Path::new(".")), &title(&o.path), if o.art.is_some() { "png" } else { "md" }); }
+    let tmp = o.path.with_extension("tmp");
     let t = if o.crlf { o.text.replace('\n', "\r\n") } else { o.text.clone() };
-    let tmp = o.path.with_extension("md.tmp");
-    std::fs::write(&tmp, t).and_then(|_| std::fs::rename(&tmp, &o.path)).map_err(|e| { let _ = std::fs::remove_file(&tmp); format!("Impossible d'enregistrer la note ({e}).") })?;
+    let done = match &o.art { Some(a) => crate::snapshot::png(&tmp, a.0, a.1, &a.2).map_err(std::io::Error::from), None => std::fs::write(&tmp, t) };
+    done.and_then(|_| std::fs::rename(&tmp, &o.path)).map_err(|e| { let _ = std::fs::remove_file(&tmp); format!("Impossible d'enregistrer ({e}).") })?;
     o.at = when(&o.path);
     Ok(o)
 }
@@ -107,16 +120,16 @@ pub fn run(rx: std::sync::mpsc::Receiver<Ask>, out: impl Fn(Out)) {
     let show = |r: std::result::Result<Open, String>| out(match r { Ok(o) => Out::Open(o), Err(e) => Out::Error(e) });
     for a in rx {
         match a {
-            Ask::List(d) => out(Out::List(list(&d))),
+            Ask::List(d, a) => out(Out::List(list(&d, &a))),
             Ask::Read(p) => show(read(&p)),
             Ask::Save(o) => { let was = o.path.clone(); match save(o) { Ok(o) => out(Out::Saved(was, o)), Err(e) => out(Out::Error(e)) } }
-            Ask::New(d) => { let _ = std::fs::create_dir_all(&d); let p = free(&d, "Nouvelle note"); show(save(Open { path: p, text: String::new(), crlf: true, at: None })); }
+            Ask::New(d) => { let _ = std::fs::create_dir_all(&d); let p = free(&d, "Nouvelle note", "md"); show(save(Open { path: p, text: String::new(), crlf: true, at: None, art: None })); }
+            Ask::Draw(d, n) => { let _ = std::fs::create_dir_all(&d); let b = crate::core::paint::Paint::blank(); show(save(Open { path: free(&d, &n, "png"), text: String::new(), crlf: false, at: None, art: Some(Arc::new((b.w as u32, b.h as u32, b.bgra()))) })); }
             Ask::Rename(p, n) => {
-                let to = free(p.parent().unwrap_or(Path::new(".")), &n);
-                match std::fs::rename(&p, &to) { Ok(_) => { if let Ok(o) = read(&to) { out(Out::Saved(p, o)); } } Err(e) => out(Out::Error(format!("Impossible de renommer la note ({e})."))) }
+                let to = free(p.parent().unwrap_or(Path::new(".")), &n, if drawn(&p) { "png" } else { "md" });
+                match std::fs::rename(&p, &to) { Ok(_) => { if let Ok(o) = read(&to) { out(Out::Saved(p, o)); } } Err(e) => out(Out::Error(format!("Impossible de renommer ({e})."))) }
             }
-            Ask::Delete(p) => { if !recycle(&p) { out(Out::Error("Impossible de supprimer cette note.".into())); }
-                if let Some(d) = p.parent() { out(Out::List(list(d))); } }
+            Ask::Delete(p) => { if !recycle(&p) { out(Out::Error("Impossible de mettre ce fichier à la corbeille.".into())); } }
             Ask::Clear(p, t) => { let r = clarify(&t); out(Out::Clear(p, t, r)) },
             Ask::Pick(d) => { if let Some(d) = pick(&d) { out(Out::Dir(d)); } }
         }

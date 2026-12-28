@@ -194,5 +194,12 @@
 "arrow-line-down": "e05c",
 "arrow-line-up": "e066",
 "dot-outline": "ece0",
-"circle": "e18a"
+"circle": "e18a",
+"eraser": "e21e",
+"paint-bucket": "e392",
+"line-segment": "e6d2",
+"rectangle": "e3f0",
+"arrow-u-up-left": "e08a",
+"arrow-u-up-right": "e08c",
+"broom": "ec54"
 }

@@ -15,7 +15,7 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Horloge** | Horloge, Agenda (iCloud et liens .ics), Météo |
 | **Foot** | Foot |
 | **Raccourcis** | Raccourcis (deck) |
-| **Notes** | Notes : chaque note est un fichier .md du dossier choisi |
+| **Notes** | Notes : chaque note est un fichier .md du dossier choisi, chaque dessin un .png du leur |
 | **Discord** | Discord (vocal ; les messages non lus restent sur l'icône de l'app) |
 | **Lueur** | Lueur |
 | **Bureau** | Afficher le bureau |
@@ -26,9 +26,7 @@ Vue des tâches et Gestionnaire des tâches : clic droit sur la barre. Espace et
 
 | AyBar 1 | Prévu |
 |---|---|
-| Notes : dessin | dans Notes |
 | ChatGPT, Cursor | dans Limites d'IA, si l'un des deux est installé |
-| Temps d'écran : catégories et limites | à décider |
 
 ## Retiré exprès
 
@@ -38,4 +36,5 @@ Vue des tâches et Gestionnaire des tâches : clic droit sur la barre. Espace et
 - **WhatsApp** : son app s'épingle comme les autres et montre sa pastille. AyBar 2 n'a pas de moteur web pour l'afficher lui-même.
 - **Modes Dev et Jeu** : remplacés par « Performances élevées », dans Ressources.
 - **Démarrage de Windows** : la liste est dans les Paramètres de Windows, ouverts depuis Ressources.
+- **Temps d'écran : catégories et limites** : jamais réglées.
 - **Bouger, Horloges du monde** : un minuteur ou une recherche suffit.

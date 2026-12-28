@@ -125,6 +125,17 @@ click(zone('NoteClear', 'panneau')); check('mise au clair (faux Claude)', until(
 click(zone('Focus(Note)', 'panneau')); key(17, 90); time.sleep(1.2); check('Ctrl+Z la défait', n.read_bytes() == b'un\r\nici deux\r\ntrois', n.read_bytes())
 click(zone('Focus(NoteTitle)', 'panneau')); key(17, 65); text('courses'); key(13); time.sleep(0.8); close()
 check('note renommée', (NOTES / 'courses.md').exists() and not n.exists(), list(NOTES.iterdir()))
+# dessin : un trait à la souris, enregistré tout seul, puis annulé
+from PIL import Image
+click(zone('Open(Notes)', 'barre')); time.sleep(0.6)
+if zone('NoteBack', 'panneau'): click(zone('NoteBack', 'panneau')); time.sleep(0.6)
+click(zone('NoteDraw', 'panneau')); time.sleep(0.8)
+x, y = zone('Canvas', 'panneau'); move(x - 60, y); u.mouse_event(2, 0, 0, 0, 0)
+for i in range(-60, 61, 12): move(x + i, y)
+u.mouse_event(4, 0, 0, 0, 0); time.sleep(1.4); shot('43-dessin')
+png = next(iter(NOTES.glob('Dessin du*.png')), None); mid = lambda: Image.open(png).convert('RGB').getpixel((372, 260))
+check('dessin enregistré tout seul', png and mid() == (20, 20, 20), png and mid())
+key(17, 90); time.sleep(1.2); check('Ctrl+Z efface le trait', png and mid() == (255, 255, 255), png and mid()); close()
 # mode cinéma : écran noir, un clic le rallume
 black = lambda: ImageGrab.grab().resize((8, 8)).convert('L').getextrema()[1] < 8
 click(zone('Open(System)', 'barre')); click(zone('Open(Screens)', 'panneau')); time.sleep(0.8); shot('37-ecrans')

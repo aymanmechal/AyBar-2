@@ -1,6 +1,7 @@
 //! Au quotidien : En ce moment, agenda et météo, presse-papiers.
 use super::*;
-use crate::core::time::*;
+use super::start::hue_of;
+use crate::core::{paint::{Paint, Tool}, time::*};
 
 pub fn now(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
@@ -170,6 +171,64 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
     y + P
 }
 
+/// État de l'enregistrement, sous la note ou le dessin.
+fn saved(a: &App, t: Theme) -> (&str, C) {
+    if !a.note_error.is_empty() { (&a.note_error, t.danger) } else if a.note_busy { ("Claude relit ta note…", t.accent_ink) } else if a.note_dirty { ("Enregistrement…", t.muted) } else if !a.note_info.is_empty() { (a.note_info, t.muted) } else { ("Enregistré", t.muted) }
+}
+/// Couleurs du crayon, puis la teinte libre.
+const INKS: [(u32, &str); 12] = [(0x141414, "Noir"), (0x8E8A86, "Gris"), (0xE5484D, "Rouge"), (0xF5822A, "Orange"), (0xF7D348, "Jaune"), (0x36B25B, "Vert"), (0x2BC4D9, "Cyan"), (0x3478F6, "Bleu"), (0x9B5DE5, "Violet"), (0xF272A8, "Rose"), (0xA0623F, "Marron"), (0xFFB59E, "Pêche")];
+fn drawing(ui: &mut Ui, a: &App, p: &Paint, c: R) -> f32 {
+    let t = ui.t;
+    let mut y = c.y;
+    let tools = [(Tool::Brush, ic::PAINT_BRUSH, "Pinceau (B)"), (Tool::Eraser, ic::ERASER, "Gomme (E)"), (Tool::Fill, ic::PAINT_BUCKET, "Remplir une zone (G)"), (Tool::Pick, ic::EYEDROPPER, "Prendre une couleur du dessin (I)"),
+        (Tool::Line, ic::LINE_SEGMENT, "Trait droit (L), Maj : à 45°"), (Tool::Rect, ic::RECTANGLE, "Rectangle (R), Maj : carré"), (Tool::Ellipse, ic::CIRCLE, "Ellipse (O), Maj : cercle")];
+    for (i, (k, icon, tip)) in tools.into_iter().enumerate() {
+        let b = r(c.x + i as f32 * 38., y, 34., 34.);
+        let on = a.pen.tool == k;
+        if on { ui.c.rect(b, R_CTL, t.accent); }
+        ui.icon_btn_c(b, icon, tip, if on { t.on_accent } else { t.ink }, if on { Font::Fill } else { Font::Icon }, Act::Tool(k));
+    }
+    for (i, tip) in ["Trait fin", "Trait moyen", "Trait épais"].into_iter().enumerate() {
+        let b = r(c.x + 290. + i as f32 * 34., y, 32., 34.);
+        if a.pen.size == i { ui.c.rect(b, R_CTL, t.accent_soft); }
+        ui.c.circle(b.cx(), b.cy(), [2., 4.5, 8.][i], t.ink);
+        ui.hit_tip(b, Act::PenSize(i), tip);
+    }
+    let can = p.can();
+    for (i, (icon, tip, on, act)) in [(ic::ARROW_U_UP_LEFT, "Annuler (Ctrl+Z)", can.0, Act::Undo(true)), (ic::ARROW_U_UP_RIGHT, "Rétablir (Ctrl+Y)", can.1, Act::Undo(false)), (ic::BROOM, "Tout effacer", true, Act::Wipe)].into_iter().enumerate() {
+        ui.icon_btn_c(r(c.right() - 110. + i as f32 * 38., y, 34., 34.), icon, tip, if on { t.ink } else { t.ink.a(0.3) }, Font::Icon, if on { act } else { Act::None });
+    }
+    y += 34. + S2;
+    let inks = !matches!(a.pen.tool, Tool::Eraser | Tool::Pick);
+    for (i, (h, name)) in INKS.into_iter().enumerate() {
+        let b = r(c.x + i as f32 * 28., y, 28., 28.);
+        let k = if ui.hot(b) { 1.14 } else { 1. };
+        let k = ui.spring(key("ink", i), k, 32., 0.3);
+        ui.c.circle(b.cx(), b.cy(), 9.5 * k, hex(h));
+        if inks && a.pen.color == h { ui.c.ring(b.cx(), b.cy(), 12.2, 2., 1., t.ink, t.ink); }
+        ui.hit_tip(b, Act::Ink(h), name);
+    }
+    let b = r(c.x + 12. * 28. + S3, y + 2., c.w - 12. * 28. - S3, 24.);
+    let hs: Vec<C> = (0..13).map(|i| hsl(i as f32 / 12., 0.78, 0.52)).collect();
+    ui.c.ramp(r(b.x, b.y + 5., b.w, 14.), 7., &hs);
+    if inks && !INKS.iter().any(|x| x.0 == a.pen.color) {
+        let x = b.x + 9. + (b.w - 18.) * hue_of(hex(a.pen.color));
+        ui.c.circle(x, b.cy(), 10., t.surface);
+        ui.c.circle(x, b.cy(), 7.5, hex(a.pen.color));
+    }
+    ui.hit_tip(b, Act::Slide(Sl::Ink), "Une autre couleur");
+    y += 28. + S3;
+    // la feuille garde ses proportions
+    let k = (c.w / p.w as f32).min(520. / p.h as f32);
+    let b = r(c.x + (c.w - p.w as f32 * k) / 2., y, p.w as f32 * k, p.h as f32 * k);
+    if let Some(i) = &a.paint_img { ui.c.image(i, b, R_CARD, 1.); }
+    ui.c.stroke(b, R_CARD, t.line, 1.);
+    ui.hit(b, Act::Canvas);
+    y += b.h + S2;
+    let (s, col) = saved(a, t);
+    ui.text(s, r(c.x + 4., y, c.w - 8., 20.), Font::Text, 12.5, col);
+    y + 20. + S3
+}
 pub fn notes(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let mut y = c.y;
@@ -179,9 +238,10 @@ pub fn notes(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.icon_btn(r(c.right() - 70., y + 3., 32., 32.), ic::FOLDER_OPEN, "Montrer dans son dossier", Act::Reveal(n.path.to_string_lossy().into()));
         ui.icon_btn(r(c.right() - 34., y + 3., 32., 32.), ic::TRASH, "Mettre à la corbeille", Act::NoteDel(n.path.clone()));
         y += 38. + S3;
+        if let (Some(_), Some(p)) = (&n.art, &a.paint) { return drawing(ui, a, p, r(c.x, y, c.w, 0.)); }
         ui.area(r(c.x, y, c.w, 420.), &a.note_text, a.focus == Some(Field::Note), "Écris ici. C'est enregistré tout seul.", Field::Note);
         y += 420. + S2;
-        let (s, col) = if !a.note_error.is_empty() { (a.note_error.as_str(), t.danger) } else if a.note_busy { ("Claude relit ta note…", t.accent_ink) } else if a.note_dirty { ("Enregistrement…", t.muted) } else if !a.note_info.is_empty() { (a.note_info, t.muted) } else { ("Enregistré", t.muted) };
+        let (s, col) = saved(a, t);
         ui.text(s, r(c.x + 4., y, c.w - 160., 32.), Font::Text, 12.5, col);
         ui.button(r(c.right() - 150., y, 150., 32.), "Mettre au clair", Some(ic::SPARKLE), Kind::Soft, Act::NoteClear);
         return y + 32. + S3;
@@ -189,7 +249,8 @@ pub fn notes(ui: &mut Ui, a: &App, c: R) -> f32 {
     y = ui.head(c, "Notes", "");
     ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::FOLDER_SIMPLE, "Changer de dossier", Act::NoteDir);
     ui.button(r(c.right() - 168., c.y, 128., 32.), "Nouvelle note", None, Kind::Main, Act::NoteNew);
-    if a.notes.is_empty() { ui.empty(r(c.x, y, c.w, 150.), ic::NOTE, "Aucune note ici", "Les fichiers .md de ton dossier s'affichent ici"); y += 150.; }
+    ui.button(r(c.right() - 168. - S2 - 140., c.y, 140., 32.), "Nouveau dessin", None, Kind::Soft, Act::NoteDraw);
+    if a.notes.is_empty() { ui.empty(r(c.x, y, c.w, 150.), ic::NOTE, "Aucune note ici", "Tes notes et tes dessins s'affichent ici"); y += 150.; }
     else {
         let n = a.notes.len();
         let b = r(c.x, y, c.w, n.min(7) as f32 * 56.);
@@ -198,7 +259,8 @@ pub fn notes(ui: &mut Ui, a: &App, c: R) -> f32 {
             let k = r(b.x + 2., y0 + i as f32 * 56. + 1., b.w - 8., 54.);
             ui.row_bg(key("note", i), k, false);
             ui.text(&x.title, r(k.x + 14., k.y + 8., k.w - 130., 20.), Font::Strong, 14., t.ink);
-            ui.text(&x.start, r(k.x + 14., k.y + 28., k.w - 28., 18.), Font::Text, 12.5, t.muted);
+            let dx = if crate::sys::notes::drawn(&x.path) { ui.c.icon(ic::PAINT_BRUSH, k.x + 21., k.y + 37., 13., t.muted); 18. } else { 0. };
+            ui.text(&x.start, r(k.x + 14. + dx, k.y + 28., k.w - 28. - dx, 18.), Font::Text, 12.5, t.muted);
             let d = crate::sys::shell::local(x.at.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)).0;
             ui.c.text(&cap(&d.near(a.now.day)), r(k.right() - 120., k.y + 8., 108., 20.), Font::Text, 12., t.muted, Al::R);
             ui.hit(k, Act::NoteOpen(x.path.clone()));
