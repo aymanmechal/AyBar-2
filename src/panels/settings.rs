@@ -6,6 +6,7 @@ use crate::core::config::TILES;
 pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let g = &a.cfg;
+    if a.tour { return tour(ui, a, c); }
     let mut y = ui.head(c, "Bienvenue dans AyBar 2", "");
     if g.from_v1 {
         y = ui.section(c.x, y, c.w, "Repris d'AyBar 1, qui n'a pas changé");
@@ -37,7 +38,37 @@ pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
     link(1, "Calendrier iCloud", "Tes rendez-vous dans l'horloge", !a.cal.user.is_empty(), Panel::Calendars);
     if discord { link(2, "Vocal Discord", "Micro, casque et personnes du salon", !matches!(a.voice.status, crate::sys::discord::Status::Off), Panel::Discord); }
     y += b.h + S4;
-    ui.button(r(c.x, y, c.w, 40.), "C'est parti", None, Kind::Main, Act::Close);
+    let w = (c.w - S2) / 2.;
+    ui.button(r(c.x, y, w, 40.), "Fermer", None, Kind::Ghost, Act::Close);
+    ui.button(r(c.x + w + S2, y, w, 40.), "Prise en main", Some(ic::ARROW_RIGHT), Kind::Main, Act::Tour(true));
+    y + 40. + P
+}
+/// Accueil, seconde page : les gestes qui ne se devinent pas.
+fn tour(ui: &mut Ui, a: &App, c: R) -> f32 {
+    let t = ui.t;
+    let mut y = ui.head(c, "Prise en main", "");
+    let mut l = vec![
+        (ic::SQUARES_FOUR, "Démarrer", "Touche Windows ou clic, puis écris : app, fichier, calcul"),
+        (ic::CHECK_SQUARE, "Sans rien ouvrir", "Coche ta tâche ou mets la musique en pause dans la barre"),
+        (ic::SPEAKER_HIGH, "Son", "Clic : volume des apps. Molette : volume. Milieu : couper"),
+        (ic::NOTE, "Notes", "Un clic, tu écris, c'est gardé"),
+        (ic::TIMER, "Minuteur", "Écris « 12 min » ou « réveil 7h en semaine »"),
+        (ic::CURSOR_CLICK, "Clic droit", "Sur une app : la ranger. Sur la barre : choisir les tuiles"),
+    ];
+    if a.cfg.from_v1 { l.push((ic::ARROW_U_UP_LEFT, "Revenir à AyBar 1", "Clic droit, Quitter AyBar, puis relance AyBar")); }
+    let b = r(c.x, y, c.w, l.len() as f32 * 58.);
+    ui.card(b);
+    for (i, (icon, name, help)) in l.into_iter().enumerate() {
+        let k = r(b.x, b.y + i as f32 * 58., b.w, 58.);
+        if i > 0 { ui.filet(k.x + 56., k.y, k.w - 56. - S4); }
+        ui.c.icon(icon, k.x + 30., k.cy(), 22., t.accent_ink);
+        ui.text(name, r(k.x + 56., k.y + 10., k.w - 56. - S3, 20.), Font::Strong, 14., t.ink);
+        ui.text(help, r(k.x + 56., k.y + 30., k.w - 56. - S3, 18.), Font::Text, 12.5, t.muted);
+    }
+    y += b.h + S4;
+    let w = (c.w - S2) / 2.;
+    ui.button(r(c.x, y, w, 40.), "Retour", None, Kind::Ghost, Act::Tour(false));
+    ui.button(r(c.x + w + S2, y, w, 40.), "C'est parti", None, Kind::Main, Act::Close);
     y + 40. + P
 }
 /// Nom affiché pour une app.

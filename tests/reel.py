@@ -354,6 +354,16 @@ def key_there():
 def running():
     for q in psutil.process_iter(['exe', 'cmdline']):
         if (q.info['exe'] or '').lower() == str(INST).lower() and '--garde' not in (q.info['cmdline'] or []): return q.pid
+# passage depuis AyBar 1 : il installe les fichiers, se ferme, et AyBar 2 prend sa place avec son accueil
+E1 = {**ENV, 'APPDATA': str(DATA), 'AYBAR_DIR': str(DATA / 'AyBar 2')}
+q = subprocess.run([str(EXE), '--installer'], env=E1, capture_output=True, text=True, timeout=60); check('passage : fichiers installés, rien de lancé', q.returncode == 0 and INST.exists() and LNK.exists() and not running(), q.stderr)
+ZONES.unlink(missing_ok=True); old = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(4)'])
+new = subprocess.Popen([str(INST), '--apres', str(old.pid), '--passage', '--remplacer', '--demarrage'], env=E1); time.sleep(2)
+check('passage : attend la fin d\'AyBar 1', not ZONES.exists() and old.poll() is None)
+check('passage : accueil ouvert', until(lambda: ZONES.exists() and zone('Tour(true)', 'panneau'), 20)); time.sleep(0.8); shot('70-passage'); go('Tour(true)'); check('passage : prise en main', until(lambda: zone('Tour(false)', 'panneau'))); shot('71-prise-en-main'); go('Close')
+c = json.loads((DATA / 'AyBar 2' / 'reglages.json').read_text(encoding='utf8')); k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Run')
+check('passage : remplace la barre et démarre avec Windows', c['replace'] and c['login'] and not tray() and str(INST).lower() in winreg.QueryValueEx(k, 'AyBar 2')[0].lower(), c)
+q = subprocess.run([str(EXE), '--installer'], env=E1, capture_output=True, text=True, timeout=60); check('passage refait : l\'AyBar 2 ouvert se ferme d\'abord', q.returncode == 0 and new.poll() is not None and not running() and until(tray, 6), q.stderr)
 ZONES.unlink(missing_ok=True); p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(DATA), 'AYBAR_DIR': str(DATA / 'AyBar 2'), 'AYBAR_MAJ': f'http://127.0.0.1:{maj.server_port}/'})
 until(lambda: ZONES.exists() and zone('Open(Start)', 'barre'), 15); time.sleep(1.5); options(); shot('65-installer'); go('Install')
 one = until(running, 10); check('installé et relancé', one and p.poll() is not None and LNK.exists() and key_there(), (one, LNK.exists(), key_there()))

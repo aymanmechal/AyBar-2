@@ -24,6 +24,7 @@ fn main() {
         return;
     }
     if args.iter().any(|a| a == "--desinstaller") { sys::install::uninstall(args.iter().any(|a| a == "--sans-question")); return; }
+    if args.iter().any(|a| a == "--installer") { if let Err(e) = sys::install::place_quietly() { eprintln!("{e}"); std::process::exit(1); } return; }
     if let Some(p) = args.iter().position(|a| a == "--apres").and_then(|i| args.get(i + 1)?.parse().ok()) { sys::install::wait(p); }
     std::panic::set_hook(Box::new(|p| sys::log(&format!("ERREUR {p}"))));
     if let Err(e) = win::run(args.iter().any(|a| a == "--essai")) { sys::log(&format!("ERREUR {e}")); }

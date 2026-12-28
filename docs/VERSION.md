@@ -2,7 +2,12 @@ AyBar 1 reste ta barre : rien ne change tant que tu ne le demandes pas.
 
 **Pour l'essayer** : lance `AyBar-2.exe`. Il se pose au-dessus de ta barre actuelle et reprend tes apps, tes dossiers, tes raccourcis, ton équipe, tes notes, tes dessins, tes tâches, tes réveils, tes comptes Claude et ton temps d'écran. Pour l'arrêter : clic droit sur la barre, puis « Quitter AyBar ».
 
-**Changé d'après tes retours**
+**Nouveau dans l'alpha.7**
+
+- Tu viens d'AyBar 1 ? Depuis la 1.0.66, il s'occupe du passage : il installe AyBar 2, se ferme et lui laisse la place.
+- L'accueil a une page « Prise en main » avec les gestes utiles. Tu peux la revoir dans Réglages → Comportement → « Revoir l'accueil ».
+
+**Depuis l'alpha.6**
 
 - Plus net : blasons, icônes des apps dans les dossiers et pochettes sont réduits proprement. Les icônes ont des coins plus ronds.
 - « En ce moment » laisse la place à trois tuiles : Musique (pause et suivant sans rien ouvrir), Minuteur (le temps restant, ou ton prochain réveil) et Tâches (la prochaine, à cocher d'un clic).
@@ -11,7 +16,7 @@ AyBar 1 reste ta barre : rien ne change tant que tu ne le demandes pas.
 - L'ampoule de Lueur prend la couleur de tes LED. Le pense-bête devient jaune quand il est rempli, la musique prend la couleur de la pochette.
 - Les playlists se lancent aussi avec le Spotify du Microsoft Store.
 
-**Nouveau dans l'alpha.6**
+**Aussi dans l'alpha.6**
 
 - Agenda : clique sur un événement pour le modifier. « Yoga chaque lundi 19h » se répète. Clic droit : retirer un seul jour, ou toute la série. Les anniversaires de tes contacts iCloud s'affichent.
 - Les tâches aussi se répètent : une fois faite, la suivante arrive.

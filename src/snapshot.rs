@@ -195,6 +195,9 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.cfg.names.insert("k".into(), "Chrome".into());
         s.panel(&format!("{mode}-renommer"), &mut a, Panel::Name("k".into(), "Google Chrome".into()), None);
         s.panel(&format!("{mode}-accueil"), &mut a, Panel::Welcome, None);
+        a.tour = true;
+        s.panel(&format!("{mode}-prise-en-main"), &mut a, Panel::Welcome, None);
+        a.tour = false;
         s.panel(&format!("{mode}-notes"), &mut a, Panel::Notes, None);
         a.note = Some(crate::sys::notes::Open { path: "C:\\x.md".into(), text: String::new(), crlf: false, at: None, art: None });
         a.note_title.set("Courses de samedi");

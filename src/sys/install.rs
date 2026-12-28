@@ -31,26 +31,42 @@ fn link() -> Result<()> {
     }
 }
 /// Copie AyBar à sa place et le lance ; celui-ci doit ensuite se fermer.
-pub fn install() -> std::result::Result<(), String> {
+pub fn install() -> std::result::Result<(), String> { place()?; after(&exe()) }
+fn place() -> std::result::Result<(), String> {
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(dir()).and_then(|_| std::fs::copy(me, exe())).map_err(|e| format!("Installation impossible ({e})."))?;
     register();
     let _ = link();
-    after(&exe())
+    Ok(())
+}
+/// `--installer`, lancé par AyBar 1 : seulement les fichiers. AyBar 1 se ferme ensuite, et `--passage` prend sa place.
+pub fn place_quietly() -> std::result::Result<(), String> {
+    unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
+    close_running();
+    // le gardien de l'ancien AyBar 2 garde le fichier un instant
+    for _ in 0..20 { if place().is_ok() { return Ok(()); } std::thread::sleep(std::time::Duration::from_millis(500)); }
+    place()
 }
 /// Lance `e` dès que ce processus est terminé.
 fn after(e: &Path) -> std::result::Result<(), String> { std::process::Command::new(e).args(["--apres", &std::process::id().to_string()]).current_dir(dir()).spawn().map(|_| ()).map_err(|e| e.to_string()) }
 pub fn restart() -> bool { after(&exe()).is_ok() }
-pub fn wait(pid: u32) { unsafe { if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) { WaitForSingleObject(p, 15_000); let _ = CloseHandle(p); } } }
+pub fn wait(pid: u32) { unsafe { if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) { WaitForSingleObject(p, 30_000); let _ = CloseHandle(p); } } }
 
 /// Signal « ferme-toi », pour la désinstallation.
 pub fn door() -> Result<HANDLE> { unsafe { CreateEventW(None, true, false, w!("AyBar2.ferme.toi")) } }
+/// Demande à AyBar 2 de se fermer ; la barre rend sa place à Windows avant de partir.
+fn close_running() {
+    unsafe {
+        let door = door();
+        if let Ok(e) = door { let _ = SetEvent(e); }
+        for _ in 0..80 { match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("AyBar2.une.seule")) { Ok(m) => { let _ = CloseHandle(m); std::thread::sleep(std::time::Duration::from_millis(100)); } Err(_) => break } }
+        if let Ok(e) = door { let _ = CloseHandle(e); }
+    }
+}
 pub fn uninstall(quiet: bool) {
     unsafe {
         if !quiet && MessageBoxW(None, w!("Désinstaller AyBar 2 ? Tes réglages, tes notes et tes tâches restent sur ce PC."), w!("AyBar 2"), MB_YESNO | MB_ICONQUESTION) != IDYES { return; }
-        if let Ok(e) = door() { let _ = SetEvent(e); }
-        // la barre rend sa place à Windows avant de partir
-        for _ in 0..80 { match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("AyBar2.une.seule")) { Ok(m) => { let _ = CloseHandle(m); std::thread::sleep(std::time::Duration::from_millis(100)); } Err(_) => break } }
+        close_running();
         super::shell::set_login(false);
         let _ = std::fs::remove_file(shortcut());
         let _ = RegDeleteTreeW(HKEY_CURRENT_USER, KEY);

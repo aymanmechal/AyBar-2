@@ -32,6 +32,13 @@ fn todos_file() -> std::path::PathBuf { config::dir().join("taches.json") }
 impl Core {
     pub fn new(hub: HWND, try_only: bool) -> Result<Core> {
         let mut a = App::new(config::load());
+        // AyBar 1 vient de laisser sa place : la barre et le démarrage suivent, puis l'accueil s'ouvre
+        let has = |x: &str| std::env::args().any(|a| a == x);
+        if has("--passage") {
+            (a.cfg.replace, a.cfg.login, a.cfg.fresh) = (has("--remplacer"), has("--demarrage"), true);
+            shell::set_login(a.cfg.login);
+            config::write(&config::dir().join("reglages.json"), &a.cfg);
+        }
         a.todos = config::read(&todos_file()).unwrap_or_else(|| {
             crate::core::v1::stored("todos").map(|v| crate::core::v1::todos(&v)).unwrap_or_default().into_iter().enumerate().map(|(i, (text, due, min))| Todo { id: i as u64 + 1, text, due, min, done: false, rung: false, on: None, every: String::new() }).collect()
         });
@@ -494,7 +501,7 @@ impl Core {
         match &p {
             Panel::Start => { self.a.search.clear(); self.a.found.clear(); self.files.clear(); self.a.focus = Some(Field::Search); }
             Panel::Agenda => { if self.a.cal_edit.take().is_some() { self.a.plan.clear(); } self.a.month = self.a.now.day; self.a.day = self.a.now.day; }
-            Panel::Settings | Panel::Welcome => { self.a.v1 = shell::v1_running(); self.a.city.clear(); }
+            Panel::Settings | Panel::Welcome => { self.a.tour = false; self.a.v1 = shell::v1_running(); self.a.city.clear(); }
             Panel::Ai => { let _ = self.work.slow.send(Slow::Ai(self.a.cfg.claude.clone())); }
             Panel::Chat => self.a.focus = Some(Field::Chat),
             Panel::Todos => self.a.focus = Some(Field::Todo),
@@ -856,6 +863,7 @@ impl Core {
                     Found::Web(q) => { apps::run(&format!("https://www.google.com/search?q={}", crate::sys::http::enc(&q)), false); }
                 }
             }
+            Act::Tour(on) => self.a.tour = on,
             Act::Tab(i) => { self.a.tab = i; if self.pop.as_ref().is_none_or(|p| p.p != Panel::Settings) { let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x); self.open(Panel::Settings, from, bar); } }
             Act::Media(d) => { if d == 0 { if let Some(m) = &mut self.a.media { m.playing = !m.playing; } } ask(self, Ask::Media(d)); }
             Act::Mute => { self.a.audio.mute = !self.a.audio.mute; ask(self, Ask::Mute(false)); }
