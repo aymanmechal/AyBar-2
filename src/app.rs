@@ -1,22 +1,22 @@
 //! État de la barre et liste des actions. Les panneaux lisent `App` pour se dessiner et renvoient des `Act` ; `control.rs` les exécute.
 use crate::core::{config::*, foot::{Follow, Team}, now::*, time::*};
-use crate::sys::{cal::State as Cals, lueur::{Cmd, Lueur}};
+use crate::sys::{cal::State as Cals, discord::{Ask as Voice, State as VoiceState}, lueur::{Cmd, Lueur}};
 use crate::ui::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Deck, DeckEdit(String), Calendars, Settings, Menu(Vec<Item>) }
+pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Deck, DeckEdit(String), Calendars, Discord, Settings, Menu(Vec<Item>) }
 /// Ligne de menu : icône, texte, action. `Act::None` : titre.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item { pub icon: char, pub label: String, pub act: Act, pub danger: bool }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Sl { Volume, Mic, Hue, Glow, Mixer(usize) }
-impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Glow => 3, Sl::Mixer(i) => 10 + i } } }
+pub enum Sl { Volume, Mic, Hue, Glow, Mixer(usize), Voice(usize) }
+impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Glow => 3, Sl::Mixer(i) => 10 + i, Sl::Voice(i) => 100 + i } } }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Field { Search, Todo, City, Name, Team, DeckName, DeckValue, Plan, User, Pass, Feed }
+pub enum Field { Search, Todo, City, Name, Team, DeckName, DeckValue, Plan, User, Pass, Feed, ClientId, ClientSecret }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
@@ -36,6 +36,7 @@ pub enum Act {
     Clip(usize), ClipClear, Kill(u32),
     Set(&'static str, String), Tile(usize), TileMove(usize, i32),
     Lueur(Cmd), LueurOpen,
+    Voice(Voice), DiscordLogin, DiscordShow,
     CalLogin, CalLogout, CalToggle(String), CalDelete(String), FeedDel(String),
     TeamAdd(usize), TeamDel(String), TeamRemind(String, u32),
     Deck(String), DeckNew, DeckDel(String), DeckColor(String, String), DeckIcon(String, usize), DeckStep(usize), DeckKind(usize), DeckMore, DeckLess,
@@ -122,6 +123,7 @@ pub struct App {
     pub lueur: Lueur,
     pub foot: Vec<Follow>, pub crests: HashMap<String, Rc<Img>>, pub team: Edit, pub teams: Option<Vec<Team>>,
     pub cal: Cals, pub cal_busy: bool, pub plan: Edit, pub user: Edit, pub pass: Edit, pub feed: Edit,
+    pub voice: VoiceState, pub client: Edit, pub client_secret: Edit,
     pub deck_name: Edit, pub deck_value: Edit, pub step: usize,
     /// Dernier problème d'un raccourci : bouton et raison.
     pub deck_error: Option<(String, String)>,
@@ -134,7 +136,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, pick: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            focus: None, month: Default::default(), day: Default::default(), tab: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
+            focus: None, month: Default::default(), day: Default::default(), tab: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }
@@ -167,6 +169,8 @@ impl App {
         }
         self.slots = o;
     }
+    /// Fenêtre de Discord, si elle est ouverte.
+    pub fn discord(&self) -> Option<&Win> { self.wins.iter().find(|w| w.exe.to_lowercase().rsplit('\\').next().is_some_and(|f| f.starts_with("discord"))) }
     pub fn wins_of(&self, key: &str) -> Vec<&Win> { self.wins.iter().filter(|w| w.key == key).collect() }
     pub fn late(&self, t: &Todo) -> bool { !t.done && t.due.is_some_and(|d| d < self.now.day || (d == self.now.day && t.min.is_some_and(|m| m < self.now.min))) }
     pub fn open_todos(&self) -> Vec<&Todo> {

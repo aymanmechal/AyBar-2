@@ -1,4 +1,4 @@
-# De 52 widgets à 12 tuiles
+# De 52 widgets à 13 tuiles
 
 Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentiel, son panneau a le reste.
 
@@ -14,6 +14,7 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Horloge** | Horloge, Agenda (iCloud et liens .ics), Météo |
 | **Foot** | Foot |
 | **Raccourcis** | Raccourcis (deck) |
+| **Discord** | Discord (vocal ; les messages non lus restent sur l'icône de l'app) |
 | **Lueur** | Lueur |
 | **Bureau** | Afficher le bureau |
 
@@ -23,7 +24,6 @@ Vue des tâches et Gestionnaire des tâches : clic droit sur la barre. Espace et
 
 | AyBar 1 | Prévu |
 |---|---|
-| Discord (vocal) | tuile à part |
 | WhatsApp | son app, avec sa pastille : AyBar 2 n'a pas de moteur web |
 | ChatGPT, Cursor, Gemini | dans Limites d'IA |
 | AirPods, Luminosité, Mode cinéma, Langue du clavier | dans Système |

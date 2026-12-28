@@ -13,7 +13,7 @@ pub enum Pin { App(PinApp), Folder(Folder) }
 pub struct Folder { pub id: String, pub name: String, #[serde(default)] pub color: String, #[serde(default)] pub apps: Vec<Pin> }
 
 /// Tuiles de la barre, dans l'ordre. Les autres fonctions vivent dans un panneau (voir docs/WIDGETS.md).
-pub const TILES: [(&str, &str, &str); 12] = [
+pub const TILES: [(&str, &str, &str); 13] = [
     ("start", "Démarrer", "Apps, recherche, calculs, fichiers"),
     ("apps", "Apps", "Tes apps, tes dossiers et les fenêtres ouvertes"),
     ("now", "En ce moment", "Musique, minuteur, tâches, volume"),
@@ -22,6 +22,7 @@ pub const TILES: [(&str, &str, &str); 12] = [
     ("ai", "Limites d'IA", "Ce qu'il te reste sur Claude"),
     ("monitor", "Ressources", "Processeur, mémoire, disques, apps gourmandes"),
     ("clip", "Presse-papiers", "Ce que tu as copié, textes et images"),
+    ("discord", "Discord", "Ton salon vocal : micro, casque, personnes"),
     ("lueur", "Lueur", "Tes LED : ambiance, couleur, luminosité"),
     ("system", "Système", "Son, réseau, batterie, thème"),
     ("clock", "Horloge", "Heure, météo, calendrier"),
@@ -29,7 +30,7 @@ pub const TILES: [(&str, &str, &str); 12] = [
 ];
 
 /// Absentes d'une barre neuve : utiles seulement à certains.
-pub const OPTIONAL: [&str; 4] = ["clip", "foot", "deck", "lueur"];
+pub const OPTIONAL: [&str; 5] = ["clip", "foot", "deck", "discord", "lueur"];
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]

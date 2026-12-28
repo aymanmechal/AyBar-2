@@ -28,6 +28,7 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Folder(id) => start::folder(ui, a, c, id),
         Panel::Now => daily::now(ui, a, c),
         Panel::Agenda => daily::agenda(ui, a, c),
+        Panel::Discord => more::discord(ui, a, c),
         Panel::Calendars => daily::calendars(ui, a, c),
         Panel::Clip => daily::clip(ui, a, c),
         Panel::System => system::system(ui, a, c),

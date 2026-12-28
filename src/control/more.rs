@@ -1,7 +1,7 @@
 //! Tuiles à part : Lueur, foot, raccourcis.
 use super::*;
 use crate::core::{deck, foot::State};
-use crate::sys::{ai::unix, cal, lueur};
+use crate::sys::{ai::unix, cal, discord, lueur};
 
 /// Raccourci en cours : bouton, étape à faire et quand.
 pub struct Run { id: String, step: usize, at: Instant }
@@ -117,6 +117,32 @@ impl Core {
     pub(super) fn more(&mut self, act: Act, x: i32, bar: usize) {
         let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x);
         match act {
+            Act::DiscordLogin => {
+                let (i, s) = (self.a.client.text.trim().to_string(), self.a.client_secret.text.trim().to_string());
+                if !discord::valid(&i) || s.is_empty() { self.a.voice.error = if s.is_empty() { "Colle aussi le Client Secret." } else { "Le Client ID est une suite de chiffres : recopie-le." }.into(); return; }
+                self.a.client.clear();
+                self.a.client_secret.clear();
+                self.a.focus = None;
+                self.a.voice.status = discord::Status::Connecting;
+                let _ = self.work.voice.send(discord::Ask::Login(i, s));
+            }
+            Act::DiscordShow => {
+                self.close();
+                if let Some(w) = self.a.discord() { wins::show(w.hwnd); return; }
+                // réduit près de l'heure ou fermé : le relancer ramène sa fenêtre
+                let p = self.a.index.iter().find(|x| x.0.eq_ignore_ascii_case("discord")).map(|x| x.1.clone());
+                apps::run(p.as_deref().unwrap_or("https://discord.com/app"), false);
+            }
+            Act::Voice(v) => {
+                let s = &mut self.a.voice;
+                match &v { // l'écran répond tout de suite, Discord confirme ensuite
+                    discord::Ask::Mute(m) => { s.mute = *m; if !m { s.deaf = false; } }
+                    discord::Ask::Deaf(d) => s.deaf = *d,
+                    discord::Ask::Leave => s.channel = None,
+                    _ => {}
+                }
+                let _ = self.work.voice.send(v);
+            }
             Act::CalLogin => { let (u, p) = (self.a.user.text.trim().to_string(), self.a.pass.text.clone()); if u.is_empty() || p.is_empty() { self.a.cal.error = "Il manque l'identifiant ou le mot de passe.".into(); return; } self.a.cal_busy = true; self.a.focus = None; self.cal(cal::Ask::Login(u, p)); }
             Act::CalLogout => self.cal(cal::Ask::Logout),
             Act::CalToggle(u) => { if let Some(c) = self.a.cal.cals.iter_mut().find(|c| c.url == u) { c.on = !c.on; } self.cal(cal::Ask::Toggle(u)); }

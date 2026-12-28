@@ -1,6 +1,6 @@
 """Essai sur un vrai Windows (GitHub Actions) : AyBar remplace la barre, on clique, on tape, on le tue, on mesure.
 Ne pas lancer sur un poste utilisé : la souris et le clavier sont pris."""
-import ctypes, json, os, subprocess, sys, time
+import ctypes, json, os, struct, subprocess, sys, threading, time
 from ctypes import wintypes
 from pathlib import Path
 import psutil
@@ -14,7 +14,7 @@ DIR = OUT / 'reglages'; DIR.mkdir(exist_ok=True)
 ZONES = OUT / 'zones.txt'
 W = os.environ['WINDIR']
 PIN = lambda n, p: {'type': 'app', 'name': n, 'path': p}
-CFG = {'mode': 'clair', 'replace': True, 'tiles': ['start', 'apps', 'now', 'foot', 'deck', 'ai', 'monitor', 'lueur', 'system', 'clock', 'desktop'],
+CFG = {'mode': 'clair', 'replace': True, 'tiles': ['start', 'apps', 'now', 'foot', 'deck', 'ai', 'monitor', 'discord', 'lueur', 'system', 'clock', 'desktop'],
        'teams': [{'id': '83', 'name': 'Barcelona', 'abbr': 'BAR', 'league': 'esp.1', 'logo': 'https://a.espncdn.com/i/teamlogos/soccer/500/83.png', 'remind': 15}],
        'deck': [{'id': 'r1', 'label': 'Écrire', 'icon': 'note', 'color': '#ffcc00', 'steps': [{'type': 'cmd', 'value': f'echo ok> "{OUT / "commande.txt"}"', 'wait': 300}, {'type': 'cmd', 'value': f'echo ok> "{OUT / "commande2.txt"}"'}]}], 'pins': [
     {'type': 'folder', 'id': 'outils', 'name': 'Outils', 'color': '#3478f6', 'apps': [PIN('Terminal', W + r'\System32\cmd.exe'), PIN('Regedit', W + r'\regedit.exe')]},
@@ -53,6 +53,35 @@ def shot(n): ImageGrab.grab().save(OUT / f'{n}.png')
 def panel(): return any(z[0] == 'panneau' for z in zones())
 def close(): key(27); time.sleep(0.6); (key(27), time.sleep(0.6)) if panel() else None
 
+# faux Discord : même tube, même protocole, un salon avec deux personnes
+heard = []
+def discord():
+    k = ctypes.WinDLL('kernel32', use_last_error=True); k.CreateNamedPipeW.restype = wintypes.HANDLE
+    h = wintypes.HANDLE(k.CreateNamedPipeW(r'\\.\pipe\discord-ipc-0', 3, 0, 1, 65536, 65536, 0, None)); k.ConnectNamedPipe(h, None)
+    def read(n):
+        b = b''
+        while len(b) < n:
+            c = ctypes.create_string_buffer(n - len(b)); d = wintypes.DWORD()
+            if not k.ReadFile(h, c, n - len(b), ctypes.byref(d), None) or not d.value: raise EOFError
+            b += c.raw[:d.value]
+        return b
+    def send(v): b = json.dumps(v).encode(); d = wintypes.DWORD(); k.WriteFile(h, struct.pack('<II', 1, len(b)) + b, len(b) + 8, ctypes.byref(d), None)
+    who = lambda i, n: {'nick': n, 'user': {'id': i, 'username': n}, 'voice_state': {}, 'volume': 100}
+    vs = {'mute': False, 'deaf': False}
+    try:
+        while True:
+            op, n = struct.unpack('<II', read(8)); v = json.loads(read(n))
+            if op == 0: send({'cmd': 'DISPATCH', 'evt': 'READY', 'data': {}}); continue
+            c, a = v['cmd'], v.get('args', {}); heard.append((c, a))
+            if c == 'SET_VOICE_SETTINGS': vs.update(a)
+            data = {'AUTHENTICATE': {'user': {'id': '1', 'username': 'Essai'}}, 'GET_VOICE_SETTINGS': vs, 'SET_VOICE_SETTINGS': vs, 'GET_GUILD': {'name': 'Serveur'},
+                    'GET_SELECTED_VOICE_CHANNEL': {'id': '9', 'guild_id': '8', 'name': 'Salon', 'voice_states': [who('1', 'Essai'), who('2', 'Léa')]}}.get(c, {})
+            send({'cmd': c, 'nonce': v['nonce'], 'data': data})
+    except EOFError: pass
+threading.Thread(target=discord, daemon=True).start()
+(OUT / 'codes.json').write_text(json.dumps({'id': '1' * 18, 'secret': 's', 'access': 'jeton', 'refresh': '', 'expires': int(time.time()) + 86400}), encoding='utf8')
+subprocess.run(['powershell', '-NoProfile', '-Command', f"Add-Type -AssemblyName System.Security; [IO.File]::WriteAllBytes('{DIR / 'discord.bin'}', [Security.Cryptography.ProtectedData]::Protect([IO.File]::ReadAllBytes('{OUT / 'codes.json'}'), $null, 'CurrentUser'))"], check=True)
+
 def start(): return subprocess.Popen([str(EXE)], env=ENV)
 # une app avec une icône cachée
 ico = subprocess.Popen(['powershell', '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Text = 'Essai AyBar'; $n.Visible = $true; [System.Windows.Forms.Application]::Run()"])
@@ -84,6 +113,10 @@ click(zone('Open(Agenda)', 'barre')); click(zone('Focus(Plan)', 'panneau')); tex
 todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
 check('ajout depuis l\'agenda', len(todo) == 2 and todo[1]['text'] == 'Piscine' and todo[1]['min'] == 1080, todo)
 click(zone('Open(Calendars)', 'panneau')); shot('33-calendriers'); check('écran des calendriers', zone('CalLogin', 'panneau')); close()
+# vocal Discord : salon, micro, sortie
+click(zone('Open(Discord)', 'barre')); shot('34-discord'); check('Discord : salon et personnes', zone('Slide(Voice(1))', 'panneau'))
+click(zone('Voice(Mute(true))', 'panneau')); check('Discord : micro coupé', until(lambda: ('SET_VOICE_SETTINGS', {'mute': True}) in heard, 3), heard[-4:])
+click(zone('Voice(Leave)', 'panneau')); check('Discord : salon quitté', until(lambda: any(c == 'SELECT_VOICE_CHANNEL' for c, _ in heard) and not zone('Slide(Voice(1))'), 3), heard[-4:]); shot('35-discord-quitte'); close()
 # raccourci à deux étapes, et création d'un autre
 click(zone('Open(Deck)', 'barre')); shot('30-raccourcis'); click(zone('Deck("r1")', 'panneau'))
 check('raccourci : les deux étapes sont faites', until(lambda: (OUT / 'commande.txt').exists() and (OUT / 'commande2.txt').exists(), 5))

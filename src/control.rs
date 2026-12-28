@@ -187,6 +187,12 @@ impl Core {
             Msg::Badge(h, p) => { match img(p) { Some(i) => { a.badges.insert(h, i); } None => { a.badges.remove(&h); } } }
             Msg::Lueur(l) => { let v = a.lueur.bright; let held = matches!(self.grab, Some((Sl::Glow, _))); if a.lueur == l { return; } a.lueur = l; if held { a.lueur.bright = v; } }
             Msg::Cal(s) => { if s.error.is_empty() && a.cal.user != s.user { a.user.clear(); } a.pass.clear(); a.cal_busy = false; a.cal = s; }
+            Msg::Voice(s) => {
+                // quelqu'un parle : seul le panneau le montre, la barre n'est pas redessinée
+                let same = a.voice.status == s.status && a.voice.channel == s.channel && a.voice.mute == s.mute && a.voice.deaf == s.deaf && a.voice.members.len() == s.members.len();
+                a.voice = s;
+                if same { if let Some(p) = self.pop.as_mut().filter(|p| p.p == Panel::Discord) { p.v.dirty = true; } return; }
+            }
             Msg::Foot(l) => self.foot(l),
             Msg::Crest(id, p) => { if let Some(i) = img(p) { a.crests.insert(id, i); } }
             Msg::Teams(q, l) => { if q == a.team.text.trim() { a.teams = Some(l.unwrap_or_default()); } }
@@ -362,6 +368,7 @@ impl Core {
             Sl::Mic => { self.a.audio.mic = f; let _ = ask.send(Ask::Volume(true, f)); }
             Sl::Mixer(i) => { if let Some(m) = self.a.audio.mix.get_mut(i) { m.vol = f; let _ = ask.send(Ask::AppVol(m.path.clone(), f)); } }
             Sl::Glow => { self.a.lueur.bright = f; let _ = self.work.lueur.send(Some(crate::sys::lueur::Cmd::Bright(f))); }
+            Sl::Voice(i) => { if let Some(m) = self.a.voice.members.get_mut(i) { m.volume = f * 200.; let _ = self.work.voice.send(crate::sys::discord::Ask::Volume(m.id.clone(), m.volume)); } }
             Sl::Hue => { if let Some(id) = self.a.hue.clone() { if let Some(p) = self.a.cfg.folder(&id) { p.color = hsl(f, 0.78, 0.62).to_hex(); } self.a.rebuild(); } }
         }
         self.dirty();
@@ -492,7 +499,7 @@ impl Core {
     }
 
     // ---------- clavier ----------
-    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Search => Some(&mut self.a.search), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed) } }
+    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Search => Some(&mut self.a.search), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret) } }
     fn typed(&mut self) { if self.a.focus == Some(Field::Search) { self.a.sel = 0; self.find(true); }
         if matches!(self.a.focus, Some(Field::DeckName | Field::DeckValue)) { self.deck_typed(); } self.dirty(); }
     fn char(&mut self, c: char) {
@@ -512,7 +519,7 @@ impl Core {
             VK_RETURN => { self.enter(); return; }
             _ => {}
         }
-        let secret = self.a.focus == Some(Field::Pass);
+        let secret = matches!(self.a.focus, Some(Field::Pass | Field::ClientSecret));
         let Some(e) = self.edit() else { return };
         match VIRTUAL_KEY(k) {
             VK_BACK => e.back(ctrl), VK_DELETE => e.del(ctrl), VK_LEFT => e.go(-1, ctrl, shift), VK_RIGHT => e.go(1, ctrl, shift), VK_HOME => e.end(false, shift), VK_END => e.end(true, shift),
@@ -539,6 +546,8 @@ impl Core {
             }
             Some(Field::Team) => { let q = self.a.team.text.trim().to_string(); if q.len() > 1 { self.a.teams = None; let _ = self.work.foot.send(Match::Find(q)); } }
             Some(Field::User) => self.a.focus = Some(Field::Pass),
+            Some(Field::ClientId) => self.a.focus = Some(Field::ClientSecret),
+            Some(Field::ClientSecret) => self.act(Act::DiscordLogin, x, b),
             Some(Field::Pass) => self.act(Act::CalLogin, x, b),
             Some(f @ (Field::Plan | Field::Feed)) => self.planned(f),
             Some(Field::DeckName) => self.a.focus = Some(Field::DeckValue),

@@ -1,6 +1,7 @@
 //! La barre : une rangée de tuiles sur une seule surface. Trois groupes (apps, infos, système) collés au centre, ou répartis
 //! sur toute la largeur quand une fenêtre est agrandie.
 use crate::app::*;
+use crate::sys::discord::Ask as Voice;
 use crate::core::now::Topic;
 use crate::core::time::{cap, DAYS, MONTHS};
 use crate::ui::{icons as ic, *};
@@ -83,6 +84,7 @@ impl Bar<'_, '_> {
             "ai" => { let n = a.accounts.len().max(1) as f32; n * (it - 14.) + (n - 1.) * 6. + 20. }
             "monitor" => 2. * (it - 14.) + 6. + 20.,
             "clip" | "deck" => it,
+            "discord" => if a.voice.channel.is_some() { it + 116. } else { it },
             "lueur" => if a.lueur.lit() { it + 30. } else { it },
             "foot" => if a.foot.iter().any(|f| f.main(a.unix).is_some()) { it + 78. } else { it },
             "system" => 20. + 26. * (2 + a.battery.is_some() as i32) as f32 - 6. + if a.battery.is_some() { 24. } else { 0. },
@@ -141,6 +143,20 @@ impl Bar<'_, '_> {
             }
             "clip" => { let p = self.base(id, b, Act::Open(Panel::Clip), "Presse-papiers", false); self.ui.c.icon(ic::CLIPBOARD_TEXT, b.cx(), b.cy(), 21. * p, t.ink); }
             "deck" => { let p = self.base(id, b, Act::Open(Panel::Deck), "Raccourcis", false); self.ui.c.icon(ic::LIGHTNING, b.cx(), b.cy(), 21. * p, t.ink); }
+            "discord" => {
+                let v = &a.voice;
+                let on = v.channel.is_some();
+                let muted = v.mute || v.deaf;
+                let p = self.base(id, b, Act::Open(Panel::Discord), &match &v.channel { Some((c, g)) => format!("{c}{}{g}", if g.is_empty() { "" } else { " · " }), None => "Discord".into() }, on);
+                self.ui.c.glyph(ic::DISCORD_LOGO, b.x + self.it / 2., b.cy(), 23. * p, if on { t.accent_ink } else { t.ink }, if on { Font::Fill } else { Font::Icon });
+                if let Some((c, _)) = &v.channel {
+                    let x = b.x + self.it - 3.;
+                    let n = v.members.len();
+                    self.ui.text(c, r(x, b.cy() - 17., b.right() - 36. - x, 18.), Font::Strong, 12.5, t.ink);
+                    self.ui.text(&if n < 2 { "Tout seul".into() } else { format!("{n} personnes") }, r(x, b.cy() + 0.5, b.right() - 36. - x, 16.), Font::Text, 11.5, t.muted);
+                    self.ui.icon_btn_c(r(b.right() - 34., b.cy() - 14., 28., 28.), if muted { ic::MICROPHONE_SLASH } else { ic::MICROPHONE }, if muted { "Rouvrir ton micro dans Discord" } else { "Couper ton micro dans Discord" }, if muted { t.warn } else { t.ink }, Font::Icon, Act::Voice(Voice::Mute(!muted)));
+                } else if let Some(im) = a.discord().and_then(|w| a.badges.get(&w.hwnd)) { self.ui.c.image(im, r(b.right() - 17., b.y + 1., 16., 16.), 0., 1.); }
+            }
             "lueur" => {
                 let l = &a.lueur;
                 let on = l.lit();

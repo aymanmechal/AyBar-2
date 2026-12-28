@@ -4,6 +4,7 @@ pub mod apps;
 pub mod audio;
 pub mod cal;
 pub mod clip;
+pub mod discord;
 pub mod files;
 pub mod foot;
 pub mod http;
