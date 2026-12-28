@@ -73,6 +73,9 @@ features = [
   "Graphics_Imaging",
 ]
 
+[build-dependencies]
+winresource = "0.1"
+
 [profile.release]
 opt-level = "s"
 # LTO : activé par la CI (MSVC). Avec la chaîne GNU, l'exécutable plante au démarrage.

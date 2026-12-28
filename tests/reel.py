@@ -20,7 +20,8 @@ CFG = {'mode': 'clair', 'notes': str(OUT / 'notes'), 'replace': True, 'tiles': [
     {'type': 'folder', 'id': 'outils', 'name': 'Outils', 'color': '#3478f6', 'apps': [PIN('Terminal', W + r'\System32\cmd.exe'), PIN('Regedit', W + r'\regedit.exe')]},
     PIN('Explorateur', W + r'\explorer.exe'), PIN('WordPad', W + r'\System32\charmap.exe')]}
 (DIR / 'reglages.json').write_text(json.dumps(CFG), encoding='utf8')
-ENV = {**os.environ, 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)}
+(OUT / 'faux').mkdir(exist_ok=True); (OUT / 'faux' / 'claude.cmd').write_text('@echo {"is_error":false,"result":"# Au clair"}\r\n')
+ENV = {**os.environ, 'PATH': str(OUT / 'faux') + ';' + os.environ['PATH'], 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)}
 bad = []
 
 def check(name, ok, info=''):
@@ -91,6 +92,7 @@ check('la barre apparaît', until(lambda: zone('Open(Start)', 'barre'), 15))
 time.sleep(3)
 check('la barre de Windows est cachée', not tray())
 shot('01-barre')
+m = psutil.Process(p.pid).memory_full_info(); print(f'MESURE au démarrage : privé {m.private / 1e6:.1f} Mo, occupé à lui seul {m.uss / 1e6:.1f} Mo')
 for i, (act, name) in enumerate([('Open(Start)', 'demarrer'), ('Open(Folder', 'dossier'), ('Open(Now)', 'moment'), ('Open(Monitor)', 'ressources'), ('Open(System)', 'systeme'), ('Open(Agenda)', 'agenda'), ('Open(Ai)', 'ia'), ('Open(Foot)', 'foot'), ('Open(Lueur)', 'lueur')]):
     z = zone(act, 'barre')
     click(z); time.sleep(0.6)
@@ -119,6 +121,8 @@ click(zone('Open(Notes)', 'barre')); click(zone('NoteNew', 'panneau')); time.sle
 x, y = zone('Focus(Note)', 'panneau'); key(38); key(36); text('ici '); key(17, 90); key(17, 89); time.sleep(1.4); shot('36-note')
 n = NOTES / 'Nouvelle note.md'
 check('note écrite toute seule', n.exists() and n.read_bytes() == b'un\r\nici deux\r\ntrois', n.read_bytes() if n.exists() else 'absente')
+click(zone('NoteClear', 'panneau')); check('mise au clair (faux Claude)', until(lambda: n.read_bytes() == b'# Au clair', 8), n.read_bytes()); shot('42-au-clair')
+click(zone('Focus(Note)', 'panneau')); key(17, 90); time.sleep(1.2); check('Ctrl+Z la défait', n.read_bytes() == b'un\r\nici deux\r\ntrois', n.read_bytes())
 click(zone('Focus(NoteTitle)', 'panneau')); key(17, 65); text('courses'); key(13); time.sleep(0.8); close()
 check('note renommée', (NOTES / 'courses.md').exists() and not n.exists(), list(NOTES.iterdir()))
 # mode cinéma : écran noir, un clic le rallume
@@ -178,6 +182,7 @@ for i in range(3):
     a = q.cpu_times(); t = time.time(); time.sleep(15); b = q.cpu_times()
     m = q.memory_full_info()
     print(f'MESURE aybar2 #{i + 1} : privé {m.private / 1e6:.1f} Mo, occupé à lui seul {m.uss / 1e6:.1f} Mo, occupé {m.rss / 1e6:.1f} Mo, processeur {(b.user + b.system - a.user - a.system) / (time.time() - t) * 100:.2f} % d\'un cœur, exe {EXE.stat().st_size / 1e6:.2f} Mo', flush=True)
+print('MESURE fils :', ' '.join(f'{x.user_time + x.system_time:.2f}' for x in q.threads()), f'(s, en {time.time() - q.create_time():.0f} s)')
 check('toujours en marche', p.poll() is None)
 # arrêt brutal : le gardien rend la barre de Windows
 p.kill(); check('tué : la barre de Windows revient', until(tray, 6)); shot('16-apres-arret')

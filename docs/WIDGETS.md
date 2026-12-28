@@ -26,8 +26,7 @@ Vue des tâches et Gestionnaire des tâches : clic droit sur la barre. Espace et
 
 | AyBar 1 | Prévu |
 |---|---|
-| Notes : dessin et « Mettre au clair » | dans Notes |
-| Tâches déjà notées dans AyBar 1 | à reprendre au premier lancement |
+| Notes : dessin | dans Notes |
 | ChatGPT, Cursor | dans Limites d'IA, si l'un des deux est installé |
 | Temps d'écran : catégories et limites | à décider |
 

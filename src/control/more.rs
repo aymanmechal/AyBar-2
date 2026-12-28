@@ -83,7 +83,7 @@ impl Core {
 
     // ---------- notes ----------
     fn note(&self, a: notes::Ask) { let _ = self.work.notes.send(a); }
-    pub(super) fn note_typed(&mut self) { self.a.note_dirty = true; self.more.note_at = Some(Instant::now() + Duration::from_millis(600)); }
+    pub(super) fn note_typed(&mut self) { self.a.note_info = ""; self.a.note_dirty = true; self.more.note_at = Some(Instant::now() + Duration::from_millis(600)); }
     pub(super) fn save_note(&mut self, now: Instant) { if !self.more.busy && self.more.note_at.is_some_and(|t| t <= now) { self.flush_note(); } }
     /// Un seul enregistrement à la fois : sinon le second prendrait le premier pour une modification venue d'ailleurs.
     fn flush_note(&mut self) {
@@ -97,7 +97,8 @@ impl Core {
     pub(super) fn more_closed(&mut self) { self.flush_note(); }
     pub(super) fn end_note(&mut self) {
         while self.more.busy { match self.work.rx.recv_timeout(Duration::from_secs(2)) { Ok(Msg::Notes(m)) => self.noted(m), Ok(_) => {} Err(_) => break } }
-        if let (true, Some(mut n)) = (self.a.note_dirty, self.a.note.clone()) { n.text = self.a.note_text.text.clone(); let _ = notes::save(n); }
+        // le fil des notes est peut-être occupé par Claude
+        if let (true, Some(mut n)) = (self.a.note_dirty || self.more.busy, self.a.note.clone()) { n.text = self.a.note_text.text.clone(); let _ = notes::save(n); }
     }
     pub(super) fn noted(&mut self, m: notes::Out) {
         let a = &mut self.a;
@@ -115,6 +116,15 @@ impl Core {
                 self.more.busy = false;
                 if let Some(n) = a.note.as_mut().filter(|n| n.path == was) { if o.path != was { a.note_title.set(&o.path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()); } (n.path, n.at) = (o.path, o.at); }
                 a.note_error.clear();
+            }
+            notes::Out::Clear(p, was, r) => {
+                a.note_busy = false;
+                match r {
+                    Err(e) => a.note_error = e,
+                    // écrite ou changée entre-temps : on n'y touche pas
+                    Ok(t) if a.note.as_ref().is_some_and(|n| n.path == p) && a.note_text.text == was => { a.note_text.all(); a.note_text.insert(&t); self.note_typed(); self.a.note_info = "Mis au clair. Ctrl+Z pour revenir"; }
+                    Ok(_) => {}
+                }
             }
             notes::Out::Dir(d) => { a.cfg.notes = Some(d.clone()); a.note = None; self.save(); self.note(notes::Ask::List(d)); }
             notes::Out::Error(e) => { self.more.busy = false; if a.note.as_ref().is_some_and(|n| !n.path.exists()) && !a.note_dirty { a.note = None; let d = a.cfg.notes_dir(); let _ = self.work.notes.send(notes::Ask::List(d)); } self.a.note_error = e; }
@@ -189,6 +199,7 @@ impl Core {
             Act::NoteNew => self.note(notes::Ask::New(self.a.cfg.notes_dir())),
             Act::NoteBack => { self.flush_note(); self.a.note = None; self.a.focus = None; self.note(notes::Ask::List(self.a.cfg.notes_dir())); }
             Act::NoteDel(p) => { self.a.note = None; self.a.note_dirty = false; self.more.note_at = None; self.a.focus = None; self.note(notes::Ask::Delete(p)); self.note(notes::Ask::List(self.a.cfg.notes_dir())); }
+            Act::NoteClear => { if let Some(n) = self.a.note.as_ref().filter(|_| !self.a.note_busy && !self.a.note_text.text.trim().is_empty()) { let a = notes::Ask::Clear(n.path.clone(), self.a.note_text.text.clone()); self.a.note_error.clear(); self.a.note_busy = true; self.flush_note(); self.note(a); } }
             Act::NoteDir => { let d = self.a.cfg.notes_dir(); self.close(); self.note(notes::Ask::Pick(d)); }
             Act::Device(_) | Act::Veil(..) | Act::VeilAll | Act::Lang | Act::Boost => self.desk(act),
             Act::DiscordLogin => {

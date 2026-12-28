@@ -29,7 +29,10 @@ fn todos_file() -> std::path::PathBuf { config::dir().join("taches.json") }
 impl Core {
     pub fn new(hub: HWND, try_only: bool) -> Result<Core> {
         let mut a = App::new(config::load());
-        a.todos = config::read(&todos_file()).unwrap_or_default();
+        a.todos = config::read(&todos_file()).unwrap_or_else(|| {
+            let d = std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar").join("Local Storage").join("leveldb");
+            crate::core::v1::todos(&d).into_iter().enumerate().map(|(i, (text, due, min))| Todo { id: i as u64 + 1, text, due, min, done: false, rung: false }).collect()
+        });
         a.dark_win = shell::dark();
         a.now = shell::now();
         (a.month, a.day) = (a.now.day, a.now.day);
@@ -42,6 +45,7 @@ impl Core {
             a, g: Gfx::new()?, bars: vec![], pop: None, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
             hover: None, tip_out: None, press: None, grab: None, text: None, left: None, timer_end: None, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(),
         };
+        if !todos_file().exists() { c.save(); }
         let _ = c.work.icons.send(None);
         c.taskbar();
         c.desk_start();
@@ -272,7 +276,7 @@ impl Core {
             Ev::Up(h, b, x, y) => self.up(h, b, x, y),
             Ev::Wheel(h, d) => self.wheel(h, d),
             Ev::Char(c) => self.char(c),
-            Ev::Key(k) => self.key(k),
+            Ev::Key(k, ctrl, shift) => self.key(k, ctrl, shift),
             Ev::Drop(h, x, l) => self.drop_files(h, x, l),
         }
         !self.quit
@@ -527,11 +531,9 @@ impl Core {
         if self.a.focus.is_none() && self.pop.as_ref().is_some_and(|p| p.p == Panel::Now) { self.a.focus = Some(Field::Todo); }
         if let Some(e) = self.edit() { e.insert(&c.to_string()); self.typed(); }
     }
-    fn key(&mut self, k: u16) {
+    fn key(&mut self, k: u16, ctrl: bool, shift: bool) {
         if self.pop.as_ref().is_none_or(|p| p.closing) { return; }
-        let down = |v: VIRTUAL_KEY| unsafe { GetKeyState(v.0 as i32) } < 0;
-        let (ctrl, shift) = (down(VK_CONTROL), down(VK_SHIFT));
-        let n = self.a.found.len();
+        let n = if self.a.focus == Some(Field::Search) { self.a.found.len() } else { 0 };
         match VIRTUAL_KEY(k) {
             VK_ESCAPE => { if matches!(self.a.focus, Some(Field::Name | Field::City)) { self.a.focus = None; self.dirty(); } else if self.a.focus == Some(Field::Search) && !self.a.search.text.is_empty() { self.a.search.clear(); self.typed(); } else { self.close(); } return; }
             VK_DOWN if n > 0 => { self.a.sel = (self.a.sel + 1) % n; self.follow(); self.dirty(); return; }

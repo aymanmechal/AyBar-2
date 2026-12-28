@@ -10,3 +10,4 @@ pub mod quick;
 pub mod search;
 pub mod time;
 pub mod usage;
+pub mod v1;

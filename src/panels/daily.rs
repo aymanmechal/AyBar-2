@@ -181,9 +181,10 @@ pub fn notes(ui: &mut Ui, a: &App, c: R) -> f32 {
         y += 38. + S3;
         ui.area(r(c.x, y, c.w, 420.), &a.note_text, a.focus == Some(Field::Note), "Écris ici. C'est enregistré tout seul.", Field::Note);
         y += 420. + S2;
-        let (s, col) = if !a.note_error.is_empty() { (a.note_error.as_str(), t.danger) } else if a.note_dirty { ("Enregistrement…", t.muted) } else { ("Enregistré", t.muted) };
-        ui.text(s, r(c.x + 4., y, c.w - 8., 18.), Font::Text, 12.5, col);
-        return y + 18. + S3;
+        let (s, col) = if !a.note_error.is_empty() { (a.note_error.as_str(), t.danger) } else if a.note_busy { ("Claude relit ta note…", t.accent_ink) } else if a.note_dirty { ("Enregistrement…", t.muted) } else if !a.note_info.is_empty() { (a.note_info, t.muted) } else { ("Enregistré", t.muted) };
+        ui.text(s, r(c.x + 4., y, c.w - 160., 32.), Font::Text, 12.5, col);
+        ui.button(r(c.right() - 150., y, 150., 32.), "Mettre au clair", Some(ic::SPARKLE), Kind::Soft, Act::NoteClear);
+        return y + 32. + S3;
     }
     y = ui.head(c, "Notes", "");
     ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::FOLDER_SIMPLE, "Changer de dossier", Act::NoteDir);

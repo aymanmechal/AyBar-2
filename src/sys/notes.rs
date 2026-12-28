@@ -12,9 +12,10 @@ pub struct Note { pub path: PathBuf, pub title: String, /// Première ligne util
 /// Note ouverte : texte avec des « \n », fins de ligne d'origine et date du fichier lu.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Open { pub path: PathBuf, pub text: String, pub crlf: bool, pub at: Option<SystemTime> }
-pub enum Ask { List(PathBuf), Read(PathBuf), Save(Open), New(PathBuf), Rename(PathBuf, String), Delete(PathBuf), Pick(PathBuf) }
+pub enum Ask { List(PathBuf), Read(PathBuf), Save(Open), New(PathBuf), Rename(PathBuf, String), Delete(PathBuf), Pick(PathBuf), Clear(PathBuf, String) }
 pub enum Out { List(Vec<Note>), Open(Open), /// Écrite : ancien chemin et note à jour (le chemin change si le fichier a été modifié ailleurs).
-    Saved(PathBuf, Open), Dir(PathBuf), Error(String) }
+    Saved(PathBuf, Open), Dir(PathBuf), Error(String), /// Note relue par Claude.
+    Clear(PathBuf, String, std::result::Result<String, String>) }
 
 fn when(p: &Path) -> Option<SystemTime> { std::fs::metadata(p).and_then(|m| m.modified()).ok() }
 fn title(p: &Path) -> String { p.file_stem().map(|s| s.to_string_lossy().into()).unwrap_or_default() }
@@ -74,6 +75,34 @@ fn pick(from: &Path) -> Option<PathBuf> {
         s.map(PathBuf::from)
     }
 }
+/// Claude Code, s'il est installé.
+fn claude() -> Option<PathBuf> {
+    let env = |k: &str| PathBuf::from(std::env::var_os(k).unwrap_or_default());
+    let dirs = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).chain([env("USERPROFILE").join(".local").join("bin"), env("APPDATA").join("npm")]).collect::<Vec<_>>();
+    dirs.iter().flat_map(|d| ["claude.exe", "claude.cmd"].map(|f| d.join(f))).find(|p| p.is_file())
+}
+/// Corrige et met en forme une note. Elle ne part chez Anthropic qu'au clic, avec le compte de Claude Code.
+fn clarify(t: &str) -> std::result::Result<String, String> {
+    use std::io::Write;
+    use std::os::windows::process::CommandExt;
+    const ASK: &str = "Tu reçois une note personnelle écrite rapidement. Réécris-la au propre : corrige l'orthographe et la ponctuation, rends les phrases plus claires sans changer le sens ni la langue, garde une mise en page Markdown simple (titres ## seulement si la note a plusieurs parties, listes à puces). N'invente rien, n'enlève rien, ne réponds pas aux questions de la note. Réponds uniquement avec la note.\n\n<note>\n";
+    let exe = claude().ok_or("Installe Claude Code pour mettre tes notes au clair.")?;
+    let dir = config::dir().join("ia");
+    let _ = std::fs::create_dir_all(&dir);
+    let mut p = std::process::Command::new(exe).args(["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--model", "haiku"]).current_dir(dir)
+        .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).creation_flags(0x0800_0000).spawn().map_err(|e| format!("Claude Code ne démarre pas ({e})."))?;
+    if let Some(mut i) = p.stdin.take() { let _ = i.write_all(format!("{ASK}{t}\n</note>\n").as_bytes()); }
+    let o = p.wait_with_output().map_err(|e| e.to_string())?;
+    answer(&String::from_utf8_lossy(&o.stdout))
+}
+fn answer(o: &str) -> std::result::Result<String, String> {
+    let v = o.lines().rev().find_map(|l| serde_json::from_str::<serde_json::Value>(l.trim()).ok()).unwrap_or_default();
+    let s = v["result"].as_str().unwrap_or("").trim();
+    if v["is_error"] != false || s.is_empty() { let l = s.to_lowercase(); return Err(if l.contains("limit") { "Limite de Claude atteinte : réessaie plus tard." } else if l.contains("log") || l.contains("auth") { "Ouvre Claude Code pour te reconnecter." } else { "Claude n'a pas pu répondre." }.into()); }
+    // parfois tout est entouré de ``` ou des balises
+    let s = s.strip_prefix("```").and_then(|x| x.strip_suffix("```")).and_then(|x| x.split_once('\n')).map_or(s, |x| x.1);
+    Ok(s.trim().trim_start_matches("<note>").trim_end_matches("</note>").trim().to_string())
+}
 pub fn run(rx: std::sync::mpsc::Receiver<Ask>, out: impl Fn(Out)) {
     let show = |r: std::result::Result<Open, String>| out(match r { Ok(o) => Out::Open(o), Err(e) => Out::Error(e) });
     for a in rx {
@@ -88,6 +117,7 @@ pub fn run(rx: std::sync::mpsc::Receiver<Ask>, out: impl Fn(Out)) {
             }
             Ask::Delete(p) => { if !recycle(&p) { out(Out::Error("Impossible de supprimer cette note.".into())); }
                 if let Some(d) = p.parent() { out(Out::List(list(d))); } }
+            Ask::Clear(p, t) => { let r = clarify(&t); out(Out::Clear(p, t, r)) },
             Ask::Pick(d) => { if let Some(d) = pick(&d) { out(Out::Dir(d)); } }
         }
     }
@@ -95,6 +125,12 @@ pub fn run(rx: std::sync::mpsc::Receiver<Ask>, out: impl Fn(Out)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reponse_de_claude() {
+        assert_eq!(answer("x\n{\"is_error\":false,\"result\":\"```markdown\\n# A\\n```\"}").unwrap(), "# A");
+        assert!(answer("{\"is_error\":true,\"result\":\"usage limit\"}").unwrap_err().contains("Limite"));
+        assert!(answer("").is_err());
+    }
     #[test]
     fn noms() { assert_eq!((clean("Courses : samedi ?. "), clean("nul"), clean("a/b\\c")), ("Courses samedi".into(), "_nul".into(), "a b c".into())); }
     #[test]

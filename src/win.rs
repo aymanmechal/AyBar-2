@@ -16,7 +16,8 @@ use windows::Win32::UI::{Controls::WM_MOUSELEAVE, HiDpi::*, Input::KeyboardAndMo
 
 #[derive(Clone, Debug)]
 pub enum Ev {
-    Move(isize, f32, f32), Leave(isize), Down(isize), Up(isize, u8, f32, f32), Wheel(isize, f32), Char(char), Key(u16), Blur(isize),
+    Move(isize, f32, f32), Leave(isize), Down(isize), Up(isize, u8, f32, f32), Wheel(isize, f32), Char(char), /// Touche, Ctrl et Maj : lus à la frappe, car ils peuvent être relâchés avant le traitement.
+    Key(u16, bool, bool), Blur(isize),
     Wins, Front, Flash(isize), Work, Screens, Theme, Wake, Drop(isize, f32, Vec<String>), TaskbarBack, TaskbarShown, Veil(isize), End,
 }
 thread_local! {
@@ -42,7 +43,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         WM_MBUTTONUP => push(Ev::Up(id, 2, xy().0, xy().1)),
         WM_MOUSEWHEEL => push(Ev::Wheel(id, (w.0 >> 16 & 0xffff) as i16 as f32 / 120.)),
         WM_CHAR => { if let Some(c) = char::from_u32(w.0 as u32) { push(Ev::Char(c)); } return LRESULT(0); }
-        WM_KEYDOWN => { push(Ev::Key(w.0 as u16)); return LRESULT(0); }
+        WM_KEYDOWN => { let down = |k: VIRTUAL_KEY| GetKeyState(k.0 as i32) < 0; push(Ev::Key(w.0 as u16, down(VK_CONTROL), down(VK_SHIFT))); return LRESULT(0); }
         WM_ACTIVATE if w.0 & 0xffff == 0 => push(Ev::Blur(id)),
         WM_MOUSEACTIVATE => { if WINDOW_EX_STYLE(GetWindowLongW(h, GWL_EXSTYLE) as u32).contains(WS_EX_NOACTIVATE) { return LRESULT(MA_NOACTIVATE as isize); } }
         WM_DROPFILES => {
