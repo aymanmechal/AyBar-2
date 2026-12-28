@@ -42,7 +42,7 @@ impl Day {
         match self.num() - today.num() {
             -1 => "hier".into(), 0 => "aujourd'hui".into(), 1 => "demain".into(),
             2..=6 => DAYS[self.weekday()].into(),
-            _ => { let m = MONTHS[self.m as usize - 1]; format!("{} {}", self.d, if m.chars().count() > 5 { format!("{}.", m.chars().take(4).collect::<String>()) } else { m.into() }) }
+            _ => { format!("{} {}", self.d, ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."][self.m as usize - 1]) }
         }
     }
     /// Numéro de semaine ISO.

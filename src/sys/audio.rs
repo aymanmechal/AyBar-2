@@ -40,6 +40,7 @@ impl Sound {
             if let Ok((v, m, n)) = get(false) { (a.vol, a.mute, a.name) = (v, m, n); }
             if let Ok((v, m, n)) = get(true) { (a.mic, a.mic_mute, a.mic_name) = (v, m, n); }
             if mix {
+                (a.outs, a.mics) = (self.list(false), self.list(true));
                 for (pid, s) in self.sessions() {
                     let path = exe_of(pid);
                     if path.is_empty() || a.mix.iter().any(|x| x.path == path) { continue; }
@@ -49,6 +50,30 @@ impl Sound {
             }
         }
         a
+    }
+    fn list(&self, mic: bool) -> Vec<(String, String, bool)> {
+        unsafe {
+            let id = |d: &IMMDevice| d.GetId().ok().map(|p| { let s = p.to_string().unwrap_or_default(); CoTaskMemFree(Some(p.0 as _)); s }).unwrap_or_default();
+            let cur = self.dev(mic).map(|d| id(&d)).unwrap_or_default();
+            let Ok(l) = self.e.EnumAudioEndpoints(if mic { eCapture } else { eRender }, DEVICE_STATE_ACTIVE) else { return vec![] };
+            (0..l.GetCount().unwrap_or(0)).filter_map(|i| { let d = l.Item(i).ok()?; let n = d.OpenPropertyStore(STGM_READ).ok()?.GetValue(&PKEY_Device_FriendlyName).ok()?.to_string(); let k = id(&d); Some((k.clone(), n, k == cur)) }).collect()
+        }
+    }
+    /// Choisit la sortie ou le micro pour tout Windows. Interface non documentée, la même que celle des Paramètres.
+    pub fn choose(&self, id: &str) {
+        const POLICY: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
+        const IPOLICY: GUID = GUID::from_u128(0xf8679f50_850a_41cf_9c72_430f290290c8);
+        unsafe {
+            let Ok(u) = CoCreateInstance::<_, IUnknown>(&POLICY, None, CLSCTX_ALL) else { return };
+            let mut p = std::ptr::null_mut();
+            if u.query(&IPOLICY, &mut p).is_err() || p.is_null() { return; }
+            let p = IUnknown::from_raw(p);
+            // SetDefaultEndpoint : après les 3 méthodes d'IUnknown et 10 autres
+            let table = *(p.as_raw() as *const *const usize);
+            let f: unsafe extern "system" fn(*mut std::ffi::c_void, PCWSTR, i32) -> HRESULT = std::mem::transmute(*table.add(13));
+            let id = HSTRING::from(id);
+            for role in 0..3 { let _ = f(p.as_raw(), PCWSTR(id.as_ptr()), role); }
+        }
     }
     pub fn set(&self, mic: bool, v: f32) { if let Ok(e) = self.vol(mic) { unsafe { let _ = e.SetMasterVolumeLevelScalar(v.clamp(0., 1.), std::ptr::null()); if v > 0. && !mic { let _ = e.SetMute(false, std::ptr::null()); } } } }
     pub fn mute(&self, mic: bool) { if let Ok(e) = self.vol(mic) { unsafe { if let Ok(m) = e.GetMute() { let _ = e.SetMute(!m.as_bool(), std::ptr::null()); } } } }

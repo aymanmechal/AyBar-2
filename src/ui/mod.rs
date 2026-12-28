@@ -4,7 +4,7 @@ pub mod canvas;
 pub mod icons;
 pub mod theme;
 use crate::app::{Act, Field, Sl};
-pub use canvas::{r, Al, Canvas, Font, Gfx, Img, R};
+pub use canvas::{r, Al, Canvas, Font, Gfx, Img, Long, R};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 pub use theme::*;
@@ -246,6 +246,27 @@ impl<'a> Ui<'a> {
         }
         self.hit(b, Act::Focus(id));
     }
+    /// Éditeur sur plusieurs lignes. Le clic et le clavier passent par `control` avec la même mise en page.
+    pub fn area(&mut self, b: R, e: &Edit, focus: bool, hint: &str, id: Field) {
+        let t = self.t;
+        self.c.rect(b, R_CARD, t.surface);
+        let g = self.c.g.clone();
+        let Some(l) = g.long(&e.text, NOTE, b.w - 2. * S4) else { return };
+        let h = l.height() + 2. * S3;
+        let k = key("area", 0);
+        // le défilement suit le curseur quand il bouge
+        let (cx, cy, ch) = l.caret(e.caret);
+        let moved = self.m.scroll.insert(key("caret", 0), (e.caret as f32, e.len() as f32)) != Some((e.caret as f32, e.len() as f32));
+        let s = self.m.scroll.entry(k).or_default();
+        if moved { s.0 = s.0.clamp((cy + ch + 2. * S3 - b.h).max(0.), cy.max(0.)); }
+        self.scroll("area", b, h, |ui, y| {
+            let o = (b.x + S4, y + S3);
+            if e.text.is_empty() { ui.c.para(hint, r(o.0, o.1, b.w - 2. * S4, 60.), Font::Text, NOTE, t.muted.a(0.85)); }
+            ui.c.long(&l, o, t.ink, e.sel(), t.accent_soft);
+            if focus { ui.c.rect(r(o.0 + cx - 0.8, o.1 + cy, 1.6, ch), 0.8, t.accent); }
+            ui.hit(b, Act::Focus(id));
+        });
+    }
     /// Zone qui défile. `h` : hauteur du contenu ; `f` reçoit le décalage vertical.
     pub fn scroll(&mut self, k: &str, b: R, h: f32, f: impl FnOnce(&mut Ui, f32)) {
         let id = key(k, 0);
@@ -277,9 +298,14 @@ impl<'a> Ui<'a> {
 
 /// Champ de texte : contenu, curseur et sélection, en caractères.
 #[derive(Clone, Default, Debug)]
-pub struct Edit { pub text: String, pub caret: usize, pub anchor: usize }
+pub struct Edit { pub text: String, pub caret: usize, pub anchor: usize, /// Plusieurs lignes.
+    pub multi: bool, past: Vec<(String, usize)>, next: Vec<(String, usize)>, /// Frappe en cours : une seule étape pour tout un mot.
+    run: bool }
 impl Edit {
-    pub fn set(&mut self, s: &str) { self.text = s.into(); self.caret = s.chars().count(); self.anchor = self.caret; }
+    pub fn lines() -> Edit { Edit { multi: true, ..Default::default() } }
+    /// Mot de passe : des points à la place du texte.
+    pub fn hidden(&self) -> Edit { Edit { text: "•".repeat(self.len()), caret: self.caret, anchor: self.anchor, ..Default::default() } }
+    pub fn set(&mut self, s: &str) { (self.past, self.next, self.run) = (vec![], vec![], false); self.text = s.into(); self.caret = s.chars().count(); self.anchor = self.caret; }
     pub fn clear(&mut self) { self.set("") }
     pub fn len(&self) -> usize { self.text.chars().count() }
     fn cut(&mut self, a: usize, b: usize) {
@@ -287,12 +313,32 @@ impl Edit {
         self.caret = a;
         self.anchor = a;
     }
-    fn sel(&self) -> (usize, usize) { (self.caret.min(self.anchor), self.caret.max(self.anchor)) }
+    /// Retient l'état avant une modification.
+    fn keep(&mut self) {
+        self.next.clear();
+        self.past.push((self.text.clone(), self.caret));
+        if self.past.len() > 100 { self.past.remove(0); }
+    }
+    pub fn undo(&mut self) { self.swap(true) }
+    pub fn redo(&mut self) { self.swap(false) }
+    fn swap(&mut self, back: bool) {
+        let (from, to) = if back { (&mut self.past, &mut self.next) } else { (&mut self.next, &mut self.past) };
+        let Some((t, c)) = from.pop() else { return };
+        to.push((std::mem::replace(&mut self.text, t), self.caret));
+        (self.caret, self.anchor, self.run) = (c, c, false);
+    }
+    /// Curseur posé en `n` ; `select` garde l'autre bout de la sélection.
+    pub fn put(&mut self, n: usize, select: bool) { self.caret = n.min(self.len()); if !select { self.anchor = self.caret; } self.run = false; }
+    pub fn sel(&self) -> (usize, usize) { (self.caret.min(self.anchor), self.caret.max(self.anchor)) }
     pub fn selected(&self) -> String { let (a, b) = self.sel(); self.text.chars().skip(a).take(b - a).collect() }
     pub fn insert(&mut self, s: &str) {
         let (a, b) = self.sel();
+        let multi = self.multi;
+        let s: String = s.chars().filter(|c| !c.is_control() || (multi && matches!(c, '\n' | '\t'))).collect();
+        let one = a == b && s.chars().count() == 1 && !s.starts_with(char::is_whitespace);
+        if !(one && self.run) { self.keep(); }
+        self.run = one;
         self.cut(a, b);
-        let s: String = s.chars().filter(|c| !c.is_control()).collect();
         self.text = self.text.chars().take(a).chain(s.chars()).chain(self.text.chars().skip(a)).collect();
         self.caret = a + s.chars().count();
         self.anchor = self.caret;
@@ -306,10 +352,14 @@ impl Edit {
         i.clamp(0, t.len() as i32) as usize
     }
     pub fn back(&mut self, word: bool) {
+        self.keep();
+        self.run = false;
         let (a, b) = self.sel();
         if a != b { self.cut(a, b) } else if a > 0 { let s = if word { self.word(a, -1) } else { a - 1 }; self.cut(s, a) }
     }
     pub fn del(&mut self, word: bool) {
+        self.keep();
+        self.run = false;
         let (a, b) = self.sel();
         if a != b { self.cut(a, b) } else if a < self.len() { let e = if word { self.word(a, 1) } else { a + 1 }; self.cut(a, e) }
     }
@@ -336,6 +386,13 @@ mod tests {
         assert_eq!(e.selected(), "été");
         e.insert("hiver\n");
         assert_eq!((e.text.as_str(), e.caret), ("hiver à la ", 5));
+        e.undo();
+        assert_eq!(e.text, "été à la ");
+        e.redo();
+        assert_eq!(e.text, "hiver à la ");
+        for c in ["o", "k"] { e.insert(c); }
+        e.undo();
+        assert_eq!(e.text, "hiver à la ", "un mot = une étape");
         e.all();
         e.back(false);
         assert_eq!(e.len(), 0);

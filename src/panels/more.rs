@@ -280,7 +280,7 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
             y += S1;
             ui.field(r(c.x, y, c.w, 38.), Some(ic::USER), &a.client, a.focus == Some(Field::ClientId), "Client ID", Field::ClientId);
             y += 38. + S2;
-            let hidden = Edit { text: "•".repeat(a.client_secret.len()), ..a.client_secret.clone() };
+            let hidden = a.client_secret.hidden();
             ui.field(r(c.x, y, c.w, 38.), Some(ic::LOCK), &hidden, a.focus == Some(Field::ClientSecret), "Client Secret", Field::ClientSecret);
             y += 38. + S3;
             let w = (c.w - S2) / 2.;

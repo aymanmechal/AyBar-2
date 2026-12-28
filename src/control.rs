@@ -12,15 +12,17 @@ use windows::Win32::Foundation::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+mod desk;
 mod more;
 
 struct Hover { bar: usize, act: Act, tip: String, x: i32, at: Instant }
 pub struct Core {
     pub a: App, pub g: Rc<Gfx>, pub bars: Vec<Bar>, pub pop: Option<Pop>, pub tip: Option<Tip>,
     work: Work, hub: HWND, t0: Instant, next: Instant, wins_at: Option<Instant>, screens_at: Option<Instant>, sig: String, watch: Watch,
-    hover: Option<Hover>, tip_out: Option<Instant>, press: Option<(isize, Act, f32)>, grab: Option<(Sl, R)>, left: Option<Instant>,
+    hover: Option<Hover>, tip_out: Option<Instant>, press: Option<(isize, Act, f32)>, grab: Option<(Sl, R)>, /// Sélection en cours dans une note.
+    text: Option<R>, left: Option<Instant>,
     timer_end: Option<Instant>, ring_at: Option<Instant>, save_at: Option<Instant>, ai_at: Instant, wx_at: Instant, wall_at: Instant, wall_seen: Option<std::time::SystemTime>,
-    taskbar: Option<u32>, try_only: bool, files: Vec<Found>, quit: bool, more: more::More,
+    taskbar: Option<u32>, try_only: bool, files: Vec<Found>, quit: bool, more: more::More, desk: desk::Desk,
 }
 fn todos_file() -> std::path::PathBuf { config::dir().join("taches.json") }
 
@@ -38,10 +40,11 @@ impl Core {
         let now = Instant::now();
         let mut c = Core {
             a, g: Gfx::new()?, bars: vec![], pop: None, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
-            hover: None, tip_out: None, press: None, grab: None, left: None, timer_end: None, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(),
+            hover: None, tip_out: None, press: None, grab: None, text: None, left: None, timer_end: None, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(),
         };
         let _ = c.work.icons.send(None);
         c.taskbar();
+        c.desk_start();
         c.screens();
         Ok(c)
     }
@@ -72,6 +75,7 @@ impl Core {
             unsafe { let _ = ShowWindow(h, SW_SHOWNOACTIVATE); }
             self.bars.push(b);
         }
+        self.desk_screens();
         self.cover();
     }
     fn dirty(&mut self) { for b in &mut self.bars { b.v.dirty = true; } if let Some(p) = &mut self.pop { p.v.dirty = true; } }
@@ -91,7 +95,7 @@ impl Core {
     }
     fn rewatch(&mut self) {
         let p = self.pop.as_ref().filter(|p| !p.closing).map(|p| &p.p);
-        let w = Watch { mix: p == Some(&Panel::System), procs: p == Some(&Panel::Monitor), clips: p == Some(&Panel::Clip), calm: !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden) };
+        let w = Watch { mix: p == Some(&Panel::Sound), net: p == Some(&Panel::System), procs: p == Some(&Panel::Monitor), clips: p == Some(&Panel::Clip), calm: !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden) };
         if w != self.watch { self.watch = w; let _ = self.work.ask.send(Ask::Watch(w)); }
     }
     fn save(&mut self) { self.save_at = Some(Instant::now() + Duration::from_millis(400)); }
@@ -120,12 +124,14 @@ impl Core {
         if due(&mut self.tip_out) { self.tip = None; self.hover = None; }
         if due(&mut self.ring_at) && self.a.ring.is_some() { unsafe { let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK); } self.ring_at = Some(now + Duration::from_secs(3)); }
         self.step(now);
+        self.save_note(now);
         self.show_tip(now);
         if self.next <= now { self.second(now); }
     }
     fn second(&mut self, now: Instant) {
         self.next = now + Duration::from_millis(1000 - (unsafe { windows::Win32::System::SystemInformation::GetLocalTime() }.wMilliseconds as u64).min(990));
         let was = self.a.now;
+        self.desk_second(now);
         self.a.now = shell::now();
         if was.day != self.a.now.day && self.a.day == was.day { self.a.day = self.a.now.day; self.a.month = self.a.now.day; }
         if let Some(e) = self.timer_end {
@@ -158,7 +164,7 @@ impl Core {
         let pc = |v: f32| (v * 50.) as i32;
         let s = format!("{}|{}|{}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}", a.now.hm(), pc(a.stats.cpu), pc(a.stats.ram), pc(a.audio.vol), a.topic(), a.battery, a.timer.left.ceil(), a.media.as_ref().map(|m| (m.title.clone(), m.playing, if m.dur > 0. { (m.pos / m.dur * 100.) as i32 } else { 0 })), a.next().map(|n| n.1), a.ring, a.net.on) + &a.foot.iter().filter_map(|f| f.main(a.unix)).map(|m| format!("{:?}{}{}", m.score, m.clock, (m.start - a.unix) / 60)).collect::<String>();
         if s != self.sig { self.sig = s; for b in &mut self.bars { b.v.dirty = true; } }
-        if let Some(p) = &mut self.pop { if matches!(p.p, Panel::Now | Panel::Monitor | Panel::System) { p.v.dirty = true; } }
+        if let Some(p) = &mut self.pop { if matches!(p.p, Panel::Now | Panel::Monitor | Panel::System | Panel::Time) { p.v.dirty = true; } }
     }
     fn ring(&mut self, s: String) { self.a.ring = Some(s); self.ring_at = Some(Instant::now()); self.dirty(); }
 
@@ -176,6 +182,9 @@ impl Core {
             Msg::Cpu(x) => { a.stats.cpu = x; let h = &mut a.stats.cpu_hist; h.push(x); if h.len() > 90 { h.remove(0); } return; }
             Msg::Ram(u, t) => { (a.stats.ram_used, a.stats.ram_total, a.stats.ram) = (u, t, (u / t.max(1.)) as f32); let r = a.stats.ram; let h = &mut a.stats.ram_hist; h.push(r); if h.len() > 90 { h.remove(0); } return; }
             Msg::Disks(x) => { a.stats.disks = x; return; }
+            Msg::Gpu(g) => a.stats.gpu = Some(g),
+            Msg::Lights(l) => { for s in &mut a.screens { if let Some(x) = l.iter().find(|x| x.0 == s.mon) { s.light = Some(x.1); } } }
+            Msg::Pods(p) => { if p.is_some() { a.pods = p; } }
             Msg::Procs(x) => a.stats.procs = x,
             Msg::Battery(x) => a.battery = x,
             Msg::City(c) => { a.cfg.city = Some(c); self.save(); }
@@ -193,6 +202,7 @@ impl Core {
                 a.voice = s;
                 if same { if let Some(p) = self.pop.as_mut().filter(|p| p.p == Panel::Discord) { p.v.dirty = true; } return; }
             }
+            Msg::Notes(m) => self.noted(m),
             Msg::Foot(l) => self.foot(l),
             Msg::Crest(id, p) => { if let Some(i) = img(p) { a.crests.insert(id, i); } }
             Msg::Teams(q, l) => { if q == a.team.text.trim() { a.teams = Some(l.unwrap_or_default()); } }
@@ -238,6 +248,7 @@ impl Core {
             Ev::Theme => { let d = shell::dark(); if d != self.a.dark_win { self.a.dark_win = d; self.dirty(); } self.wall_at = Instant::now(); }
             Ev::TaskbarBack => { if self.taskbar.is_some() { shell::hide_taskbar(); self.screens_at = soon(1500); } }
             Ev::TaskbarShown => { if self.taskbar.is_some() { shell::hide_again(); } }
+            Ev::Veil(h) => self.unveil(h),
             Ev::Work => {}
             Ev::Blur(h) => { if self.pop.as_ref().is_some_and(|p| p.v.h.0 as isize == h && p.since.elapsed() > Duration::from_millis(120)) { self.close(); } }
             Ev::Move(h, x, y) => self.moved(h, x, y),
@@ -254,6 +265,7 @@ impl Core {
                 let Some(m) = v.mouse else { return true };
                 let Some((act, r)) = v.at(m).map(|x| (x.act.clone(), x.r)) else { return true };
                 self.press = Some((h, act.clone(), m.0));
+                if act == Act::Focus(Field::Note) { self.a.focus = Some(Field::Note); self.note_point(r, m, unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0); self.text = Some(r); return true; }
                 if let Act::Slide(s) = act { self.grab = Some((s, r)); self.slide(m.0); }
                 if self.bars.iter().any(|b| b.v.h.0 as isize == h) { self.tip = None; }
             }
@@ -273,6 +285,7 @@ impl Core {
         let hit = v.at(p).map(|x| (x.act.clone(), x.tip.clone(), x.r));
         let down = v.down;
         if self.grab.is_some() { self.slide(p.0); return; }
+        if let Some(r) = self.text { self.note_point(r, p, true); return; }
         let Some(i) = self.bars.iter().position(|b| b.v.h.0 as isize == h) else { self.tip_out = None; return };
         if self.bars[i].away { self.bars[i].away = false; }
         if down {
@@ -313,6 +326,7 @@ impl Core {
         (v.down, v.dirty) = (false, true);
         let hit = v.at(p).map(|x| x.act.clone());
         let press = self.press.take();
+        if self.text.take().is_some() { return; }
         if self.grab.take().is_some() { self.save(); return; }
         if let Some((id, _)) = self.a.drag.take() { self.dropped(h, &id, p); return; }
         let Some(act) = hit else { return };
@@ -369,6 +383,8 @@ impl Core {
             Sl::Mixer(i) => { if let Some(m) = self.a.audio.mix.get_mut(i) { m.vol = f; let _ = ask.send(Ask::AppVol(m.path.clone(), f)); } }
             Sl::Glow => { self.a.lueur.bright = f; let _ = self.work.lueur.send(Some(crate::sys::lueur::Cmd::Bright(f))); }
             Sl::Voice(i) => { if let Some(m) = self.a.voice.members.get_mut(i) { m.volume = f * 200.; let _ = self.work.voice.send(crate::sys::discord::Ask::Volume(m.id.clone(), m.volume)); } }
+            Sl::Dim => { self.a.cfg.dim = 0.1 + 0.85 * f; self.redim(); }
+            Sl::Light(i) => { if let Some(s) = self.a.screens.get_mut(i) { s.light = Some(f); let _ = self.work.light.send(crate::sys::devices::Light::Set(s.mon, f)); } }
             Sl::Hue => { if let Some(id) = self.a.hue.clone() { if let Some(p) = self.a.cfg.folder(&id) { p.color = hsl(f, 0.78, 0.62).to_hex(); } self.a.rebuild(); } }
         }
         self.dirty();
@@ -389,6 +405,7 @@ impl Core {
             _ => {}
         }
         self.opened(&p);
+        self.desk_opened(&p);
         // changement de panneau : même fenêtre, même place, sans clignoter
         if let Some(q) = &mut self.pop { if !q.closing && q.bar == bar && !matches!(p, Panel::Menu(_)) && !matches!(q.p, Panel::Menu(_)) && q.x == x { q.p = p; q.v.c = None; q.v.m = Mem::default(); q.v.dirty = true; self.rewatch(); return; } }
         let Some(h) = create(w!("AyBar2"), WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) else { return };
@@ -398,6 +415,7 @@ impl Core {
         self.dirty();
     }
     pub fn close(&mut self) {
+        self.more_closed();
         if let Some(p) = &mut self.pop { p.closing = true; p.v.dirty = true; p.v.hits.clear(); }
         (self.a.focus, self.a.hue) = (None, None);
         self.rewatch();
@@ -499,9 +517,11 @@ impl Core {
     }
 
     // ---------- clavier ----------
-    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Search => Some(&mut self.a.search), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret) } }
+    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Search => Some(&mut self.a.search), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret), Field::Note => Some(&mut self.a.note_text), Field::NoteTitle => Some(&mut self.a.note_title) } }
     fn typed(&mut self) { if self.a.focus == Some(Field::Search) { self.a.sel = 0; self.find(true); }
-        if matches!(self.a.focus, Some(Field::DeckName | Field::DeckValue)) { self.deck_typed(); } self.dirty(); }
+        if matches!(self.a.focus, Some(Field::DeckName | Field::DeckValue)) { self.deck_typed(); }
+        if self.a.focus == Some(Field::Note) { self.note_typed(); }
+        self.dirty(); }
     fn char(&mut self, c: char) {
         if c.is_control() || self.pop.as_ref().is_none_or(|p| p.closing) { return; }
         if self.a.focus.is_none() && self.pop.as_ref().is_some_and(|p| p.p == Panel::Now) { self.a.focus = Some(Field::Todo); }
@@ -517,13 +537,17 @@ impl Core {
             VK_DOWN if n > 0 => { self.a.sel = (self.a.sel + 1) % n; self.follow(); self.dirty(); return; }
             VK_UP if n > 0 => { self.a.sel = (self.a.sel + n - 1) % n; self.follow(); self.dirty(); return; }
             VK_RETURN => { self.enter(); return; }
+            VK_UP | VK_DOWN | VK_HOME | VK_END | VK_PRIOR | VK_NEXT if self.a.focus == Some(Field::Note) => { self.note_go(VIRTUAL_KEY(k), ctrl, shift); return; }
             _ => {}
         }
         let secret = matches!(self.a.focus, Some(Field::Pass | Field::ClientSecret));
         let Some(e) = self.edit() else { return };
         match VIRTUAL_KEY(k) {
-            VK_BACK => e.back(ctrl), VK_DELETE => e.del(ctrl), VK_LEFT => e.go(-1, ctrl, shift), VK_RIGHT => e.go(1, ctrl, shift), VK_HOME => e.end(false, shift), VK_END => e.end(true, shift),
-            VK_A if ctrl => e.all(),
+            VK_LEFT | VK_RIGHT | VK_HOME | VK_END => { match VIRTUAL_KEY(k) { VK_LEFT => e.go(-1, ctrl, shift), VK_RIGHT => e.go(1, ctrl, shift), VK_HOME => e.end(false, shift), _ => e.end(true, shift) } self.dirty(); return; }
+            VK_BACK => e.back(ctrl), VK_DELETE => e.del(ctrl),
+            VK_A if ctrl => { e.all(); self.dirty(); return; }
+            VK_Z if ctrl && !shift => e.undo(),
+            VK_Y | VK_Z if ctrl => e.redo(),
             VK_C | VK_X if ctrl && secret => return,
             VK_C if ctrl => { shell::copy(&e.selected()); return; }
             VK_X if ctrl => { shell::copy(&e.selected()); e.insert(""); }
@@ -546,6 +570,8 @@ impl Core {
             }
             Some(Field::Team) => { let q = self.a.team.text.trim().to_string(); if q.len() > 1 { self.a.teams = None; let _ = self.work.foot.send(Match::Find(q)); } }
             Some(Field::User) => self.a.focus = Some(Field::Pass),
+            Some(Field::Note) => { self.a.note_text.insert("\n"); self.typed(); }
+            Some(Field::NoteTitle) => { self.rename_note(); self.a.focus = Some(Field::Note); }
             Some(Field::ClientId) => self.a.focus = Some(Field::ClientSecret),
             Some(Field::ClientSecret) => self.act(Act::DiscordLogin, x, b),
             Some(Field::Pass) => self.act(Act::CalLogin, x, b),
@@ -593,6 +619,7 @@ impl Core {
             Act::RunAdmin(p) => { self.close(); apps::run(&p, true); }
             Act::Reveal(p) => { self.close(); apps::reveal(&p); }
             Act::OpenUrl(u) => { self.close(); apps::run(&u, false); }
+            Act::Focus(Field::Note) => {} // posé dès l'appui, au bon endroit
             Act::Focus(f) => { self.a.focus = Some(f); if let Some(e) = self.edit() { e.end(true, false); } }
             Act::Pin(path, name) => { self.a.cfg.pins.push(Pin::App(PinApp { path, name })); self.pins_changed(); self.close(); }
             Act::Unpin(k) => { Core::take(&mut self.a.cfg.pins, &k); self.pins_changed(); self.close(); }
@@ -658,6 +685,7 @@ impl Core {
             Act::Todo(id) => { if let Some(t) = self.a.todos.iter_mut().find(|t| t.id == id) { t.done = !t.done; } let n = self.a.todos.len(); if n > 200 { if let Some(i) = self.a.todos.iter().position(|t| t.done) { self.a.todos.remove(i); } } self.save(); }
             Act::TodoDel(id) => { self.a.todos.retain(|t| t.id != id); self.save(); }
             Act::Month(d) => self.a.month = self.a.month.add_months(d),
+            Act::Day(d) if self.pop.as_ref().is_some_and(|p| p.p == Panel::Time) => self.a.use_day = d,
             Act::Day(d) => { self.a.day = d; self.a.month = d; }
             Act::Clip(i) => { ask(self, Ask::ClipPut(i.to_string())); self.close(); }
             Act::ClipClear => ask(self, Ask::ClipClear),
@@ -706,6 +734,7 @@ impl Core {
             "size" => { c.size = v; again = true; } "top" => { c.top = on; again = true; } "stretch" => { c.stretch = on; again = true; } "screens" => { c.all_screens = on; again = true; } "autohide" => { c.autohide = on; again = true; }
             "login" => { c.login = on; shell::set_login(on); }
             "replace" => { if on && self.a.v1 { return; } c.replace = on; self.taskbar(); again = true; }
+            "cinema" => c.cinema = on, "film" => { c.film = v; }
             "power" => { shell::power(v == "true"); return; }
             _ => {}
         }
@@ -715,6 +744,8 @@ impl Core {
     /// Range tout : la barre de Windows revient, l'espace est rendu, les réglages sont écrits.
     pub fn end(&mut self) {
         self.save_now();
+        self.end_note();
+        self.desk_end();
         for b in &self.bars { if b.reserved { shell::release(b.v.h.0 as isize); } }
         if let Some(s) = self.taskbar.take() { shell::show_taskbar(s); }
         self.bars.clear();

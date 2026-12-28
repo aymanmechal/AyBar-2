@@ -13,24 +13,26 @@ pub enum Pin { App(PinApp), Folder(Folder) }
 pub struct Folder { pub id: String, pub name: String, #[serde(default)] pub color: String, #[serde(default)] pub apps: Vec<Pin> }
 
 /// Tuiles de la barre, dans l'ordre. Les autres fonctions vivent dans un panneau (voir docs/WIDGETS.md).
-pub const TILES: [(&str, &str, &str); 13] = [
+pub const TILES: [(&str, &str, &str); 15] = [
     ("start", "Démarrer", "Apps, recherche, calculs, fichiers"),
     ("apps", "Apps", "Tes apps, tes dossiers et les fenêtres ouvertes"),
     ("now", "En ce moment", "Musique, minuteur, tâches, volume"),
     ("foot", "Foot", "Prochain match, score en direct, classement"),
     ("deck", "Raccourcis", "Tes boutons : apps, liens, touches, commandes"),
+    ("notes", "Notes", "Tes notes, rangées dans un dossier"),
     ("ai", "Limites d'IA", "Ce qu'il te reste sur Claude"),
     ("monitor", "Ressources", "Processeur, mémoire, disques, apps gourmandes"),
     ("clip", "Presse-papiers", "Ce que tu as copié, textes et images"),
     ("discord", "Discord", "Ton salon vocal : micro, casque, personnes"),
     ("lueur", "Lueur", "Tes LED : ambiance, couleur, luminosité"),
+    ("time", "Temps d'écran", "Tes apps, heure par heure"),
     ("system", "Système", "Son, réseau, batterie, thème"),
     ("clock", "Horloge", "Heure, météo, calendrier"),
     ("desktop", "Bureau", "Un clic au bord pour voir le bureau"),
 ];
 
 /// Absentes d'une barre neuve : utiles seulement à certains.
-pub const OPTIONAL: [&str; 5] = ["clip", "foot", "deck", "discord", "lueur"];
+pub const OPTIONAL: [&str; 7] = ["clip", "notes", "time", "foot", "deck", "discord", "lueur"];
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -52,6 +54,16 @@ pub struct Config {
     pub deck: Vec<Button>,
     /// Liens .ics.
     pub feeds: Vec<Feed>,
+    pub notes: Option<PathBuf>,
+    /// Mode cinéma tout seul pendant un film ou un jeu.
+    pub cinema: bool,
+    pub film: String,   // noir | assombri
+    /// Force de l'assombrissement (0 à 1).
+    pub dim: f32,
+    /// Heure où la journée se termine, pour le temps d'écran.
+    pub day_end: u32,
+    /// Plan d'alimentation à rendre après « Performances élevées ».
+    pub plan: Option<String>,
     pub from_v1: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -62,7 +74,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            replace: false, login: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], from_v1: false,
+            replace: false, login: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false,
         }
     }
 }
@@ -73,11 +85,15 @@ impl Config {
         self.tiles.retain(|t| seen.insert(t.clone()));
         let d = Config::default();
         if !["auto", "clair", "sombre"].contains(&self.mode.as_str()) { self.mode = d.mode; }
+        if !["noir", "assombri"].contains(&self.film.as_str()) { self.film = d.film; }
+        self.dim = self.dim.clamp(0.1, 0.95);
+        self.day_end = self.day_end.min(6);
         if !crate::ui::ACCENTS.iter().any(|a| a.0 == self.accent) { self.accent = d.accent; }
         if !["s", "m", "l"].contains(&self.size.as_str()) { self.size = d.size; }
         if !["tous", "calme", "aucun"].contains(&self.fx.as_str()) { self.fx = d.fx; }
         self
     }
+    pub fn notes_dir(&self) -> PathBuf { self.notes.clone().unwrap_or_else(|| PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Documents").join("Notes")) }
     pub fn folder(&mut self, id: &str) -> Option<&mut Folder> { find(&mut self.pins, id) }
 }
 pub fn find<'a>(l: &'a mut [Pin], id: &str) -> Option<&'a mut Folder> {
@@ -105,6 +121,8 @@ pub fn load() -> Config {
     let v1 = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar").join("config.json");
     let c = read::<Value>(&v1).map(|v| import(&v)).unwrap_or_default();
     write(&p, &c);
+    // la note en cours dans AyBar 1 devient un fichier à part ; l'original ne bouge pas
+    if let Ok(t) = std::fs::read_to_string(v1.with_file_name("notes.md")) { if !t.trim().is_empty() { let _ = std::fs::write(dir().join("Note d'AyBar 1.md"), t); } }
     c
 }
 /// Réglages d'AyBar 1 → 2 : apps, dossiers et leur couleur, ordre, mode, accent, taille, ville.
@@ -127,7 +145,9 @@ pub fn import(v: &Value) -> Config {
     let order: Vec<&str> = v["pinOrder"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     pins.sort_by_key(|p| { let k = match p { Pin::App(a) => a.path.to_lowercase(), Pin::Folder(f) => format!("folder:{}", f.id) }; order.iter().position(|o| *o == k).unwrap_or(order.len()) });
     let c = &v["city"];
-    let has = |w: &str| v["widgets"].as_array().is_some_and(|l| l.iter().any(|x| x == w));
+    // sur un autre écran compte aussi : AyBar 2 a la même barre partout
+    let old: Vec<&str> = std::iter::once(&v["widgets"]).chain(v["widgetsScreens"].as_object().into_iter().flat_map(|o| o.values())).filter_map(Value::as_array).flatten().filter_map(Value::as_str).collect();
+    let has = |t: &str| old.contains(&if t == "time" { "screentime" } else { t });
     let tiles = TILES.iter().map(|t| t.0).filter(|t| !OPTIONAL.contains(t) || has(t)).map(String::from).collect();
     // un élément illisible est laissé de côté, sans perdre les autres
     fn list<T: serde::de::DeserializeOwned>(v: &Value) -> Vec<T> { v.as_array().into_iter().flatten().filter_map(|x| serde_json::from_value(x.clone()).ok()).collect() }
@@ -136,7 +156,8 @@ pub fn import(v: &Value) -> Config {
         size: match s("size") { "small" => "s", "large" => "l", _ => "m" }.into(),
         accent: if s("accent") == "wallpaper" { "fond" } else { "corail" }.into(),
         fx: match s("fx") { "calm" => "calme", "off" => "aucun", _ => "tous" }.into(),
-        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), feeds: list(&v["calendars"]), from_v1: true,
+        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), feeds: list(&v["calendars"]), notes: Some(s("notesDir")).filter(|d| !d.is_empty()).map(PathBuf::from), from_v1: true,
+        cinema: v["cinema"] == true, day_end: v["screenDayEnd"].as_u64().unwrap_or(0) as u32,
         city: c["lat"].as_f64().zip(c["lon"].as_f64()).map(|(lat, lon)| City { name: c["name"].as_str().unwrap_or("Ma ville").into(), lat, lon }),
         ..Default::default()
     }.clean()

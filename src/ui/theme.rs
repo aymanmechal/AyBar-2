@@ -42,6 +42,8 @@ pub const S1: f32 = 4.;
 pub const S2: f32 = 8.;
 pub const S3: f32 = 12.;
 pub const S4: f32 = 16.;
+/// Taille du texte des notes.
+pub const NOTE: f32 = 14.5;
 pub const R_XS: f32 = 6.;
 pub const R_CTL: f32 = 10.;
 pub const R_CARD: f32 = 12.;

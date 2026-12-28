@@ -1,4 +1,4 @@
-# De 52 widgets à 13 tuiles
+# De 52 widgets à 15 tuiles
 
 Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentiel, son panneau a le reste.
 
@@ -8,12 +8,14 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Apps** | Apps, dossiers, aperçus |
 | **En ce moment** | En ce moment, Musique, Minuteur, Tâches, Notes rapides (une tâche sans date) |
 | **Limites d'IA** | Claude |
-| **Ressources** | Processeur, Mémoire, Disques, Apps gourmandes |
+| **Ressources** | Processeur, Mémoire, Carte graphique, Disques, Apps gourmandes, Boost |
 | **Presse-papiers** | Presse-papiers, Extraits |
-| **Système** | Système, Icônes cachées, Son, Micro, Réseau, Batterie, Thème, Notifications, Rester éveillé, Capture d'écran |
+| **Temps d'écran** | Temps d'écran |
+| **Système** | Système, Icônes cachées, Son, Micro, Réseau, Batterie, Thème, Notifications, Rester éveillé, Capture d'écran, AirPods, Luminosité, Mode cinéma, Langue du clavier |
 | **Horloge** | Horloge, Agenda (iCloud et liens .ics), Météo |
 | **Foot** | Foot |
 | **Raccourcis** | Raccourcis (deck) |
+| **Notes** | Notes : chaque note est un fichier .md du dossier choisi |
 | **Discord** | Discord (vocal ; les messages non lus restent sur l'icône de l'app) |
 | **Lueur** | Lueur |
 | **Bureau** | Afficher le bureau |
@@ -24,13 +26,17 @@ Vue des tâches et Gestionnaire des tâches : clic droit sur la barre. Espace et
 
 | AyBar 1 | Prévu |
 |---|---|
-| WhatsApp | son app, avec sa pastille : AyBar 2 n'a pas de moteur web |
-| ChatGPT, Cursor, Gemini | dans Limites d'IA |
-| AirPods, Luminosité, Mode cinéma, Langue du clavier | dans Système |
-| Processeur graphique, Démarrage de Windows, Boost et modes (Dev, Jeu) | dans Ressources |
-| Notes (fichiers), Temps d'écran, Bouger, Horloges du monde | à décider : utiles ou à retirer ? |
+| Notes : dessin et « Mettre au clair » | dans Notes |
+| Tâches déjà notées dans AyBar 1 | à reprendre au premier lancement |
+| ChatGPT, Cursor | dans Limites d'IA, si l'un des deux est installé |
+| Temps d'écran : catégories et limites | à décider |
 
 ## Retiré exprès
 
 - **8 styles sur 9.** Un seul style, la DA « Ay », en clair, sombre ou auto. L'accent se choisit : corail, framboise, menthe ou fond d'écran.
 - **Les doublons** : Everything (dans Recherche), Calculatrice (dans Recherche), les tuiles Son, Micro et Réseau séparées.
+- **Gemini** : Google refuse les comptes personnels dans Gemini CLI depuis juin 2026. La tuile ne montrait plus qu'une erreur.
+- **WhatsApp** : son app s'épingle comme les autres et montre sa pastille. AyBar 2 n'a pas de moteur web pour l'afficher lui-même.
+- **Modes Dev et Jeu** : remplacés par « Performances élevées », dans Ressources.
+- **Démarrage de Windows** : la liste est dans les Paramètres de Windows, ouverts depuis Ressources.
+- **Bouger, Horloges du monde** : un minuteur ou une recherche suffit.

@@ -17,7 +17,7 @@ use windows::Win32::UI::{Controls::WM_MOUSELEAVE, HiDpi::*, Input::KeyboardAndMo
 #[derive(Clone, Debug)]
 pub enum Ev {
     Move(isize, f32, f32), Leave(isize), Down(isize), Up(isize, u8, f32, f32), Wheel(isize, f32), Char(char), Key(u16), Blur(isize),
-    Wins, Front, Flash(isize), Work, Screens, Theme, Wake, Drop(isize, f32, Vec<String>), TaskbarBack, TaskbarShown, End,
+    Wins, Front, Flash(isize), Work, Screens, Theme, Wake, Drop(isize, f32, Vec<String>), TaskbarBack, TaskbarShown, Veil(isize), End,
 }
 thread_local! {
     static Q: RefCell<Vec<Ev>> = const { RefCell::new(vec![]) };
@@ -68,6 +68,27 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
     }
     LRESULT(0)
 }
+/// Écran noir du mode cinéma : un clic le rallume.
+unsafe extern "system" fn veil_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    match m {
+        WM_LBUTTONDOWN | WM_RBUTTONDOWN => { push(Ev::Veil(h.0 as isize)); LRESULT(0) }
+        WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+        _ => DefWindowProcW(h, m, w, l),
+    }
+}
+/// Voile noir sur un écran. Moins opaque : les clics passent à travers.
+pub struct Veil { pub h: HWND, pub mon: isize, pub mode: u8 }
+impl Veil {
+    pub fn new(mon: isize, at: RECT, mode: u8, dim: f32) -> Option<Veil> {
+        let h = create(w!("AyBar2Voile"), WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | if mode == 1 { WS_EX_TRANSPARENT } else { WINDOW_EX_STYLE(0) })?;
+        let v = Veil { h, mon, mode };
+        v.dim(dim);
+        unsafe { let _ = SetWindowPos(h, Some(HWND_TOPMOST), at.left, at.top, at.right - at.left, at.bottom - at.top, SWP_NOACTIVATE | SWP_SHOWWINDOW); }
+        Some(v)
+    }
+    pub fn dim(&self, k: f32) { unsafe { let _ = SetLayeredWindowAttributes(self.h, COLORREF(0), if self.mode == 2 { 255 } else { (k * 255.) as u8 }, LWA_ALPHA); } }
+}
+impl Drop for Veil { fn drop(&mut self) { unsafe { let _ = DestroyWindow(self.h); } } }
 unsafe extern "system" fn seen(_: HWINEVENTHOOK, e: u32, h: HWND, obj: i32, child: i32, _: u32, _: u32) {
     if obj != 0 || child != 0 { return; }
     if e == EVENT_OBJECT_SHOW && matches!(wins::class(h).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") { push(Ev::TaskbarShown); }
@@ -271,6 +292,7 @@ pub fn run(try_only: bool) -> Result<()> {
         for (n, st) in [(w!("AyBar2"), CS_DBLCLKS), (w!("AyBar2Apercu"), CS_DROPSHADOW)] {
             RegisterClassW(&WNDCLASSW { style: st, lpfnWndProc: Some(proc), hInstance: i.into(), lpszClassName: n, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() });
         }
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(veil_proc), hInstance: i.into(), lpszClassName: w!("AyBar2Voile"), hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0), ..Default::default() });
         let hub = create(w!("AyBar2"), WS_EX_TOOLWINDOW).ok_or(Error::empty())?; // jamais montrée : reçoit les messages de Windows
         let _ = RegisterShellHookWindow(hub);
         SHELL.set((RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated"))));

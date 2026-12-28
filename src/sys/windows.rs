@@ -88,12 +88,22 @@ pub fn cover(m: isize, wins: &[Win]) -> (bool, bool) {
         let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         let _ = GetMonitorInfoW(HMONITOR(m as _), &mut mi);
         let max = wins.iter().any(|w| w.screen == m && !w.min && IsZoomed(hw(w.hwnd)).as_bool());
-        let f = GetForegroundWindow();
+        (max, fills(GetForegroundWindow().0 as isize) == Some(m))
+    }
+}
+/// Écran que la fenêtre `h` remplit en entier (film, jeu).
+pub fn fills(h: isize) -> Option<isize> {
+    unsafe {
+        let f = hw(h);
+        if f.is_invalid() || !IsWindowVisible(f).as_bool() || IsIconic(f).as_bool() { return None; }
+        let m = MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST);
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let _ = GetMonitorInfoW(m, &mut mi);
         let mut r = RECT::default();
-        let full = !f.is_invalid() && MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST).0 as isize == m && GetWindowRect(f, &mut r).is_ok()
+        let full = GetWindowRect(f, &mut r).is_ok()
             && r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom
             && !matches!(class(f).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "XamlExplorerHostIslandWindow" | "MultitaskingViewFrame" | "ForegroundStaging" | "Windows.UI.Core.CoreWindow" | "AyBar2")
             && WINDOW_STYLE(GetWindowLongW(f, GWL_STYLE) as u32) & WS_CAPTION != WS_CAPTION;
-        (max, full)
+        full.then_some(m.0 as isize)
     }
 }

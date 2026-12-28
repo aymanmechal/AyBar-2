@@ -97,11 +97,63 @@ impl Gfx {
             Some(l)
         }
     }
+    /// Texte long, à la ligne tout seul ; les titres « # » sont en gras.
+    pub fn long(&self, s: &str, size: f32, w: f32) -> Option<Long> {
+        let l = self.layout(s, Font::Text, size, Al::L, true, w, 1e6)?;
+        let mut at = 0;
+        for line in s.split('\n') {
+            let n = line.encode_utf16().count() as u32;
+            if line.starts_with('#') { let g = DWRITE_TEXT_RANGE { startPosition: at, length: n }; unsafe { let _ = l.SetFontFamilyName(w!("Ay Fort"), g); let _ = l.SetFontSize(size + if line.starts_with("# ") { 3. } else { 1.5 }, g); } }
+            at += n + 1;
+        }
+        Some(Long { l, t: s.encode_utf16().collect(), w })
+    }
     pub fn measure(&self, s: &str, f: Font, size: f32) -> f32 {
         let Some(l) = self.layout(s, f, size, Al::L, false, 4000., 100.) else { return 0. };
         let mut m = DWRITE_TEXT_METRICS::default();
         unsafe { let _ = l.GetMetrics(&mut m); }
         m.widthIncludingTrailingWhitespace
+    }
+}
+
+/// Texte long mis en page. Les positions sont en caractères, comme dans `Edit`.
+pub struct Long { l: IDWriteTextLayout, t: Vec<u16>, w: f32 }
+impl Long {
+    fn to16(&self, n: usize) -> u32 { char::decode_utf16(self.t.iter().copied()).take(n).map(|c| c.map_or(1, |c| c.len_utf16())).sum::<usize>() as u32 }
+    pub fn height(&self) -> f32 { let mut m = DWRITE_TEXT_METRICS::default(); unsafe { let _ = self.l.GetMetrics(&mut m); } m.height }
+    /// Curseur : x, y et hauteur.
+    pub fn caret(&self, n: usize) -> (f32, f32, f32) {
+        let (mut x, mut y, mut m) = (0., 0., DWRITE_HIT_TEST_METRICS::default());
+        unsafe { let _ = self.l.HitTestTextPosition(self.to16(n), false, &mut x, &mut y, &mut m); }
+        (x, y, m.height)
+    }
+    /// Caractère sous un point.
+    pub fn at(&self, x: f32, y: f32) -> usize {
+        let (mut after, mut inside, mut m) = (BOOL(0), BOOL(0), DWRITE_HIT_TEST_METRICS::default());
+        unsafe { let _ = self.l.HitTestPoint(x, y, &mut after, &mut inside, &mut m); }
+        let p = m.textPosition as usize;
+        // au bout d'une ligne : avant le retour, pas au début de la suivante
+        let p = if after.as_bool() && self.t.get(p) != Some(&10) { p + m.length as usize } else { p };
+        char::decode_utf16(self.t[..p.min(self.t.len())].iter().copied()).count()
+    }
+    /// Ligne du dessus (-1) ou du dessous (1).
+    pub fn line(&self, n: usize, dir: i32) -> usize {
+        let (x, y, h) = self.caret(n);
+        let to = if dir < 0 { y - 2. } else { y + h + 2. };
+        if to < 0. { 0 } else if to > self.height() { self.len() } else { self.at(x, to) }
+    }
+    /// Début ou fin de la ligne.
+    pub fn edge(&self, n: usize, last: bool) -> usize { let (_, y, h) = self.caret(n); self.at(if last { self.w + 1. } else { -1. }, y + h / 2.) }
+    fn len(&self) -> usize { char::decode_utf16(self.t.iter().copied()).count() }
+    fn boxes(&self, a: usize, b: usize) -> Vec<R> {
+        let (a, b) = (self.to16(a), self.to16(b));
+        let mut n = 0;
+        unsafe {
+            let _ = self.l.HitTestTextRange(a, b - a, 0., 0., None, &mut n);
+            let mut v = vec![DWRITE_HIT_TEST_METRICS::default(); n as usize];
+            let _ = self.l.HitTestTextRange(a, b - a, 0., 0., Some(&mut v), &mut n);
+            v.iter().map(|m| r(m.left, m.top, m.width.max(5.), m.height)).collect()
+        }
     }
 }
 
@@ -177,6 +229,11 @@ impl Canvas {
     }
     pub fn line(&self, a: (f32, f32), b: (f32, f32), c: C, w: f32) {
         unsafe { self.rt.DrawLine(Vector2 { X: a.0, Y: a.1 }, Vector2 { X: b.0, Y: b.1 }, self.col(c), w, &self.g.round); }
+    }
+    /// Texte long posé en (x, y), avec sa sélection.
+    pub fn long(&self, l: &Long, (x, y): (f32, f32), c: C, sel: (usize, usize), hl: C) {
+        if sel.0 < sel.1 { for b in l.boxes(sel.0, sel.1) { self.rect(r(x + b.x, y + b.y, b.w, b.h), 3., hl); } }
+        unsafe { self.rt.DrawTextLayout(Vector2 { X: x, Y: y }, &l.l, self.col(c), D2D1_DRAW_TEXT_OPTIONS_NONE); }
     }
     /// Ombre douce : des contours de plus en plus larges et de plus en plus transparents.
     pub fn shadow(&self, b: R, rad: f32, c: C, blur: f32, dy: f32) {

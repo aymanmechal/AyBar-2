@@ -1,16 +1,17 @@
 //! Tuiles à part : Lueur, foot, raccourcis.
 use super::*;
 use crate::core::{deck, foot::State};
-use crate::sys::{ai::unix, cal, discord, lueur};
+use crate::sys::{ai::unix, cal, discord, lueur, notes};
 
 /// Raccourci en cours : bouton, étape à faire et quand.
 pub struct Run { id: String, step: usize, at: Instant }
-pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: Instant, told: Vec<String> }
-impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), told: vec![] } } }
+pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: Instant, /// Prochain enregistrement de la note ; `busy` : un enregistrement est en cours.
+    note_at: Option<Instant>, busy: bool, told: Vec<String> }
+impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), note_at: None, busy: false, told: vec![] } } }
 
 impl Core {
     fn has(&self, t: &str) -> bool { self.a.cfg.tiles.iter().any(|x| x == t) }
-    pub(super) fn more_at(&self) -> Option<Instant> { self.more.run.as_ref().map(|r| r.at) }
+    pub(super) fn more_at(&self) -> Option<Instant> { [self.more.run.as_ref().map(|r| r.at), self.more.note_at.filter(|_| !self.more.busy)].into_iter().flatten().min() }
     pub(super) fn more_second(&mut self, now: Instant) {
         self.a.unix = unix();
         if self.has("lueur") && self.more.glow_at <= now {
@@ -62,6 +63,7 @@ impl Core {
     }
     pub(super) fn opened(&mut self, p: &Panel) {
         match p {
+            Panel::Notes => { self.a.note_error.clear(); let a = match &self.a.note { Some(n) if !self.a.note_dirty => notes::Ask::Read(n.path.clone()), _ => notes::Ask::List(self.a.cfg.notes_dir()) }; self.note(a); if self.a.note.is_some() { self.a.focus = Some(Field::Note); } }
             Panel::Lueur => self.more.glow_at = Instant::now(),
             Panel::Foot => { self.a.team.clear(); self.a.teams = None; }
             Panel::DeckEdit(id) => { self.a.step = 0; self.load_button(&id.clone()); }
@@ -77,6 +79,72 @@ impl Core {
             }
         }
         self.a.foot = l;
+    }
+
+    // ---------- notes ----------
+    fn note(&self, a: notes::Ask) { let _ = self.work.notes.send(a); }
+    pub(super) fn note_typed(&mut self) { self.a.note_dirty = true; self.more.note_at = Some(Instant::now() + Duration::from_millis(600)); }
+    pub(super) fn save_note(&mut self, now: Instant) { if !self.more.busy && self.more.note_at.is_some_and(|t| t <= now) { self.flush_note(); } }
+    /// Un seul enregistrement à la fois : sinon le second prendrait le premier pour une modification venue d'ailleurs.
+    fn flush_note(&mut self) {
+        if self.more.busy || !self.a.note_dirty { return; }
+        let Some(n) = &mut self.a.note else { return };
+        n.text = self.a.note_text.text.clone();
+        (self.a.note_dirty, self.more.note_at, self.more.busy) = (false, None, true);
+        let n = n.clone();
+        self.note(notes::Ask::Save(n));
+    }
+    pub(super) fn more_closed(&mut self) { self.flush_note(); }
+    pub(super) fn end_note(&mut self) {
+        while self.more.busy { match self.work.rx.recv_timeout(Duration::from_secs(2)) { Ok(Msg::Notes(m)) => self.noted(m), Ok(_) => {} Err(_) => break } }
+        if let (true, Some(mut n)) = (self.a.note_dirty, self.a.note.clone()) { n.text = self.a.note_text.text.clone(); let _ = notes::save(n); }
+    }
+    pub(super) fn noted(&mut self, m: notes::Out) {
+        let a = &mut self.a;
+        match m {
+            notes::Out::List(l) => a.notes = l,
+            notes::Out::Open(o) => {
+                if a.note_dirty { return; }
+                if a.note.as_ref() != Some(&o) { a.note_text.set(&o.text); a.note_title.set(&o.path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()); }
+                a.note = Some(o);
+                a.note_error.clear();
+                a.focus = Some(Field::Note);
+                if let Some(p) = &mut self.pop { p.v.m = Mem::default(); }
+            }
+            notes::Out::Saved(was, o) => {
+                self.more.busy = false;
+                if let Some(n) = a.note.as_mut().filter(|n| n.path == was) { if o.path != was { a.note_title.set(&o.path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()); } (n.path, n.at) = (o.path, o.at); }
+                a.note_error.clear();
+            }
+            notes::Out::Dir(d) => { a.cfg.notes = Some(d.clone()); a.note = None; self.save(); self.note(notes::Ask::List(d)); }
+            notes::Out::Error(e) => { self.more.busy = false; if a.note.as_ref().is_some_and(|n| !n.path.exists()) && !a.note_dirty { a.note = None; let d = a.cfg.notes_dir(); let _ = self.work.notes.send(notes::Ask::List(d)); } self.a.note_error = e; }
+        }
+    }
+    pub(super) fn rename_note(&mut self) {
+        let n = notes::clean(&self.a.note_title.text);
+        let Some(p) = self.a.note.as_ref().map(|n| n.path.clone()) else { return };
+        if n.is_empty() || p.file_stem().is_some_and(|s| s.to_string_lossy() == n) { return; }
+        self.flush_note();
+        self.note(notes::Ask::Rename(p, n));
+    }
+    fn long(&self, w: f32) -> Option<Long> { self.g.long(&self.a.note_text.text, NOTE, w) }
+    /// Curseur posé sous la souris ; `select` : la sélection s'étend jusque-là.
+    pub(super) fn note_point(&mut self, b: R, m: (f32, f32), select: bool) {
+        let y = self.pop.as_ref().and_then(|p| p.v.m.scroll.get(&key("area", 0))).map_or(0., |s| s.0);
+        let Some(l) = self.long(b.w - 2. * S4) else { return };
+        self.a.note_text.put(l.at(m.0 - b.x - S4, m.1 - b.y - S3 + y), select);
+        self.dirty();
+    }
+    pub(super) fn note_go(&mut self, k: VIRTUAL_KEY, ctrl: bool, shift: bool) {
+        let Some(l) = self.long(crate::panels::width(&Panel::Notes) - 2. * crate::panels::P - 2. * S4) else { return };
+        let mut n = self.a.note_text.caret;
+        match k {
+            VK_UP => n = l.line(n, -1), VK_DOWN => n = l.line(n, 1),
+            VK_PRIOR => for _ in 0..15 { n = l.line(n, -1); }, VK_NEXT => for _ in 0..15 { n = l.line(n, 1); },
+            VK_HOME => n = if ctrl { 0 } else { l.edge(n, false) }, _ => n = if ctrl { usize::MAX } else { l.edge(n, true) },
+        }
+        self.a.note_text.put(n, shift);
+        self.dirty();
     }
 
     // ---------- raccourcis ----------
@@ -117,6 +185,12 @@ impl Core {
     pub(super) fn more(&mut self, act: Act, x: i32, bar: usize) {
         let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x);
         match act {
+            Act::NoteOpen(p) => self.note(notes::Ask::Read(p)),
+            Act::NoteNew => self.note(notes::Ask::New(self.a.cfg.notes_dir())),
+            Act::NoteBack => { self.flush_note(); self.a.note = None; self.a.focus = None; self.note(notes::Ask::List(self.a.cfg.notes_dir())); }
+            Act::NoteDel(p) => { self.a.note = None; self.a.note_dirty = false; self.more.note_at = None; self.a.focus = None; self.note(notes::Ask::Delete(p)); self.note(notes::Ask::List(self.a.cfg.notes_dir())); }
+            Act::NoteDir => { let d = self.a.cfg.notes_dir(); self.close(); self.note(notes::Ask::Pick(d)); }
+            Act::Device(_) | Act::Veil(..) | Act::VeilAll | Act::Lang | Act::Boost => self.desk(act),
             Act::DiscordLogin => {
                 let (i, s) = (self.a.client.text.trim().to_string(), self.a.client_secret.text.trim().to_string());
                 if !discord::valid(&i) || s.is_empty() { self.a.voice.error = if s.is_empty() { "Colle aussi le Client Secret." } else { "Le Client ID est une suite de chiffres : recopie-le." }.into(); return; }

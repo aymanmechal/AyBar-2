@@ -170,6 +170,44 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
     y + P
 }
 
+pub fn notes(ui: &mut Ui, a: &App, c: R) -> f32 {
+    let t = ui.t;
+    let mut y = c.y;
+    if let Some(n) = &a.note {
+        ui.icon_btn(r(c.x - 4., y + 3., 32., 32.), ic::CARET_LEFT, "Toutes les notes", Act::NoteBack);
+        ui.field(r(c.x + 36., y, c.w - 36. - 76., 38.), None, &a.note_title, a.focus == Some(Field::NoteTitle), "Titre", Field::NoteTitle);
+        ui.icon_btn(r(c.right() - 70., y + 3., 32., 32.), ic::FOLDER_OPEN, "Montrer dans son dossier", Act::Reveal(n.path.to_string_lossy().into()));
+        ui.icon_btn(r(c.right() - 34., y + 3., 32., 32.), ic::TRASH, "Mettre à la corbeille", Act::NoteDel(n.path.clone()));
+        y += 38. + S3;
+        ui.area(r(c.x, y, c.w, 420.), &a.note_text, a.focus == Some(Field::Note), "Écris ici. C'est enregistré tout seul.", Field::Note);
+        y += 420. + S2;
+        let (s, col) = if !a.note_error.is_empty() { (a.note_error.as_str(), t.danger) } else if a.note_dirty { ("Enregistrement…", t.muted) } else { ("Enregistré", t.muted) };
+        ui.text(s, r(c.x + 4., y, c.w - 8., 18.), Font::Text, 12.5, col);
+        return y + 18. + S3;
+    }
+    y = ui.head(c, "Notes", "");
+    ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::FOLDER_SIMPLE, "Changer de dossier", Act::NoteDir);
+    ui.button(r(c.right() - 168., c.y, 128., 32.), "Nouvelle note", None, Kind::Main, Act::NoteNew);
+    if a.notes.is_empty() { ui.empty(r(c.x, y, c.w, 150.), ic::NOTE, "Aucune note ici", "Les fichiers .md de ton dossier s'affichent ici"); y += 150.; }
+    else {
+        let n = a.notes.len();
+        let b = r(c.x, y, c.w, n.min(7) as f32 * 56.);
+        ui.card(b);
+        ui.scroll("notes", b, n as f32 * 56., |ui, y0| for (i, x) in a.notes.iter().enumerate() {
+            let k = r(b.x + 2., y0 + i as f32 * 56. + 1., b.w - 8., 54.);
+            ui.row_bg(key("note", i), k, false);
+            ui.text(&x.title, r(k.x + 14., k.y + 8., k.w - 130., 20.), Font::Strong, 14., t.ink);
+            ui.text(&x.start, r(k.x + 14., k.y + 28., k.w - 28., 18.), Font::Text, 12.5, t.muted);
+            let d = crate::sys::shell::local(x.at.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)).0;
+            ui.c.text(&cap(&d.near(a.now.day)), r(k.right() - 120., k.y + 8., 108., 20.), Font::Text, 12., t.muted, Al::R);
+            ui.hit(k, Act::NoteOpen(x.path.clone()));
+        });
+        y += b.h;
+    }
+    if !a.note_error.is_empty() { ui.text(&a.note_error, r(c.x + 4., y + S2, c.w, 18.), Font::Text, 12.5, t.danger); y += 26.; }
+    y + P
+}
+
 pub fn calendars(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let s = &a.cal;
@@ -181,7 +219,7 @@ pub fn calendars(ui: &mut Ui, a: &App, c: R) -> f32 {
         y += 54.;
         ui.field(r(c.x, y, c.w, 38.), Some(ic::USER), &a.user, a.focus == Some(Field::User), "Identifiant Apple", Field::User);
         y += 38. + S2;
-        let hidden = Edit { text: "•".repeat(a.pass.len()), ..a.pass.clone() };
+        let hidden = a.pass.hidden();
         ui.field(r(c.x, y, c.w, 38.), Some(ic::LOCK), &hidden, a.focus == Some(Field::Pass), "Mot de passe pour app", Field::Pass);
         y += 38. + S3;
         let w = (c.w - S2) / 2.;

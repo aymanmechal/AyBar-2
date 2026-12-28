@@ -1,22 +1,23 @@
 //! État de la barre et liste des actions. Les panneaux lisent `App` pour se dessiner et renvoient des `Act` ; `control.rs` les exécute.
-use crate::core::{config::*, foot::{Follow, Team}, now::*, time::*};
-use crate::sys::{cal::State as Cals, discord::{Ask as Voice, State as VoiceState}, lueur::{Cmd, Lueur}};
+use crate::core::{config::*, foot::{Follow, Team}, now::*, pods::Pods, time::*, usage::Usage};
+use crate::sys::{notes, cal::State as Cals, devices::Gpu, discord::{Ask as Voice, State as VoiceState}, lueur::{Cmd, Lueur}};
 use crate::ui::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Deck, DeckEdit(String), Calendars, Discord, Settings, Menu(Vec<Item>) }
+pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Deck, DeckEdit(String), Calendars, Discord, Notes, Sound, Screens, Time, Settings, Menu(Vec<Item>) }
 /// Ligne de menu : icône, texte, action. `Act::None` : titre.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item { pub icon: char, pub label: String, pub act: Act, pub danger: bool }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Sl { Volume, Mic, Hue, Glow, Mixer(usize), Voice(usize) }
-impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Glow => 3, Sl::Mixer(i) => 10 + i, Sl::Voice(i) => 100 + i } } }
+pub enum Sl { Volume, Mic, Hue, Glow, Mixer(usize), Voice(usize), Dim, Light(usize) }
+impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Glow => 3, Sl::Mixer(i) => 10 + i, Sl::Voice(i) => 100 + i, Sl::Dim => 4, Sl::Light(i) => 200 + i } } }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Field { Search, Todo, City, Name, Team, DeckName, DeckValue, Plan, User, Pass, Feed, ClientId, ClientSecret }
+pub enum Field { Search, Todo, City, Name, Team, DeckName, DeckValue, Plan, User, Pass, Feed, ClientId, ClientSecret, Note, NoteTitle }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
@@ -36,6 +37,8 @@ pub enum Act {
     Clip(usize), ClipClear, Kill(u32),
     Set(&'static str, String), Tile(usize), TileMove(usize, i32),
     Lueur(Cmd), LueurOpen,
+    Device(String), Veil(isize, u8), VeilAll, Lang, Boost,
+    NoteOpen(PathBuf), NoteNew, NoteBack, NoteDel(PathBuf), NoteDir,
     Voice(Voice), DiscordLogin, DiscordShow,
     CalLogin, CalLogout, CalToggle(String), CalDelete(String), FeedDel(String),
     TeamAdd(usize), TeamDel(String), TeamRemind(String, u32),
@@ -53,13 +56,17 @@ pub struct Todo { pub id: u64, pub text: String, pub due: Option<Day>, pub min: 
 #[derive(Clone, Default, PartialEq)]
 pub struct Media { pub title: String, pub artist: String, pub app: String, pub playing: bool, pub pos: f32, pub dur: f32, pub prev: bool, pub next: bool }
 #[derive(Clone, Default, PartialEq, Debug)]
-pub struct Audio { pub vol: f32, pub mute: bool, pub name: String, pub mic: f32, pub mic_mute: bool, pub mic_name: String, pub mix: Vec<Mix> }
+pub struct Audio { pub vol: f32, pub mute: bool, pub name: String, pub mic: f32, pub mic_mute: bool, pub mic_name: String, pub mix: Vec<Mix>, /// Sorties et micros : identifiant, nom, choisi.
+    pub outs: Vec<(String, String, bool)>, pub mics: Vec<(String, String, bool)> }
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Mix { pub pid: u32, pub name: String, pub path: String, pub vol: f32, pub mute: bool }
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Net { pub on: bool, pub wifi: bool, pub bars: u8, pub name: String, pub down: f64, pub up: f64 }
+/// Écran : `light` = luminosité s'il l'accepte, `veil` = 0 allumé, 1 assombri, 2 noir.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Screen { pub mon: isize, pub main: bool, pub size: (i32, i32), pub light: Option<f32>, pub veil: u8 }
 #[derive(Clone, Default)]
-pub struct Stats { pub cpu: f32, pub ram: f32, pub ram_used: f64, pub ram_total: f64, pub cpu_hist: Vec<f32>, pub ram_hist: Vec<f32>, pub disks: Vec<(String, f64, f64)>, pub procs: Vec<Proc> }
+pub struct Stats { pub cpu: f32, pub ram: f32, pub ram_used: f64, pub ram_total: f64, pub cpu_hist: Vec<f32>, pub ram_hist: Vec<f32>, pub disks: Vec<(String, f64, f64)>, pub procs: Vec<Proc>, pub gpu: Option<Gpu> }
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Proc { pub pid: u32, pub name: String, pub path: String, pub ram: f64, pub cpu: f32 }
 #[derive(Clone, Default, Debug)]
@@ -123,6 +130,10 @@ pub struct App {
     pub lueur: Lueur,
     pub foot: Vec<Follow>, pub crests: HashMap<String, Rc<Img>>, pub team: Edit, pub teams: Option<Vec<Team>>,
     pub cal: Cals, pub cal_busy: bool, pub plan: Edit, pub user: Edit, pub pass: Edit, pub feed: Edit,
+    pub screens: Vec<Screen>, pub pods: Option<Pods>, /// Langue du clavier, et nombre de langues.
+    pub lang: (String, usize), pub usage: Usage, pub use_day: Day,
+    pub notes: Vec<notes::Note>, pub note: Option<notes::Open>, pub note_text: Edit, pub note_title: Edit, pub note_error: String, /// Tapé, pas encore écrit.
+    pub note_dirty: bool,
     pub voice: VoiceState, pub client: Edit, pub client_secret: Edit,
     pub deck_name: Edit, pub deck_value: Edit, pub step: usize,
     /// Dernier problème d'un raccourci : bouton et raison.
@@ -136,7 +147,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, pick: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            focus: None, month: Default::default(), day: Default::default(), tab: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
+            focus: None, month: Default::default(), day: Default::default(), tab: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), note_dirty: false, voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }

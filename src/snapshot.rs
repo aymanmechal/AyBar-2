@@ -54,10 +54,16 @@ pub fn demo(real: bool) -> App {
     a.active = 1;
     a.now = Now { day: Day { y: 2026, m: 12, d: 28 }, min: 14 * 60 + 32, sec: 10 };
     (a.month, a.day) = (a.now.day, a.now.day);
-    a.audio = Audio { vol: 0.62, name: "Casque (Arctis 7)".into(), mic: 0.8, mic_name: "Micro (Blue Yeti)".into(), mix: vec![Mix { name: "Spotify".into(), vol: 0.5, ..Default::default() }, Mix { name: "Chrome".into(), vol: 1., mute: true, ..Default::default() }], ..Default::default() };
+    a.audio = Audio { vol: 0.62, name: "Casque (Arctis 7)".into(), mic: 0.8, mic_name: "Micro (Blue Yeti)".into(), outs: vec![("a".into(), "Casque (Arctis 7)".into(), true), ("b".into(), "Écran (Radeon)".into(), false)], mics: vec![("c".into(), "Micro (Blue Yeti)".into(), true)], mix: vec![Mix { name: "Spotify".into(), vol: 0.5, ..Default::default() }, Mix { name: "Chrome".into(), vol: 1., mute: true, ..Default::default() }], ..Default::default() };
     a.net = Net { on: true, wifi: true, bars: 4, name: "Maison".into(), down: 2.4e6, up: 1e5 };
     let hist = |o: f32| (0..60).map(|i| (0.35 + o + 0.2 * (i as f32 * 0.35 + o * 9.).sin() + 0.08 * (i as f32 * 1.3).cos()).clamp(0., 1.)).collect::<Vec<_>>();
-    a.stats = Stats { cpu: 0.27, ram: 0.58, ram_used: 18.6e9, ram_total: 32e9, cpu_hist: hist(-0.05), ram_hist: hist(0.15), disks: vec![("C:".into(), 199e9, 931e9), ("D:".into(), 61e9, 1000e9)], procs: [("Chrome", 2.4e9, 0.08), ("Discord", 7.8e8, 0.02), ("Spotify", 4.1e8, 0.01), ("Explorateur", 2.2e8, 0.)].iter().map(|p| Proc { name: p.0.into(), ram: p.1, cpu: p.2, pid: 1, path: String::new() }).collect() };
+    a.stats = Stats { cpu: 0.27, ram: 0.58, ram_used: 18.6e9, ram_total: 32e9, cpu_hist: hist(-0.05), ram_hist: hist(0.15), disks: vec![("C:".into(), 199e9, 931e9), ("D:".into(), 61e9, 1000e9)], procs: [("Chrome", 2.4e9, 0.08), ("Discord", 7.8e8, 0.02), ("Spotify", 4.1e8, 0.01), ("Explorateur", 2.2e8, 0.)].iter().map(|p| Proc { name: p.0.into(), ram: p.1, cpu: p.2, pid: 1, path: String::new() }).collect(), gpu: None };
+    a.stats.gpu = Some(crate::sys::devices::Gpu { name: "Radeon RX 590".into(), load: 0.34, used: 2.1e9, total: 8.6e9 });
+    a.screens = vec![Screen { mon: 1, main: true, size: (1920, 1080), light: Some(0.6), veil: 0 }, Screen { mon: 2, main: false, size: (1920, 1080), light: Some(0.45), veil: 1 }];
+    a.lang = ("Français".into(), 2);
+    a.use_day = a.now.day;
+    for (back, app, from, to) in [(0, "chrome", 9, 12), (0, "spotify", 12, 14), (0, "discord", 13, 15), (1, "chrome", 10, 17), (2, "discord", 18, 21), (3, "chrome", 9, 14), (5, "steam", 14, 22)] { for h in from..to { a.usage.add(a.now.day.add(-back), h * 60, 4, &format!("x:\\{app}.exe"), 1500 + h * 37); } }
+    a.cfg.day_end = 4;
     a.media = Some(Media { title: "Nuit blanche".into(), artist: "Les Idoles".into(), app: "Spotify".into(), playing: true, pos: 83., dur: 214., prev: true, next: true });
     let d = a.now.day;
     let td = |id, text: &str, due, min| Todo { id, text: text.into(), due, min, done: false, rung: false };
@@ -82,6 +88,8 @@ pub fn demo(real: bool) -> App {
     let ev = |title: &str, d: u32, min, len, color: &str| crate::core::ical::Event { title: title.into(), day: Day { y: 2026, m: 12, d }, min, len, color: color.into(), href: "x".into(), ..Default::default() };
     a.cal.events = vec![ev("Vacances", 24, None, 5 * 1440, "#34c759"), ev("Dîner chez Léa", 28, Some(1200), 120, "#3478f6"), ev("Nouvel An", 31, None, 1440, "#ff9f0a")];
     a.cal.cals = ["Perso", "Travail", "Famille"].iter().zip(["#3478f6", "#ff9f0a", "#34c759"]).enumerate().map(|(i, (n, k))| crate::sys::cal::Cal { url: n.to_string(), name: n.to_string(), color: k.into(), on: i != 1 }).collect();
+    let nt = |t: &str, s: &str, d: u64| crate::sys::notes::Note { path: format!("C:\\{t}.md").into(), title: t.into(), start: s.into(), at: std::time::UNIX_EPOCH + std::time::Duration::from_secs(1798466400 - d * 86400) };
+    a.notes = vec![nt("Courses de samedi", "Pain, lait, œufs, café", 0), nt("Choses à faire", "Rappeler le garage avant midi", 1), nt("Idées de projets", "Une app qui range les photos par lieu", 9)];
     use crate::sys::discord::{Member, State as Voice, Status};
     a.voice = Voice { status: Status::Ready, user: "Ayman".into(), channel: Some(("Général".into(), "Les potes".into())), members: ["Ayman", "Léa", "Karim", "Tom"].iter().enumerate().map(|(i, n)| Member { id: i.to_string(), name: n.to_string(), me: i == 0, talks: i == 1, mute: i == 2, volume: 100. - 30. * (i == 3) as i32 as f32, ..Default::default() }).collect(), ..Default::default() };
     let d = |id: &str, label: &str, icon: &str, color: &str, kind: &str, value: &str| deck::Button { id: id.into(), label: label.into(), icon: icon.into(), color: color.into(), steps: vec![deck::Step { kind: kind.into(), value: value.into(), wait: 0 }] };
@@ -123,6 +131,10 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         let id = match &a.cfg.pins[0] { Pin::Folder(f) => f.id.clone(), _ => "u".into() };
         s.bar(&format!("{mode}-barre"), &mut a, false, None);
         s.bar(&format!("{mode}-barre-large"), &mut a, true, None);
+        let pins = a.cfg.pins.len();
+        for i in 0..9 { a.slots.push(Slot::App { key: format!("k{i}"), path: String::new(), name: format!("{i}"), pinned: false }); }
+        s.bar(&format!("{mode}-barre-pleine"), &mut a, false, None);
+        a.slots.truncate(pins);
         s.bar(&format!("{mode}-barre-loupe"), &mut a, false, Some((430., 70.)));
         s.panel(&format!("{mode}-demarrer"), &mut a, Panel::Start, None);
         a.hue = Some(id.clone());
@@ -130,6 +142,12 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.panel(&format!("{mode}-moment"), &mut a, Panel::Now, None);
         s.panel(&format!("{mode}-agenda"), &mut a, Panel::Agenda, None);
         s.panel(&format!("{mode}-systeme"), &mut a, Panel::System, None);
+        a.pods = crate::core::pods::decode(&[7, 0x19, 1, 0x14, 0x20, 0x2b, 0x79, 0x45]);
+        let name = std::mem::replace(&mut a.audio.name, "AirPods Pro d'Ayman".into());
+        s.panel(&format!("{mode}-son"), &mut a, Panel::Sound, None);
+        a.audio.name = name;
+        s.panel(&format!("{mode}-ecrans"), &mut a, Panel::Screens, None);
+        s.panel(&format!("{mode}-temps"), &mut a, Panel::Time, None);
         s.panel(&format!("{mode}-ressources"), &mut a, Panel::Monitor, None);
         s.panel(&format!("{mode}-ia"), &mut a, Panel::Ai, None);
         s.panel(&format!("{mode}-copies"), &mut a, Panel::Clip, None);
@@ -137,6 +155,16 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.cal.user = "ayman@icloud.com".into();
         s.panel(&format!("{mode}-calendriers-relies"), &mut a, Panel::Calendars, None);
         a.cal.user.clear();
+        s.panel(&format!("{mode}-notes"), &mut a, Panel::Notes, None);
+        a.note = Some(crate::sys::notes::Open { path: "C:\\x.md".into(), text: String::new(), crlf: false, at: None });
+        a.note_title.set("Courses de samedi");
+        a.note_text.set("# Courses\n\n- Pain, lait, œufs\n- Café en grains, celui de la dernière fois, parce que l'autre était vraiment trop amer\n\n## Pour dimanche\nPrendre un dessert pour six.");
+        a.note_text.put(12, false);
+        a.note_text.put(27, true);
+        a.focus = Some(Field::Note);
+        s.panel(&format!("{mode}-note"), &mut a, Panel::Notes, None);
+        a.note = None;
+        a.focus = None;
         s.panel(&format!("{mode}-discord"), &mut a, Panel::Discord, None);
         let v = std::mem::take(&mut a.voice);
         s.panel(&format!("{mode}-discord-relier"), &mut a, Panel::Discord, None);

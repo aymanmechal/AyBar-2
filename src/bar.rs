@@ -16,7 +16,9 @@ pub fn window_h(size: &str) -> f32 { height(size) + GAP + HEAD }
 
 fn group(t: &str) -> usize { match t { "start" | "apps" => 0, "system" | "clock" | "desktop" => 2, _ => 1 } }
 
-struct Bar<'a, 'b> { ui: &'a mut Ui<'b>, a: &'a App, it: f32, y: f32, top: bool }
+struct Bar<'a, 'b> { ui: &'a mut Ui<'b>, a: &'a App, it: f32, y: f32, top: bool, /// Place manquante : 0 = tout, puis les tuiles se réduisent à leur icône.
+    tight: u8, /// Pas d'une app à la suivante.
+    cell: f32 }
 
 /// Dessine la barre dans une fenêtre de largeur `w`. `full` : 0 = pilule, 1 = pleine largeur. Renvoie la boîte de la barre.
 /// `away` : la barre est rangée hors de l'écran.
@@ -33,15 +35,22 @@ pub fn draw(ui: &mut Ui, a: &App, w: f32, full: bool, away: bool) -> R {
         ui.hit(e, Act::None);
         return e;
     }
-    let mut b = Bar { ui, a, it: h - 2. * PAD, y: y0 + PAD, top };
-    let tiles: Vec<(&str, f32)> = a.cfg.tiles.iter().map(|t| (t.as_str(), b.width(t))).filter(|t| t.1 > 0.).collect();
+    let mut b = Bar { ui, a, it: h - 2. * PAD, y: y0 + PAD, top, tight: 0, cell: h - 2. * PAD + 2. };
     // largeur de chaque groupe, et place entre les groupes
     let gap = |t: &str| if t == "start" || t == "desktop" { 4. } else { PAD };
-    let mut gw = [0f32; 3];
-    for (t, w) in &tiles { gw[group(t)] += w + gap(t); }
     let sep = 13.;
-    let used = gw.iter().filter(|g| **g > 0.).count();
-    let total = gw.iter().sum::<f32>() + sep * used.saturating_sub(1) as f32 + 2. * PAD - PAD;
+    let (tiles, gw, total) = loop {
+        let tiles: Vec<(&str, f32)> = a.cfg.tiles.iter().map(|t| (t.as_str(), b.width(t))).filter(|t| t.1 > 0.).collect();
+        let mut gw = [0f32; 3];
+        for (t, w) in &tiles { gw[group(t)] += w + gap(t); }
+        let used = gw.iter().filter(|g| **g > 0.).count();
+        let total = gw.iter().sum::<f32>() + sep * used.saturating_sub(1) as f32 + PAD;
+        let over = total - (w - 2. * GAP);
+        if over <= 0. || b.tight == 4 { break (tiles, gw, total); }
+        b.tight += 1;
+        // en dernier, les apps se serrent
+        if b.tight == 4 { b.cell = (b.cell - over / a.slots.len().max(1) as f32).max(22.); }
+    };
     let bw = total + (w - total) * f;
     let bx = (w - bw) / 2.;
     let bar = r(bx, y0, bw, h);
@@ -55,7 +64,9 @@ pub fn draw(ui: &mut Ui, a: &App, w: f32, full: bool, away: bool) -> R {
     let mut x = bx + PAD;
     let mut start = [0f32; 3];
     for g in 0..3 { start[g] = x; if gw[g] > 0. { x += gw[g] + sep; } }
-    let wide = [bx + PAD, (w - gw[1]) / 2., bar.right() - PAD - gw[2] + PAD];
+    // au centre de l'écran si la place le permet, sinon contre les apps
+    let right = bar.right() - gw[2];
+    let wide = [bx + PAD, ((w - gw[1]) / 2.).min(right - gw[1]).max(bx + PAD + gw[0]), right];
     let mut xs = [0f32; 3];
     for g in 0..3 { xs[g] = start[g] + (wide[g] - start[g]) * f; }
     let xs0 = xs;
@@ -79,12 +90,14 @@ impl Bar<'_, '_> {
         let (it, a) = (self.it, self.a);
         match id {
             "start" => it,
-            "apps" => a.slots.len() as f32 * (it + 2.) - if a.slots.is_empty() { 0. } else { 2. },
-            "now" => 212.,
+            "apps" => a.slots.len() as f32 * self.cell - if a.slots.is_empty() { 0. } else { 2. },
+            "now" => [212., 160., 160., it, it][self.tight as usize],
             "ai" => { let n = a.accounts.len().max(1) as f32; n * (it - 14.) + (n - 1.) * 6. + 20. }
             "monitor" => 2. * (it - 14.) + 6. + 20.,
-            "clip" | "deck" => it,
+            "clip" | "deck" | "notes" => it,
+            "foot" | "discord" | "lueur" | "time" if self.tight > 1 => it,
             "discord" => if a.voice.channel.is_some() { it + 116. } else { it },
+            "time" => 74.,
             "lueur" => if a.lueur.lit() { it + 30. } else { it },
             "foot" => if a.foot.iter().any(|f| f.main(a.unix).is_some()) { it + 78. } else { it },
             "system" => 20. + 26. * (2 + a.battery.is_some() as i32) as f32 - 6. + if a.battery.is_some() { 24. } else { 0. },
@@ -142,6 +155,14 @@ impl Bar<'_, '_> {
                 }
             }
             "clip" => { let p = self.base(id, b, Act::Open(Panel::Clip), "Presse-papiers", false); self.ui.c.icon(ic::CLIPBOARD_TEXT, b.cx(), b.cy(), 21. * p, t.ink); }
+            "notes" => { let p = self.base(id, b, Act::Open(Panel::Notes), "Notes", false); self.ui.c.icon(ic::NOTE_PENCIL, b.cx(), b.cy(), 21. * p, t.ink); }
+            "time" => {
+                let n = crate::core::usage::dur(a.usage.total(crate::core::usage::today(a.now.day, a.now.min, a.cfg.day_end)));
+                self.base(id, b, Act::Open(Panel::Time), &format!("Temps d'écran : {n}"), true);
+                if self.tight > 1 { self.ui.c.icon(ic::HOURGLASS, b.cx(), b.cy(), 20., t.muted); return; }
+                self.ui.c.icon(ic::HOURGLASS, b.x + 17., b.cy(), 18., t.muted);
+                self.ui.c.text(&n.replace(" min", "'").replace(" h ", "h"), r(b.x + 26., b.y, b.w - 34., b.h), Font::Strong, 13., t.ink, Al::R);
+            }
             "deck" => { let p = self.base(id, b, Act::Open(Panel::Deck), "Raccourcis", false); self.ui.c.icon(ic::LIGHTNING, b.cx(), b.cy(), 21. * p, t.ink); }
             "discord" => {
                 let v = &a.voice;
@@ -149,7 +170,8 @@ impl Bar<'_, '_> {
                 let muted = v.mute || v.deaf;
                 let p = self.base(id, b, Act::Open(Panel::Discord), &match &v.channel { Some((c, g)) => format!("{c}{}{g}", if g.is_empty() { "" } else { " · " }), None => "Discord".into() }, on);
                 self.ui.c.glyph(ic::DISCORD_LOGO, b.x + self.it / 2., b.cy(), 23. * p, if on { t.accent_ink } else { t.ink }, if on { Font::Fill } else { Font::Icon });
-                if let Some((c, _)) = &v.channel {
+                if self.tight > 1 && on { if muted { self.ui.c.circle(b.right() - 9., b.y + 9., 4., t.warn); } }
+                else if let Some((c, _)) = &v.channel {
                     let x = b.x + self.it - 3.;
                     let n = v.members.len();
                     self.ui.text(c, r(x, b.cy() - 17., b.right() - 36. - x, 18.), Font::Strong, 12.5, t.ink);
@@ -163,14 +185,14 @@ impl Bar<'_, '_> {
                 let tip = if !l.up { "Lueur : pas lancé".into() } else if on { format!("Lueur : {:.0} %", l.bright * 100.) } else { "Lueur : éteint".into() };
                 self.base(id, b, Act::Open(Panel::Lueur), &tip, on);
                 self.ui.c.glyph(ic::LIGHTBULB, b.x + self.it / 2., b.cy(), 21., if on { t.accent_ink } else { t.muted }, if on { Font::Fill } else { Font::Icon });
-                if on {
+                if on && self.tight < 2 {
                     let s = r(b.x + self.it - 4., b.cy() - 5., 26., 10.);
                     let cs: Vec<C> = crate::panels::pick(&l.leds, 6).into_iter().map(hex).collect();
                     if cs.len() > 1 { self.ui.c.ramp(s, 5., &cs); } else { self.ui.c.rect(s, 5., parse(&format!("#{}", l.color)).unwrap_or(t.sunk)); }
                 }
             }
             "foot" => {
-                let Some((f, m)) = a.foot.iter().find_map(|f| Some((f, f.main(a.unix)?))) else { self.base(id, b, Act::Open(Panel::Foot), "Foot", false); self.ui.c.icon(ic::SOCCER_BALL, b.cx(), b.cy(), 21., t.ink); return };
+                let Some((f, m)) = a.foot.iter().find_map(|f| Some((f, f.main(a.unix)?))).filter(|_| self.tight < 2) else { self.base(id, b, Act::Open(Panel::Foot), "Foot", false); self.ui.c.icon(ic::SOCCER_BALL, b.cx(), b.cy(), 21., t.ink); return };
                 let live = m.state == crate::core::foot::State::Live;
                 let (x, y) = if m.home { (&f.team.name, &m.opp) } else { (&m.opp, &f.team.name) };
                 self.base(id, b, Act::Open(Panel::Foot), &format!("{x} – {y} · {}", m.comp), true);
@@ -230,7 +252,8 @@ impl Bar<'_, '_> {
     fn apps(&mut self, b: R) {
         let (t, a, it) = (self.ui.t, self.a, self.it);
         let n = a.slots.len();
-        let cell = |i: usize| r(b.x + i as f32 * (it + 2.), b.y, it, it);
+        let cw = self.cell - 2.;
+        let cell = |i: usize| r(b.x + i as f32 * (cw + 2.), b.y, cw, it);
         let near = self.ui.mouse.filter(|m| b.pad(-4., -PAD).has(*m)).map(|m| m.0);
         let dir = if self.top { 1. } else { -1. };
         for i in 0..n {
@@ -257,7 +280,7 @@ impl Bar<'_, '_> {
             let dx = pull.unwrap_or(0.);
             if pull.is_some() { dy += dir * 8.; }
             if a.flash.contains(&id) { self.ui.c.rect(c, R_CARD, t.warn.a(0.28)); }
-            let s = it * 0.72;
+            let s = (it * 0.72).min(cw - 2.);
             let box_ = r(c.cx() - s / 2., c.cy() - s / 2. - 2., s, s);
             match slot {
                 Slot::App { path, name, .. } => {
@@ -336,11 +359,12 @@ impl Bar<'_, '_> {
             let bw = if act.is_some() { 32. } else { 6. };
             let x = art.right() + 9.;
             let w = b.right() - bw - rw - 4. - x;
+            if w < 20. { return; }
             cv.text(&title, r(x, b.cy() - 17., w, 18.), Font::Strong, 12.5, t.ink.a(al), Al::L);
             cv.text(&sub, r(x, b.cy() + 0.5, w, 16.), Font::Text, 11.5, t.muted.a(al), Al::L);
             cv.text(&right, r(b.right() - bw - rw - 2., b.y, rw, b.h), Font::Strong, 14., t.ink.a(al), Al::R);
         });
-        if let Some((i, ac, tip)) = act { let s = 26.; self.ui.icon_btn_c(r(b.right() - s - 6., b.cy() - s / 2., s, s), i, tip, t.ink, Font::Fill, ac); }
+        if let Some((i, ac, tip)) = act.filter(|_| self.tight < 3) { let s = 26.; self.ui.icon_btn_c(r(b.right() - s - 6., b.cy() - s / 2., s, s), i, tip, t.ink, Font::Fill, ac); }
     }
 }
 

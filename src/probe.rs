@@ -2,6 +2,7 @@
 use crate::core::{config, deck};
 use crate::sys::{self, *};
 use ::windows::Win32::System::Com::*;
+fn p2(o: &mut String, k: &str, v: String) { *o += &format!("{k:<12} {v}\n"); }
 pub fn run() -> String {
     unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
     let mut o = String::new();
@@ -42,6 +43,18 @@ pub fn run() -> String {
     let c = config::load();
     o += &format!("\nréglages : tuiles {:?}, {} raccourcis {:?}\n", c.tiles, c.deck.len(), c.deck.iter().filter_map(|b| b.steps.iter().find_map(deck::problem)).collect::<Vec<_>>());
     for f in foot::Foot::default().read(&c.teams) { o += &format!("foot : {} · {} à venir, {} joués, classement {} · {:?}\n", f.team.name, f.next.len(), f.past.len(), f.table.len(), f.main(ai::unix())); }
+    p2(&mut o, "notes", format!("{:?} : {} notes", c.notes_dir(), notes::list(&c.notes_dir()).len()));
+    let u = config::read::<serde_json::Value>(&std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar").join("screentime.json")).map(|v| crate::core::usage::Usage::from_v1(&v, c.day_end)).unwrap_or_default();
+    p2(&mut o, "écran", format!("{} jours, aujourd'hui {}, moyenne {}", u.days.len(), crate::core::usage::dur(u.total(n.day)), crate::core::usage::dur(u.mean(n.day))));
+    p2(&mut o, "clavier", format!("{:?}", devices::keyboard(windows::front())));
+    p2(&mut o, "sorties", format!("{:?}", audio::Sound::new().map(|s| { let a = s.read(true); (a.outs.iter().map(|x| (x.1.clone(), x.2)).collect::<Vec<_>>(), a.mics.len()) })));
+    if let Some(g) = devices::GpuMeter::new() { std::thread::sleep(std::time::Duration::from_millis(500)); p2(&mut o, "graphique", format!("{:?}", g.read())); }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = tx.send(devices::Light::Read(crate::win::screens(true).iter().map(|s| s.0).collect()));
+    drop(tx);
+    let l = std::cell::RefCell::new(vec![]);
+    devices::lights(rx, |v| l.borrow_mut().extend(v));
+    p2(&mut o, "luminosité", format!("{:?}", l.borrow().iter().map(|x| x.1).collect::<Vec<_>>()));
     let l = lueur::load();
     o += &format!("lueur : {} {} {} LED, {} appareils\n", l.up, l.mode, l.leds.len(), l.devices.len());
     o

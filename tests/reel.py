@@ -14,7 +14,7 @@ DIR = OUT / 'reglages'; DIR.mkdir(exist_ok=True)
 ZONES = OUT / 'zones.txt'
 W = os.environ['WINDIR']
 PIN = lambda n, p: {'type': 'app', 'name': n, 'path': p}
-CFG = {'mode': 'clair', 'replace': True, 'tiles': ['start', 'apps', 'now', 'foot', 'deck', 'ai', 'monitor', 'discord', 'lueur', 'system', 'clock', 'desktop'],
+CFG = {'mode': 'clair', 'notes': str(OUT / 'notes'), 'replace': True, 'tiles': ['start', 'apps', 'now', 'foot', 'deck', 'ai', 'monitor', 'notes', 'discord', 'lueur', 'time', 'system', 'clock', 'desktop'],
        'teams': [{'id': '83', 'name': 'Barcelona', 'abbr': 'BAR', 'league': 'esp.1', 'logo': 'https://a.espncdn.com/i/teamlogos/soccer/500/83.png', 'remind': 15}],
        'deck': [{'id': 'r1', 'label': 'Écrire', 'icon': 'note', 'color': '#ffcc00', 'steps': [{'type': 'cmd', 'value': f'echo ok> "{OUT / "commande.txt"}"', 'wait': 300}, {'type': 'cmd', 'value': f'echo ok> "{OUT / "commande2.txt"}"'}]}], 'pins': [
     {'type': 'folder', 'id': 'outils', 'name': 'Outils', 'color': '#3478f6', 'apps': [PIN('Terminal', W + r'\System32\cmd.exe'), PIN('Regedit', W + r'\regedit.exe')]},
@@ -113,6 +113,28 @@ click(zone('Open(Agenda)', 'barre')); click(zone('Focus(Plan)', 'panneau')); tex
 todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
 check('ajout depuis l\'agenda', len(todo) == 2 and todo[1]['text'] == 'Piscine' and todo[1]['min'] == 1080, todo)
 click(zone('Open(Calendars)', 'panneau')); shot('33-calendriers'); check('écran des calendriers', zone('CalLogin', 'panneau')); close()
+# notes : créer, écrire sur plusieurs lignes, cliquer dans le texte, renommer
+NOTES = OUT / 'notes'
+click(zone('Open(Notes)', 'barre')); click(zone('NoteNew', 'panneau')); time.sleep(0.6); text('un'); key(13); text('deux'); key(13); text('trois')
+x, y = zone('Focus(Note)', 'panneau'); key(38); key(36); text('ici '); key(17, 90); key(17, 89); time.sleep(1.4); shot('36-note')
+n = NOTES / 'Nouvelle note.md'
+check('note écrite toute seule', n.exists() and n.read_bytes() == b'un\r\nici deux\r\ntrois', n.read_bytes() if n.exists() else 'absente')
+click(zone('Focus(NoteTitle)', 'panneau')); key(17, 65); text('courses'); key(13); time.sleep(0.8); close()
+check('note renommée', (NOTES / 'courses.md').exists() and not n.exists(), list(NOTES.iterdir()))
+# mode cinéma : écran noir, un clic le rallume
+black = lambda: ImageGrab.grab().resize((8, 8)).convert('L').getextrema()[1] < 8
+click(zone('Open(System)', 'barre')); click(zone('Open(Screens)', 'panneau')); time.sleep(0.8); shot('37-ecrans')
+v = next((int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('Veil(') and a.endswith(', 1)')); click(v); time.sleep(0.5); shot('38-assombri')
+check('écran assombri, les clics passent', zone('Slide(Dim)', 'panneau')); close()
+click(zone('Open(System)', 'barre')); click(zone('Open(Screens)', 'panneau')); time.sleep(0.4)
+v = next((int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('Veil(') and a.endswith(', 2)')); click(v); close(); check('écran noir', until(black, 3)); shot('39-noir')
+click((500, 300)); check('un clic le rallume', until(lambda: not black(), 3)); close()
+# performances élevées, puis plan d'avant rendu ; carte graphique
+plan = lambda: subprocess.run(['powercfg', '/getactivescheme'], capture_output=True, text=True).stdout.strip()
+was = plan(); subprocess.run(['powercfg', '/setactive', '381b4222-f694-41f0-9685-ff5bb260df2e']); was = plan()
+click(zone('Open(Monitor)', 'barre')); time.sleep(4.5); shot('40-ressources'); click(zone('Boost', 'panneau')); a = plan(); click(zone('Boost', 'panneau')); close()
+check('performances élevées puis retour', '8c5e7fda' in a and plan() == was, [was, a, plan()])
+click(zone('Open(Time)', 'barre')); time.sleep(0.5); shot('41-temps'); close()
 # vocal Discord : salon, micro, sortie
 click(zone('Open(Discord)', 'barre')); shot('34-discord'); check('Discord : salon et personnes', zone('Slide(Voice(1))', 'panneau'))
 click(zone('Voice(Mute(true))', 'panneau')); check('Discord : micro coupé', until(lambda: ('SET_VOICE_SETTINGS', {'mute': True}) in heard, 3), heard[-4:])
@@ -167,6 +189,7 @@ if z: click(z)
 check('quitter : AyBar s\'arrête', until(lambda: p.poll() is not None, 5)); check('quitter : la barre de Windows revient', until(tray, 5))
 if p.poll() is None: p.kill()
 ico.kill()
+check('temps d\'écran compté', 'explorer' in (DIR / 'temps.json').read_text(encoding='utf8') or 'charmap' in (DIR / 'temps.json').read_text(encoding='utf8'))
 log = (DIR / 'aybar.log').read_text(encoding='utf8'); print(log)
 check('journal sans erreur', 'ERREUR' not in log)
 print(f'{len(bad)} échec(s)'); sys.exit(bool(bad))

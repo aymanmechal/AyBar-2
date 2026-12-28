@@ -1,6 +1,6 @@
 //! Fils de fond. Tout ce qui peut attendre (disque, réseau, son, lecteurs) se passe ici ; l'interface reçoit des `Msg`.
-use super::{ai, apps, cal, discord, foot, lueur, audio::Sound, clip, files, media, net, stats, wall, weather};
-use crate::{app::*, core::{config::City, foot::{Follow, Team}}, ui::C};
+use super::{ai, apps, cal, devices, discord, foot, lueur, audio::Sound, clip, files, media, net, notes, stats, wall, weather};
+use crate::{app::*, core::{config::City, pods::Pods, foot::{Follow, Team}}, ui::C};
 use std::sync::mpsc::*;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
@@ -12,17 +12,17 @@ pub enum Msg {
     Icon(String, Option<Px>), Index(Vec<(String, String)>),
     Audio(Audio), Media(Option<Media>), Art(Option<Px>), Net(Net), Cpu(f32), Ram(f64, f64), Disks(Vec<(String, f64, f64)>), Procs(Vec<Proc>), Battery(Option<(u8, bool)>),
     City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), Files(String, Option<Vec<files::File>>), Tray(Vec<(String, String, Option<Px>)>), Badge(isize, Option<Px>),
-    Cal(cal::State), Voice(discord::State), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
+    Cal(cal::State), Voice(discord::State), Notes(notes::Out), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
 }
 /// Demandes au fil « système ».
-pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), Media(i32), Watch(Watch), ClipPut(String), ClipClear }
+pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), Device(String), Media(i32), Watch(Watch), ClipPut(String), ClipClear }
 /// Ce que le panneau ouvert a besoin de lire en plus.
 #[derive(Clone, Copy, Default, PartialEq)]
-pub struct Watch { pub mix: bool, pub procs: bool, pub clips: bool, pub calm: bool }
+pub struct Watch { pub mix: bool, pub net: bool, pub procs: bool, pub clips: bool, pub calm: bool }
 pub enum Slow { Weather(Option<City>, String), Ai, Wall }
 pub enum Match { Follow(Vec<Team>), Find(String) }
 
-pub struct Work { pub ask: Sender<Ask>, pub icons: Sender<Option<String>>, pub slow: Sender<Slow>, pub files: Sender<String>, pub lueur: Sender<Option<lueur::Cmd>>, pub foot: Sender<Match>, pub cal: Sender<cal::Ask>, pub voice: Sender<discord::Ask>, pub rx: Receiver<Msg>, out: Out }
+pub struct Work { pub ask: Sender<Ask>, pub icons: Sender<Option<String>>, pub slow: Sender<Slow>, pub files: Sender<String>, pub lueur: Sender<Option<lueur::Cmd>>, pub foot: Sender<Match>, pub cal: Sender<cal::Ask>, pub voice: Sender<discord::Ask>, pub notes: Sender<notes::Ask>, pub light: Sender<devices::Light>, pub rx: Receiver<Msg>, out: Out }
 
 #[derive(Clone)]
 struct Out { tx: Sender<Msg>, h: isize }
@@ -38,6 +38,9 @@ pub fn tray(w: &Work) {
         super::tray::Event::Badge(h, p) => Msg::Badge(h, p),
     })));
 }
+
+/// Batterie des AirPods : réponse quelques secondes plus tard.
+pub fn pods(w: &Work) { let o = w.out.clone(); devices::pods(move |p| o.send(Msg::Pods(p))); }
 
 /// `h` : fenêtre réveillée à chaque message.
 pub fn start(h: isize) -> Work {
@@ -85,6 +88,12 @@ pub fn start(h: isize) -> Work {
     let (voice, voice_rx) = channel();
     let o = out.clone();
     thread(move || discord::run(voice_rx, move |m| o.send(match m { discord::Out::State(s) => Msg::Voice(s), discord::Out::Face(k, p) => Msg::Crest(k, p) })));
+    let (notes_tx, notes_rx) = channel();
+    let o = out.clone();
+    thread(move || notes::run(notes_rx, move |m| o.send(Msg::Notes(m))));
+    let (light, light_rx) = channel();
+    let o = out.clone();
+    thread(move || devices::lights(light_rx, move |l| o.send(Msg::Lights(l))));
     let (foot_tx, foot_rx) = channel();
     let o = out.clone();
     thread(move || {
@@ -100,7 +109,7 @@ pub fn start(h: isize) -> Work {
             }
         }
     });
-    Work { ask, icons, slow, files: files_tx, lueur: lueur_tx, foot: foot_tx, cal: cal_tx, voice, rx, out }
+    Work { ask, icons, slow, files: files_tx, lueur: lueur_tx, foot: foot_tx, cal: cal_tx, voice, notes: notes_tx, light, rx, out }
 }
 
 /// N'envoie une valeur que si elle a changé.
@@ -114,6 +123,7 @@ fn system(rx: Receiver<Ask>, o: Out) {
     let (mut la, mut lm, mut ln, mut lb) = (None, None, None, None);
     let mut ids: Vec<String> = vec![];
     let mut n = 0u32;
+    let mut gpu = None;
     let mut next = Instant::now();
     loop {
         let wait = next.saturating_duration_since(Instant::now());
@@ -124,6 +134,7 @@ fn system(rx: Receiver<Ask>, o: Out) {
                     Ask::Mute(m) => { if let Some(s) = &snd { s.mute(m); } }
                     Ask::AppVol(p, v) => { if let Some(s) = &snd { s.app(&p, Some(v)); } }
                     Ask::AppMute(p) => { if let Some(s) = &snd { s.app(&p, None); } }
+                    Ask::Device(i) => { if let Some(s) = &snd { s.choose(&i); } }
                     Ask::Media(d) => { if let Some(p) = &player { p.act(d); } next = Instant::now() + Duration::from_millis(120); }
                     Ask::Watch(x) => { if x.clips && !w.clips { ids = clips(&o); } w = x; n = 0; next = Instant::now(); }
                     Ask::ClipPut(i) => { if let Some(i) = i.parse::<usize>().ok().and_then(|i| ids.get(i)) { clip::restore(i); } }
@@ -146,10 +157,11 @@ fn system(rx: Receiver<Ask>, o: Out) {
         o.send(Msg::Cpu(st.cpu()));
         let (u, t) = stats::ram();
         o.send(Msg::Ram(u, t));
-        if w.mix || n % 5 == 0 { if let Some(x) = diff(&mut ln, net_m.read()) { o.send(Msg::Net(x)); } }
+        if w.net || n % 5 == 0 { if let Some(x) = diff(&mut ln, net_m.read()) { o.send(Msg::Net(x)); } }
         if n % 10 == 0 { if let Some(b) = diff(&mut lb, stats::battery()) { o.send(Msg::Battery(b)); } }
         if n % 30 == 0 { o.send(Msg::Disks(stats::disks())); }
-        if w.procs && n % 2 == 0 { o.send(Msg::Procs(st.procs())); }
+        if w.procs && n % 2 == 0 { o.send(Msg::Procs(st.procs())); if n == 0 && gpu.is_none() { gpu = devices::GpuMeter::new(); } else if let Some(g) = &gpu { o.send(Msg::Gpu(g.read())); } }
+        if !w.procs { gpu = None; }
         n += 1;
     }
 }
