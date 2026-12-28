@@ -251,8 +251,10 @@ pub fn monitor(ui: &mut Ui, a: &App, c: R) -> f32 {
         let b = r(c.x, y, c.w, 58.);
         ui.card(b);
         ui.c.icon(ic::GRAPHICS_CARD, b.x + 24., b.cy(), 20., t.muted);
-        ui.text(&g.name, r(b.x + 48., b.y + 10., b.w - 120., 18.), Font::Strong, 13., t.ink);
-        ui.text(&format!("Mémoire {} / {}", size(g.used), size(g.total)), r(b.x + 48., b.y + 30., b.w - 120., 18.), Font::Text, 12., t.muted);
+        // une carte sans mémoire à elle : le nom seul
+        let own = g.total > 0.;
+        ui.text(&g.name, r(b.x + 48., b.y + if own { 10. } else { 20. }, b.w - 120., 18.), Font::Strong, 13., t.ink);
+        if own { ui.text(&format!("Mémoire {} / {}", size(g.used.max(0.)), size(g.total)), r(b.x + 48., b.y + 30., b.w - 120., 18.), Font::Text, 12., t.muted); }
         ui.c.text(&format!("{:.0} %", g.load * 100.), r(b.right() - 76., b.y, 62., b.h), Font::Title, 20., t.ink, Al::R);
         y += 58. + S2;
     }
