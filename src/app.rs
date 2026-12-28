@@ -1,0 +1,187 @@
+//! État de la barre et liste des actions. Les panneaux lisent `App` pour se dessiner et renvoient des `Act` ; `control.rs` les exécute.
+use crate::core::{config::*, now::*, time::*};
+use crate::ui::*;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, Settings, Menu(Vec<Item>) }
+/// Ligne de menu : icône, texte, action. `Act::None` : titre.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item { pub icon: char, pub label: String, pub act: Act, pub danger: bool }
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Sl { Volume, Mic, Hue, Mixer(usize) }
+impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Mixer(i) => 10 + i } } }
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Field { Search, Todo, City, Name }
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Act {
+    None, Close,
+    Open(Panel),
+    /// App de la barre, par clé.
+    App(String),
+    Run(String), RunAdmin(String), Reveal(String), OpenUrl(String),
+    Focus(Field), Scroll(u64), Slide(Sl),
+    Pin(String, String), Unpin(String), MoveTo(String, Option<String>), NewFolder(String), Color(String, String), Hue(String), DeleteFolder(String), Rename(String),
+    CloseApp(String), KillApp(String), Window(isize), CloseWindow(isize),
+    Result(usize), Tab(usize),
+    Media(i32), Mute, MicMute, MixMute(usize),
+    Timer(u32), TimerToggle, TimerStop, RingStop,
+    Todo(u64), TodoDel(u64),
+    Month(i32), Day(Day),
+    Clip(usize), ClipClear, Kill(u32),
+    Set(&'static str, String), Tile(usize), TileMove(usize, i32),
+    Desktop, TaskView, Notifs, Lock, Sleep, Restart, Shutdown, Quit, ThemeWin,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Win { pub hwnd: isize, pub key: String, pub exe: String, pub title: String, pub min: bool, pub screen: isize }
+#[derive(Clone, Debug, PartialEq)]
+pub enum Slot { App { key: String, path: String, name: String, pinned: bool }, Folder(Folder) }
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Todo { pub id: u64, pub text: String, pub due: Option<Day>, pub min: Option<u32>, pub done: bool, #[serde(default)] pub rung: bool }
+#[derive(Clone, Default, PartialEq)]
+pub struct Media { pub title: String, pub artist: String, pub app: String, pub playing: bool, pub pos: f32, pub dur: f32, pub prev: bool, pub next: bool }
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Audio { pub vol: f32, pub mute: bool, pub name: String, pub mic: f32, pub mic_mute: bool, pub mic_name: String, pub mix: Vec<Mix> }
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Mix { pub pid: u32, pub name: String, pub path: String, pub vol: f32, pub mute: bool }
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Net { pub on: bool, pub wifi: bool, pub bars: u8, pub name: String, pub down: f64, pub up: f64 }
+#[derive(Clone, Default)]
+pub struct Stats { pub cpu: f32, pub ram: f32, pub ram_used: f64, pub ram_total: f64, pub cpu_hist: Vec<f32>, pub ram_hist: Vec<f32>, pub disks: Vec<(String, f64, f64)>, pub procs: Vec<Proc> }
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Proc { pub pid: u32, pub name: String, pub path: String, pub ram: f64, pub cpu: f32 }
+#[derive(Clone, Default, Debug)]
+pub struct Weather { pub temp: f32, pub feels: f32, pub code: u32, pub day: bool, pub hours: Vec<(u32, f32, u32)>, pub days: Vec<(Day, f32, f32, u32)> }
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Account { pub name: String, pub plan: String, pub limits: Vec<Limit>, pub error: String }
+/// Limite d'IA : libellé, part utilisée (0 à 1), secondes avant la remise à zéro et durée totale de la période.
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Limit { pub label: String, pub used: f32, pub reset: i64, pub span: i64 }
+#[derive(Clone)]
+pub enum Clip { Text(String), Image(Rc<Img>) }
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Found { App { name: String, path: String }, File { name: String, dir: String, folder: bool }, Calc(String), Timer(u32), Web(String), Todo(String) }
+
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Timer { pub total: u32, pub left: f32, pub on: bool }
+
+pub struct App {
+    pub cfg: Config,
+    pub dark_win: bool,
+    pub wall: Option<C>,
+    pub now: Now,
+    pub slots: Vec<Slot>,
+    pub wins: Vec<Win>,
+    pub active: isize,
+    pub flash: Vec<String>,
+    pub icons: HashMap<String, Option<Rc<Img>>>,
+    /// Icônes demandées pendant le dessin, chargées ensuite par le fil de fond.
+    pub want: std::cell::RefCell<Vec<String>>,
+    pub hop: HashMap<String, (f32, usize)>,
+    pub audio: Audio, pub vol_until: f32,
+    pub net: Net, pub battery: Option<(u8, bool)>,
+    pub stats: Stats,
+    pub media: Option<Media>, pub art: Option<Rc<Img>>,
+    pub weather: Option<Weather>,
+    pub accounts: Vec<Account>,
+    pub clips: Option<Vec<Clip>>,
+    pub todos: Vec<Todo>,
+    pub timer: Timer, pub ring: Option<String>,
+    pub pick: Option<(Topic, f32)>,
+    pub index: Vec<(String, String)>,
+    pub search: Edit, pub found: Vec<Found>, pub sel: usize, pub no_everything: bool,
+    pub todo: Edit, pub city: Edit, pub rename: Edit, pub focus: Option<Field>,
+    pub month: Day, pub day: Day,
+    pub tab: usize,
+    /// Secondes depuis le lancement.
+    pub clock: f32,
+    pub hue: Option<String>,
+    /// App qu'on fait glisser : identifiant et position de la souris.
+    pub drag: Option<(String, f32)>,
+    /// Dernières fenêtres actives, la plus récente à la fin.
+    pub recent: Vec<isize>,
+    /// AyBar 1 tourne : on ne touche pas à la barre de Windows.
+    pub v1: bool,
+}
+impl App {
+    pub fn new(cfg: Config) -> App {
+        App {
+            cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
+            audio: Default::default(), vol_until: -1., net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
+            todos: vec![], timer: Default::default(), ring: None, pick: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
+            focus: None, month: Default::default(), day: Default::default(), tab: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false,
+        }
+    }
+    pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }
+    pub fn theme(&self) -> Theme { theme(self.dark(), &self.cfg.accent, self.wall) }
+    pub fn fx(&self) -> Fx { match self.cfg.fx.as_str() { "calme" => Fx::Calm, "aucun" => Fx::Off, _ => Fx::Full } }
+    pub fn icon(&self, path: &str) -> Option<Rc<Img>> {
+        match self.icons.get(path) { Some(i) => i.clone(), None => { let mut w = self.want.borrow_mut(); if !w.iter().any(|p| p == path) { w.push(path.into()); } None } }
+    }
+    /// Programmes d'un dossier, sous-dossiers compris.
+    pub fn keys_in(f: &Folder) -> Vec<String> { let mut l = vec![]; crate::bar::flat(&f.apps, &mut l); l.iter().map(|x| crate::sys::apps::key_of(&x.path)).collect() }
+    /// Rangée d'apps : épingles et dossiers, puis apps ouvertes qui ne sont rangées nulle part.
+    pub fn rebuild(&mut self) {
+        let mut o: Vec<Slot> = self.cfg.pins.iter().map(|p| match p {
+            Pin::App(x) => Slot::App { key: crate::sys::apps::key_of(&x.path), path: x.path.clone(), name: x.name.clone(), pinned: true },
+            Pin::Folder(f) => Slot::Folder(f.clone()),
+        }).collect();
+        // même programme sous deux chemins (raccourci et exécutable, dossier de version) : relié par son nom de fichier
+        let file = |k: &str| k.rsplit('\\').next().unwrap_or(k).to_string();
+        let mut known: Vec<String> = o.iter().flat_map(|s| match s { Slot::App { key, .. } => vec![key.clone()], Slot::Folder(f) => App::keys_in(f) }).collect();
+        for w in &mut self.wins { if !known.contains(&w.key) { if let Some(k) = known.iter().find(|k| k.ends_with(".exe") && file(k) == file(&w.key)) { w.key = k.clone(); } } }
+        // ordre d'arrivée gardé pour les apps non épinglées
+        let old: Vec<String> = self.slots.iter().filter_map(|s| if let Slot::App { key, pinned: false, .. } = s { Some(key.clone()) } else { None }).collect();
+        let mut free: Vec<&Win> = self.wins.iter().filter(|w| !known.contains(&w.key)).collect();
+        free.sort_by_key(|w| old.iter().position(|k| *k == w.key).unwrap_or(usize::MAX));
+        for w in free {
+            if known.contains(&w.key) { continue; }
+            known.push(w.key.clone());
+            let name = self.index.iter().find(|x| x.1.eq_ignore_ascii_case(&w.exe)).map(|x| x.0.clone()).unwrap_or_else(|| if w.exe.starts_with("shell:") { w.title.clone() } else { crate::sys::stats::nice(&w.exe) });
+            o.push(Slot::App { key: w.key.clone(), path: w.exe.clone(), name, pinned: false });
+        }
+        self.slots = o;
+    }
+    pub fn wins_of(&self, key: &str) -> Vec<&Win> { self.wins.iter().filter(|w| w.key == key).collect() }
+    pub fn late(&self, t: &Todo) -> bool { !t.done && t.due.is_some_and(|d| d < self.now.day || (d == self.now.day && t.min.is_some_and(|m| m < self.now.min))) }
+    pub fn open_todos(&self) -> Vec<&Todo> {
+        let mut l: Vec<&Todo> = self.todos.iter().filter(|t| !t.done).collect();
+        l.sort_by_key(|t| (t.due.is_none(), t.due, t.min.unwrap_or(1440), t.id));
+        l
+    }
+    /// Prochaine tâche datée avec une heure : minutes restantes.
+    pub fn next(&self) -> Option<(&Todo, i64)> {
+        self.todos.iter().filter(|t| !t.done).filter_map(|t| Some((t, (t.due?.num() - self.now.day.num()) * 1440 + t.min? as i64 - self.now.min as i64))).filter(|x| x.1 >= -5).min_by_key(|x| x.1)
+    }
+    pub fn topics(&self) -> Vec<Topic> {
+        rank(&Facts {
+            ringing: self.ring.is_some(), volume: self.clock < self.vol_until,
+            timer: (self.timer.total > 0).then_some((self.timer.left.ceil() as u32, self.timer.on)),
+            next: self.next().map(|n| n.1), playing: self.media.as_ref().is_some_and(|m| m.playing), late: self.todos.iter().any(|t| self.late(t)),
+        })
+    }
+    pub fn topic(&self) -> Topic {
+        let l = self.topics();
+        match self.pick { Some((t, until)) if self.clock < until && l.contains(&t) && !matches!(l[0], Topic::Ring | Topic::Volume) => t, _ => l[0] }
+    }
+    pub fn greet(&self) -> &'static str { match self.now.min / 60 { 5..=17 => "Bonjour", _ => "Bonsoir" } }
+}
+pub fn clock(s: u32) -> String { if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) } }
+pub fn size(b: f64) -> String {
+    let (v, u) = if b >= 1e12 { (b / 1e12, "To") } else if b >= 1e9 { (b / 1e9, "Go") } else if b >= 1e6 { (b / 1e6, "Mo") } else { (b / 1e3, "Ko") };
+    if v < 10. { format!("{v:.1} {u}").replace('.', ",") } else { format!("{v:.0} {u}") }
+}
+pub fn wx_icon(code: u32, day: bool) -> char {
+    use icons::*;
+    match code { 0 | 1 => if day { SUN } else { MOON }, 2 => if day { CLOUD_SUN } else { CLOUD_MOON }, 3 => CLOUD, 45 | 48 => CLOUD_FOG, 71..=77 | 85 | 86 => CLOUD_SNOW, 95.. => CLOUD_LIGHTNING, _ => CLOUD_RAIN }
+}
+pub fn wx_label(code: u32) -> &'static str {
+    match code { 0 => "Ciel dégagé", 1 => "Plutôt dégagé", 2 => "Éclaircies", 3 => "Couvert", 45 | 48 => "Brouillard", 51..=57 => "Bruine", 61..=67 => "Pluie", 71..=77 => "Neige", 80..=82 => "Averses", 85 | 86 => "Averses de neige", 95.. => "Orage", _ => "" }
+}

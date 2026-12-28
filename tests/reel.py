@@ -1,0 +1,120 @@
+"""Essai sur un vrai Windows (GitHub Actions) : AyBar remplace la barre, on clique, on tape, on le tue, on mesure.
+Ne pas lancer sur un poste utilisé : la souris et le clavier sont pris."""
+import ctypes, json, os, subprocess, sys, time
+from ctypes import wintypes
+from pathlib import Path
+import psutil
+from PIL import ImageGrab
+
+EXE, OUT = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+OUT.mkdir(parents=True, exist_ok=True)
+u = ctypes.windll.user32
+u.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+DIR = OUT / 'reglages'; DIR.mkdir(exist_ok=True)
+ZONES = OUT / 'zones.txt'
+W = os.environ['WINDIR']
+PIN = lambda n, p: {'type': 'app', 'name': n, 'path': p}
+CFG = {'mode': 'clair', 'replace': True, 'pins': [
+    {'type': 'folder', 'id': 'outils', 'name': 'Outils', 'color': '#3478f6', 'apps': [PIN('Terminal', W + r'\System32\cmd.exe'), PIN('Regedit', W + r'\regedit.exe')]},
+    PIN('Explorateur', W + r'\explorer.exe'), PIN('WordPad', W + r'\System32\charmap.exe')]}
+(DIR / 'reglages.json').write_text(json.dumps(CFG), encoding='utf8')
+ENV = {**os.environ, 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)}
+bad = []
+
+def check(name, ok, info=''):
+    print(('✓ ' if ok else '✗ ') + name + (f'   {info}' if info and not ok else ''), flush=True)
+    if not ok: bad.append(name)
+def until(f, s=6):
+    end = time.time() + s
+    while time.time() < end:
+        try:
+            if v := f(): return v
+        except OSError: pass
+        time.sleep(0.1)
+    return False
+def tray(): h = u.FindWindowW('Shell_TrayWnd', None); return bool(h and u.IsWindowVisible(h))
+def zones(): return [l.split('\t') for l in ZONES.read_text(encoding='utf8').splitlines()]
+def zone(act, where=None):
+    for n, a, x, y in zones():
+        if a.startswith(act) and (where is None or n == where): return int(x), int(y)
+def move(x, y): u.SetCursorPos(x, y); u.mouse_event(1, 1, 0, 0, 0); u.mouse_event(1, -1 & 0xffffffff, 0, 0, 0); time.sleep(0.12)
+def click(p, right=False):
+    move(*p); d, up = (8, 16) if right else (2, 4)
+    u.mouse_event(d, 0, 0, 0, 0); time.sleep(0.05); u.mouse_event(up, 0, 0, 0, 0); time.sleep(0.7)
+def key(*k):
+    for v in k: u.keybd_event(v, 0, 0, 0)
+    for v in reversed(k): u.keybd_event(v, 0, 2, 0)
+    time.sleep(0.08)
+def text(s):
+    for c in s: v = u.VkKeyScanW(ord(c)); key(*([16] if v >> 8 & 1 else []), v & 255)
+def shot(n): ImageGrab.grab().save(OUT / f'{n}.png')
+def panel(): return any(z[0] == 'panneau' for z in zones())
+def close(): key(27); time.sleep(0.6); (key(27), time.sleep(0.6)) if panel() else None
+
+def start(): return subprocess.Popen([str(EXE)], env=ENV)
+p = start()
+check('la barre apparaît', until(lambda: zone('Open(Start)', 'barre'), 15))
+time.sleep(3)
+check('la barre de Windows est cachée', not tray())
+shot('01-barre')
+for i, (act, name) in enumerate([('Open(Start)', 'demarrer'), ('Open(Folder', 'dossier'), ('Open(Now)', 'moment'), ('Open(Monitor)', 'ressources'), ('Open(System)', 'systeme'), ('Open(Agenda)', 'agenda'), ('Open(Ai)', 'ia')]):
+    z = zone(act, 'barre')
+    click(z); time.sleep(0.6)
+    check(f'panneau {name} ouvert', until(panel, 3))
+    shot(f'{i + 2:02}-{name}')
+    click(z)
+    check(f'panneau {name} refermé par le même clic', until(lambda: not panel(), 3))
+# recherche : calcul, puis app
+click(zone('Open(Start)', 'barre')); text('12*3'); time.sleep(0.6); shot('10-calcul'); key(13); time.sleep(0.5)
+clip = subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard'], capture_output=True, text=True).stdout.strip()
+check('calcul copié avec Entrée', clip == '36', clip)
+# tâche en français
+click(zone('Open(Now)', 'barre')); click(zone('Focus(Todo)')); text('Dentiste demain 15h'); time.sleep(0.4); shot('11-tache'); key(13); time.sleep(0.9); close()
+todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
+check('tâche datée enregistrée', len(todo) == 1 and todo[0]['text'] == 'Dentiste' and todo[0]['min'] == 900, todo)
+# couleur de dossier
+click(zone('Open(Folder', 'barre')); click(zone('Color("outils", "#9b5de5")')); time.sleep(0.8); shot('12-couleur'); close()
+check('couleur du dossier enregistrée', '#9b5de5' in (DIR / 'reglages.json').read_text(encoding='utf8'))
+# apps : lancer, aperçu, réduire, remontrer
+app = lambda: zone('App("' + (W + r'\System32\charmap.exe').lower().replace('\\', '\\\\'), 'barre')
+def charmap():
+    h = u.FindWindowW(None, 'Character Map') or u.FindWindowW('MyUGrid', None)
+    if not h: h = next((w for w in tops() if exe(w).endswith('charmap.exe')), 0)
+    return h
+def tops():
+    l = []; F = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    u.EnumWindows(F(lambda h, _: (l.append(h) if u.IsWindowVisible(h) else None) or True), 0); return l
+def exe(h):
+    d = wintypes.DWORD(); u.GetWindowThreadProcessId(h, ctypes.byref(d))
+    try: return psutil.Process(d.value).exe().lower()
+    except Exception: return ''
+click(app())
+check('une app se lance', until(charmap, 8)); time.sleep(1.2)
+h = charmap(); move(*app()); time.sleep(1.0); shot('13-apercu')
+check('aperçu de la fenêtre', any(z[0] == 'bulle' for z in zones()))
+click(app()); check('un clic la réduit', until(lambda: u.IsIconic(h), 3))
+click(app()); check('un autre la ramène', until(lambda: not u.IsIconic(h) and u.GetForegroundWindow() == h, 3))
+click(app(), right=True); check('menu du clic droit', panel()); shot('14-menu'); close()
+u.ShowWindow(h, 3); time.sleep(1.6); shot('15-agrandie')
+r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r))
+u.ShowWindow(h, 9); u.PostMessageW(h, 16, 0, 0); time.sleep(1)
+# mesure au repos
+move(600, 300); time.sleep(4)
+q = psutil.Process(p.pid)
+for i in range(3):
+    a = q.cpu_times(); t = time.time(); time.sleep(15); b = q.cpu_times()
+    m = q.memory_full_info()
+    print(f'MESURE aybar2 #{i + 1} : privé {m.private / 1e6:.1f} Mo, occupé à lui seul {m.uss / 1e6:.1f} Mo, occupé {m.rss / 1e6:.1f} Mo, processeur {(b.user + b.system - a.user - a.system) / (time.time() - t) * 100:.2f} % d\'un cœur, exe {EXE.stat().st_size / 1e6:.2f} Mo', flush=True)
+check('toujours en marche', p.poll() is None)
+# arrêt brutal : le gardien rend la barre de Windows
+p.kill(); check('tué : la barre de Windows revient', until(tray, 6)); shot('16-apres-arret')
+p = start(); until(lambda: not tray(), 12); time.sleep(2)
+check('relancé : barre cachée de nouveau', not tray())
+click(zone('Open(Agenda)', 'barre'), right=True); shot('17-menu-barre'); z = zone('Quit', 'panneau')
+check('menu de la barre', z)
+if z: click(z)
+check('quitter : AyBar s\'arrête', until(lambda: p.poll() is not None, 5)); check('quitter : la barre de Windows revient', until(tray, 5))
+if p.poll() is None: p.kill()
+log = (DIR / 'aybar.log').read_text(encoding='utf8'); print(log)
+check('journal sans erreur', 'ERREUR' not in log)
+print(f'{len(bad)} échec(s)'); sys.exit(bool(bad))

@@ -1,0 +1,7 @@
+//! Logique sans fenêtre ni appel Windows : tout est testé par `cargo test`.
+pub mod calc;
+pub mod config;
+pub mod now;
+pub mod quick;
+pub mod search;
+pub mod time;

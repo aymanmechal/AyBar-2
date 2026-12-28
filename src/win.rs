@@ -1,0 +1,295 @@
+//! Fenêtres et boucle principale. Les messages de Windows ne font que remplir une file (`Ev`) ; tout est traité ensuite, au même
+//! endroit : jamais de traitement au milieu d'un autre.
+use crate::app::*;
+use crate::control::Core;
+use crate::sys::{log, text, windows as wins};
+use crate::ui::*;
+use crate::{bar, panels};
+use std::cell::RefCell;
+use std::time::Instant;
+use windows::core::*;
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::{Dwm::*, Gdi::*};
+use windows::Win32::System::{LibraryLoader::GetModuleHandleW, Threading::*};
+use windows::Win32::UI::Accessibility::*;
+use windows::Win32::UI::{Controls::WM_MOUSELEAVE, HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*};
+
+#[derive(Clone, Debug)]
+pub enum Ev {
+    Move(isize, f32, f32), Leave(isize), Down(isize), Up(isize, u8, f32, f32), Wheel(isize, f32), Char(char), Key(u16), Blur(isize),
+    Wins, Front, Flash(isize), Work, Screens, Theme, Wake, Drop(isize, f32, Vec<String>), TaskbarBack, End,
+}
+thread_local! {
+    static Q: RefCell<Vec<Ev>> = const { RefCell::new(vec![]) };
+    static SHELL: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((0, 0)) };
+}
+fn push(e: Ev) { Q.with_borrow_mut(|q| q.push(e)); }
+
+unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    let id = h.0 as isize;
+    let xy = || ((l.0 & 0xffff) as i16 as f32, (l.0 >> 16 & 0xffff) as i16 as f32);
+    let (hook, bar) = SHELL.get();
+    match m {
+        WM_MOUSEMOVE => {
+            let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0 };
+            let _ = TrackMouseEvent(&mut t);
+            push(Ev::Move(id, xy().0, xy().1));
+        }
+        WM_MOUSELEAVE => push(Ev::Leave(id)),
+        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => { SetCapture(h); push(Ev::Down(id)); }
+        WM_LBUTTONUP => { let _ = ReleaseCapture(); push(Ev::Up(id, 0, xy().0, xy().1)); }
+        WM_RBUTTONUP => push(Ev::Up(id, 1, xy().0, xy().1)),
+        WM_MBUTTONUP => push(Ev::Up(id, 2, xy().0, xy().1)),
+        WM_MOUSEWHEEL => push(Ev::Wheel(id, (w.0 >> 16 & 0xffff) as i16 as f32 / 120.)),
+        WM_CHAR => { if let Some(c) = char::from_u32(w.0 as u32) { push(Ev::Char(c)); } return LRESULT(0); }
+        WM_KEYDOWN => { push(Ev::Key(w.0 as u16)); return LRESULT(0); }
+        WM_ACTIVATE if w.0 & 0xffff == 0 => push(Ev::Blur(id)),
+        WM_MOUSEACTIVATE => { if WINDOW_EX_STYLE(GetWindowLongW(h, GWL_EXSTYLE) as u32).contains(WS_EX_NOACTIVATE) { return LRESULT(MA_NOACTIVATE as isize); } }
+        WM_DROPFILES => {
+            let d = HDROP(w.0 as _);
+            let n = DragQueryFileW(d, u32::MAX, None);
+            let l = (0..n).map(|i| { let mut b = [0u16; 1024]; DragQueryFileW(d, i, Some(&mut b)); text(&b) }).collect();
+            let mut p = POINT::default();
+            let _ = DragQueryPoint(d, &mut p);
+            DragFinish(d);
+            push(Ev::Drop(id, p.x as f32, l));
+            return LRESULT(0);
+        }
+        WM_APP => push(Ev::Work),
+        WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Screens),
+        WM_SETTINGCHANGE => push(Ev::Theme),
+        WM_POWERBROADCAST if w.0 == 7 || w.0 == 18 => push(Ev::Wake),
+        WM_QUERYENDSESSION => return LRESULT(1),
+        WM_ENDSESSION | WM_CLOSE => { push(Ev::End); return LRESULT(0); }
+        WM_ERASEBKGND => return LRESULT(1),
+        _ if m == hook && m != 0 => { if w.0 & 0x7fff == 6 { push(Ev::Flash(l.0)); } }
+        _ if m == bar && m != 0 => push(Ev::TaskbarBack),
+        _ => return DefWindowProcW(h, m, w, l),
+    }
+    LRESULT(0)
+}
+unsafe extern "system" fn seen(_: HWINEVENTHOOK, e: u32, _h: HWND, obj: i32, child: i32, _: u32, _: u32) {
+    if obj != 0 || child != 0 { return; }
+    push(if e == EVENT_SYSTEM_FOREGROUND { Ev::Front } else { Ev::Wins });
+}
+
+pub fn create(class: PCWSTR, ex: WINDOW_EX_STYLE) -> Option<HWND> {
+    unsafe { CreateWindowExW(ex, class, w!("AyBar 2"), WS_POPUP, 0, 0, 1, 1, None, None, Some(GetModuleHandleW(None).ok()?.into()), None).ok() }
+}
+/// Envoie l'image à l'écran, à la position (x, y) en pixels.
+pub fn present(h: HWND, c: &Canvas, x: i32, y: i32, ph: i32, alpha: f32) {
+    unsafe {
+        let b = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: (alpha.clamp(0., 1.) * 255.) as u8, AlphaFormat: AC_SRC_ALPHA as u8, ..Default::default() };
+        let _ = UpdateLayeredWindow(h, None, Some(&POINT { x, y }), Some(&SIZE { cx: c.pw, cy: ph.min(c.ph) }), Some(c.dc), Some(&POINT::default()), COLORREF(0), Some(&b), ULW_ALPHA);
+    }
+}
+
+/// Une fenêtre dessinée : barre, panneau ou infobulle.
+pub struct View { pub h: HWND, pub c: Option<Canvas>, pub m: Mem, pub mouse: Option<(f32, f32)>, pub down: bool, pub hits: Vec<Hit>, pub dirty: bool, pub busy: bool, pub scale: f32, pub last: Instant }
+impl View {
+    pub fn new(h: HWND, scale: f32) -> View { View { h, c: None, m: Mem::default(), mouse: None, down: false, hits: vec![], dirty: true, busy: false, scale, last: Instant::now() } }
+    pub fn at(&self, p: (f32, f32)) -> Option<&Hit> { self.hits.iter().rev().filter(|h| !matches!(h.act, Act::Scroll(_))).find(|h| h.r.has(p)) }
+    fn dt(&mut self) -> f32 { let d = if self.busy { self.last.elapsed().as_secs_f32() } else { 0.008 }; self.last = Instant::now(); d }
+}
+impl Drop for View { fn drop(&mut self) { unsafe { let _ = DestroyWindow(self.h); } } }
+
+pub struct Bar { pub v: View, pub mon: isize, pub screen: RECT, pub work: RECT, pub full: bool, pub hidden: bool, pub away: bool, pub reserved: bool, pub r: R }
+/// Panneau ouvert. `x` : centre de la tuile, en pixels de l'écran.
+pub struct Pop { pub v: View, pub p: Panel, pub x: i32, pub bar: usize, pub height: f32, pub closing: bool, pub since: Instant }
+/// Bulle au-dessus d'une tuile : son nom, ou les aperçus des fenêtres d'une app.
+pub struct Tip { pub v: View, pub text: String, pub key: String, pub thumbs: Vec<isize>, pub x: i32, pub bar: usize }
+/// Marge transparente autour des panneaux, pour l'ombre.
+pub const M: f32 = 26.;
+
+pub fn screens(all: bool) -> Vec<(isize, RECT, RECT, bool, f32)> {
+    unsafe extern "system" fn each(m: HMONITOR, _: HDC, _: *mut RECT, l: LPARAM) -> BOOL { (*(l.0 as *mut Vec<HMONITOR>)).push(m); TRUE }
+    let mut l: Vec<HMONITOR> = vec![];
+    unsafe { let _ = EnumDisplayMonitors(None, None, Some(each), LPARAM(&mut l as *mut _ as isize)); }
+    let mut o: Vec<_> = l.into_iter().filter_map(|m| unsafe {
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(m, &mut i).as_bool() { return None; }
+        let (mut dx, mut dy) = (96, 96);
+        let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
+        Some((m.0 as isize, i.rcMonitor, i.rcWork, i.dwFlags & 1 == 1, dx as f32 / 96.))
+    }).collect();
+    o.sort_by_key(|s| !s.3);
+    if !all { o.truncate(1); }
+    o
+}
+
+/// Essais automatiques (`AYBAR_ZONES=fichier`) : zones cliquables en pixels de l'écran.
+fn zones(core: &Core) {
+    let Some(f) = std::env::var_os("AYBAR_ZONES") else { return };
+    let mut o = String::new();
+    let views = core.bars.iter().map(|b| ("barre", &b.v)).chain(core.pop.iter().map(|p| ("panneau", &p.v))).chain(core.tip.iter().map(|t| ("bulle", &t.v)));
+    for (n, v) in views {
+        let mut w = RECT::default();
+        unsafe { let _ = GetWindowRect(v.h, &mut w); }
+        for h in &v.hits { o += &format!("{n}\t{:?}\t{}\t{}\n", h.act, w.left + (h.r.cx() * v.scale) as i32, w.top + (h.r.cy() * v.scale) as i32); }
+    }
+    let t = std::path::PathBuf::from(&f).with_extension("tmp");
+    if std::fs::write(&t, o).is_ok() { let _ = std::fs::rename(t, f); }
+}
+
+impl Core {
+    /// Dessine ce qui a changé. Vrai s'il reste une animation en cours.
+    pub fn frame(&mut self) -> bool {
+        let mut busy = false;
+        let (th, fx) = (self.a.theme(), self.a.fx());
+        for b in &mut self.bars {
+            if b.hidden || !(b.v.dirty || b.v.busy) { continue; }
+            let s = b.v.scale;
+            let (w, h) = ((b.screen.right - b.screen.left) as f32 / s, bar::window_h(&self.a.cfg.size));
+            if b.v.c.as_ref().is_none_or(|c| c.scale != s || c.ph != (h * s).ceil() as i32 || c.pw != (w * s).ceil() as i32) { b.v.c = Canvas::new(&self.g, w, h, s).ok(); }
+            let dt = b.v.dt();
+            let v = &mut b.v;
+            let Some(c) = v.c.as_mut() else { continue };
+            c.begin();
+            let mut u = Ui::new(c, th, &mut v.m, v.mouse, v.down, dt, fx);
+            b.r = bar::draw(&mut u, &self.a, w, b.full, b.away);
+            let (hits, bz) = (std::mem::take(&mut u.hits), u.busy);
+            c.end();
+            (v.hits, v.busy, v.dirty) = (hits, bz, false);
+            // tant que la barre de Windows est là, on se pose juste au-dessus
+            let zone = if self.a.cfg.replace { b.screen } else { b.work };
+            let y = if self.a.cfg.top { zone.top } else { zone.bottom - c.ph };
+            present(v.h, c, b.screen.left, y, c.ph, 1.);
+            busy |= bz;
+        }
+        let gone = self.pop.as_mut().is_some_and(|p| {
+            if !(p.v.dirty || p.v.busy || p.closing) { return false; }
+            let b = &self.bars[p.bar.min(self.bars.len() - 1)];
+            let s = p.v.scale;
+            let w = panels::width(&p.p);
+            if p.v.c.is_none() { p.v.c = Canvas::new(&self.g, w + 2. * M, 780. + 2. * M, s).ok(); }
+            let dt = p.v.dt();
+            let v = &mut p.v;
+            let Some(c) = v.c.as_mut() else { return true };
+            let (mut open, mut bz) = (0., false);
+            for turn in 0..3 { // la hauteur dépend du contenu : redessiné si elle a changé
+                c.begin();
+                let mut u = Ui::new(c, th, &mut v.m, v.mouse.map(|m| (m.0 - M, m.1 - M)), v.down, if turn == 0 { dt } else { 0. }, fx);
+                u.seed(1, 0.);
+                open = u.spring(1, if p.closing { 0. } else { 1. }, if p.closing { 46. } else { 30. }, if p.closing { 0. } else { 0.18 });
+                let old = p.height;
+                let mut h = old;
+                let t = u.t;
+                u.moved((M, M), |u| { u.c.shadow(r(0., 0., w, old), R_WIN, t.shadow, 20., 6.); h = panels::draw(u, &self.a, &p.p, old); });
+                p.height = h;
+                v.hits = std::mem::take(&mut u.hits);
+                bz = u.busy;
+                c.end();
+                if (h - old).abs() < 0.5 { break; }
+            }
+            (v.busy, v.dirty) = (bz, false);
+            let (pw, ph) = (c.pw, ((p.height + 2. * M) * s).ceil() as i32);
+            let m = (M * s) as i32;
+            let edge = (8. * s) as i32;
+            let x = (p.x - pw / 2).clamp(b.work.left + edge - m, (b.work.right - edge - pw + m).max(b.work.left));
+            let bar_h = ((bar::height(&self.a.cfg.size) + if b.full { 0. } else { bar::GAP } + 8.) * s) as i32;
+            let zone = if self.a.cfg.replace { b.screen } else { b.work };
+            let slide = ((1. - open) * 14. * s) as i32;
+            let y = if self.a.cfg.top { zone.top + bar_h - m - slide } else { zone.bottom - bar_h - ph + m + slide };
+            present(v.h, c, x, y, ph, open * 1.4);
+            busy |= bz || p.closing;
+            p.closing && (open < 0.03 || fx == Fx::Off)
+        });
+        if gone { self.pop = None; }
+        if let Some(t) = &mut self.tip {
+            if t.v.dirty { let b = &self.bars[t.bar.min(self.bars.len() - 1)]; draw_tip(t, b, &self.g, &self.a); }
+        }
+        busy
+    }
+}
+pub const THUMB: (f32, f32) = (208., 124.);
+fn draw_tip(t: &mut Tip, b: &Bar, g: &std::rc::Rc<Gfx>, a: &App) {
+    let s = t.v.scale;
+    let th = a.theme();
+    let n = t.thumbs.len();
+    let (w, h) = if n == 0 { (g.measure(&t.text, Font::Strong, 12.5).min(420.) + 26., 32.) } else { (n as f32 * (THUMB.0 + 10.) + 10., THUMB.1 + 46.) };
+    let Ok(mut c) = Canvas::new(g, w, h, s) else { return };
+    c.begin();
+    let mut hits = vec![];
+    {
+        let mut u = Ui::new(&mut c, th, &mut t.v.m, t.v.mouse, t.v.down, 0.05, Fx::Off);
+        u.c.rect(r(0., 0., w, h), if n == 0 { R_CTL } else { 0. }, if n == 0 { th.ink } else { th.bg });
+        if n == 0 { u.c.text(&t.text, r(13., 0., w - 26., h), Font::Strong, 12.5, th.bg, Al::L); }
+        for (i, id) in t.thumbs.iter().enumerate() {
+            let k = r(10. + i as f32 * (THUMB.0 + 10.), 8., THUMB.0, THUMB.1 + 30.);
+            let hot = u.hot(k);
+            if hot || *id == a.active { u.c.rect(k.pad(-4., -3.), R_CTL, th.accent_soft.a(if hot { 1. } else { 0.55 })); }
+            let title = a.wins.iter().find(|w| w.hwnd == *id).map(|w| w.title.clone()).unwrap_or_default();
+            u.text(&title, r(k.x + 4., k.y, k.w - 36., 26.), Font::Strong, 12.5, th.ink);
+            u.c.rect(r(k.x, k.y + 28., THUMB.0, THUMB.1), 6., th.sunk);
+            u.hit(k, Act::Window(*id));
+            u.icon_btn(r(k.right() - 26., k.y, 26., 26.), icons::X, "Fermer la fenêtre", Act::CloseWindow(*id));
+        }
+        hits.append(&mut u.hits);
+    }
+    c.end();
+    let m = (8. * s) as i32;
+    let x = (t.x - c.pw / 2).clamp(b.work.left + m, (b.work.right - c.pw - m).max(b.work.left));
+    let zone = if a.cfg.replace { b.screen } else { b.work };
+    let off = ((bar::height(&a.cfg.size) + if b.full { 0. } else { bar::GAP } + if n == 0 { 16. } else { 8. }) * s) as i32;
+    let y = if a.cfg.top { zone.top + off } else { zone.bottom - off - c.ph };
+    unsafe {
+        if n == 0 { present(t.v.h, &c, x, y, c.ph, 1.); let _ = ShowWindow(t.v.h, SW_SHOWNOACTIVATE); }
+        else {
+            let _ = SetWindowPos(t.v.h, Some(HWND_TOPMOST), x, y, c.pw, c.ph, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            let dc = GetDC(Some(t.v.h));
+            let _ = BitBlt(dc, 0, 0, c.pw, c.ph, Some(c.dc), 0, 0, SRCCOPY);
+            ReleaseDC(Some(t.v.h), dc);
+        }
+    }
+    (t.v.hits, t.v.dirty) = (hits, false);
+    t.v.c = Some(c);
+}
+/// Fenêtre d'aperçus : miniatures vivantes fournies par Windows.
+pub fn thumbs(t: &mut Tip) -> Vec<isize> {
+    let s = t.v.scale;
+    t.thumbs.iter().enumerate().filter_map(|(i, id)| unsafe {
+        let th = DwmRegisterThumbnail(t.v.h, wins::hw(*id)).ok()?;
+        let sz = DwmQueryThumbnailSourceSize(th).unwrap_or(SIZE { cx: 16, cy: 9 });
+        let k = (THUMB.0 / sz.cx.max(1) as f32).min(THUMB.1 / sz.cy.max(1) as f32);
+        let (w, h) = (sz.cx as f32 * k, sz.cy as f32 * k);
+        let (x, y) = (10. + i as f32 * (THUMB.0 + 10.) + (THUMB.0 - w) / 2., 36. + (THUMB.1 - h) / 2.);
+        let p = DWM_THUMBNAIL_PROPERTIES { dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_SOURCECLIENTAREAONLY, fVisible: TRUE, fSourceClientAreaOnly: FALSE, rcDestination: RECT { left: (x * s) as i32, top: (y * s) as i32, right: ((x + w) * s) as i32, bottom: ((y + h) * s) as i32 }, ..Default::default() };
+        DwmUpdateThumbnailProperties(th, &p).ok()?;
+        Some(th)
+    }).collect()
+}
+
+pub fn run(try_only: bool) -> Result<()> {
+    unsafe {
+        // une seule barre à la fois
+        let one = CreateMutexW(None, false, w!("AyBar2.une.seule"))?;
+        if GetLastError() == ERROR_ALREADY_EXISTS { let _ = CloseHandle(one); return Ok(()); }
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let _ = windows::Win32::System::Ole::OleInitialize(None);
+        let i = GetModuleHandleW(None)?;
+        for (n, st) in [(w!("AyBar2"), CS_DBLCLKS), (w!("AyBar2Apercu"), CS_DROPSHADOW)] {
+            RegisterClassW(&WNDCLASSW { style: st, lpfnWndProc: Some(proc), hInstance: i.into(), lpszClassName: n, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() });
+        }
+        let hub = create(w!("AyBar2"), WS_EX_TOOLWINDOW).ok_or(Error::empty())?; // jamais montrée : reçoit les messages de Windows
+        let _ = RegisterShellHookWindow(hub);
+        SHELL.set((RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated"))));
+        for (a, b) in [(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND), (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND), (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND), (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE), (EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE), (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED)] {
+            SetWinEventHook(a, b, None, Some(seen), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        }
+        let mut core = Core::new(hub, try_only)?;
+        let timer = CreateWaitableTimerExW(None, None, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS.0)?;
+        log(&format!("AyBar {} lancé, {} écran(s)", env!("CARGO_PKG_VERSION"), core.bars.len()));
+        let mut m = MSG::default();
+        loop {
+            let busy = core.frame();
+            if !busy { zones(&core); }
+            let wait = if busy { 8 } else { core.sleep() };
+            let due = -(wait as i64 * 10_000).max(1);
+            let _ = SetWaitableTimer(timer, &due, 0, None, None, false);
+            MsgWaitForMultipleObjectsEx(Some(&[timer]), INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() { let _ = TranslateMessage(&m); DispatchMessageW(&m); }
+            for e in Q.with_borrow_mut(std::mem::take) { if !core.event(e) { core.end(); return Ok(()); } }
+            core.tick();
+        }
+    }
+}

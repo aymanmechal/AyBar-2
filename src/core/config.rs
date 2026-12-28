@@ -1,0 +1,149 @@
+//! Réglages (`%APPDATA%\AyBar 2\reglages.json`) et reprise de ceux d'AyBar 1, qui ne sont que lus.
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct PinApp { pub path: String, pub name: String }
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Pin { App(PinApp), Folder(Folder) }
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Folder { pub id: String, pub name: String, #[serde(default)] pub color: String, #[serde(default)] pub apps: Vec<Pin> }
+
+/// Tuiles de la barre, dans l'ordre. Les autres fonctions vivent dans un panneau (voir docs/WIDGETS.md).
+pub const TILES: [(&str, &str, &str); 9] = [
+    ("start", "Démarrer", "Apps, recherche, calculs, fichiers"),
+    ("apps", "Apps", "Tes apps, tes dossiers et les fenêtres ouvertes"),
+    ("now", "En ce moment", "Musique, minuteur, tâches, volume"),
+    ("ai", "Limites d'IA", "Ce qu'il te reste sur Claude"),
+    ("monitor", "Ressources", "Processeur, mémoire, disques, apps gourmandes"),
+    ("clip", "Presse-papiers", "Ce que tu as copié, textes et images"),
+    ("system", "Système", "Son, réseau, batterie, thème"),
+    ("clock", "Horloge", "Heure, météo, calendrier"),
+    ("desktop", "Bureau", "Un clic au bord pour voir le bureau"),
+];
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Config {
+    pub mode: String,   // auto | clair | sombre
+    pub accent: String, // theme::ACCENTS
+    pub size: String,   // s | m | l
+    pub fx: String,     // tous | calme | aucun
+    pub top: bool,
+    pub stretch: bool,  // pleine largeur avec une fenêtre agrandie
+    pub autohide: bool,
+    pub all_screens: bool,
+    pub replace: bool,  // cache la barre de Windows
+    pub login: bool,
+    pub tiles: Vec<String>,
+    pub pins: Vec<Pin>,
+    pub city: Option<City>,
+    pub from_v1: bool,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct City { pub name: String, pub lat: f64, pub lon: f64 }
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
+            replace: false, login: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| t != "clip").collect(), pins: vec![], city: None, from_v1: false,
+        }
+    }
+}
+impl Config {
+    pub fn clean(mut self) -> Self {
+        self.tiles.retain(|t| TILES.iter().any(|x| x.0 == t));
+        let mut seen = std::collections::HashSet::new();
+        self.tiles.retain(|t| seen.insert(t.clone()));
+        let d = Config::default();
+        if !["auto", "clair", "sombre"].contains(&self.mode.as_str()) { self.mode = d.mode; }
+        if !crate::ui::ACCENTS.iter().any(|a| a.0 == self.accent) { self.accent = d.accent; }
+        if !["s", "m", "l"].contains(&self.size.as_str()) { self.size = d.size; }
+        if !["tous", "calme", "aucun"].contains(&self.fx.as_str()) { self.fx = d.fx; }
+        self
+    }
+    pub fn folder(&mut self, id: &str) -> Option<&mut Folder> { find(&mut self.pins, id) }
+}
+pub fn find<'a>(l: &'a mut [Pin], id: &str) -> Option<&'a mut Folder> {
+    for p in l {
+        if let Pin::Folder(f) = p {
+            if f.id == id { return Some(f); }
+            if let Some(x) = find(&mut f.apps, id) { return Some(x); }
+        }
+    }
+    None
+}
+
+pub fn dir() -> PathBuf { std::env::var_os("AYBAR_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar 2")) }
+pub fn read<T: serde::de::DeserializeOwned>(p: &Path) -> Option<T> { serde_json::from_slice(&std::fs::read(p).ok()?).ok() }
+/// Écriture en deux temps : une coupure ne laisse jamais un fichier à moitié écrit.
+pub fn write<T: Serialize>(p: &Path, v: &T) {
+    if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); }
+    let tmp = p.with_extension("tmp");
+    if serde_json::to_vec_pretty(v).is_ok_and(|b| std::fs::write(&tmp, b).is_ok()) { let _ = std::fs::rename(&tmp, p); }
+}
+pub fn load() -> Config {
+    let p = dir().join("reglages.json");
+    if let Some(c) = read::<Config>(&p) { return c.clean(); }
+    if p.exists() { let _ = std::fs::copy(&p, p.with_extension("illisible.json")); } // jamais écrasé sans copie
+    let v1 = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar").join("config.json");
+    let c = read::<Value>(&v1).map(|v| import(&v)).unwrap_or_default();
+    write(&p, &c);
+    c
+}
+/// Réglages d'AyBar 1 → 2 : apps, dossiers et leur couleur, ordre, mode, accent, taille, ville.
+pub fn import(v: &Value) -> Config {
+    let s = |k: &str| v[k].as_str().unwrap_or("");
+    fn pin(v: &Value) -> Option<Pin> {
+        let name = v["name"].as_str().unwrap_or("").to_string();
+        if v["type"] == "folder" {
+            let apps = v["apps"].as_array().map(|l| l.iter().filter_map(pin).collect()).unwrap_or_default();
+            return Some(Pin::Folder(Folder { id: v["id"].as_str()?.into(), name, color: v["color"].as_str().unwrap_or("").into(), apps }));
+        }
+        Some(Pin::App(PinApp { path: v["path"].as_str()?.into(), name }))
+    }
+    fn paths(l: &[Pin], o: &mut Vec<String>) { for p in l { match p { Pin::App(a) => o.push(a.path.to_lowercase()), Pin::Folder(f) => paths(&f.apps, o) } } }
+    let mut pins: Vec<Pin> = v["pins"].as_array().map(|l| l.iter().filter_map(pin).collect()).unwrap_or_default();
+    // une app déjà rangée dans un dossier n'est pas montrée deux fois
+    let mut filed = vec![];
+    for p in &pins { if let Pin::Folder(f) = p { paths(&f.apps, &mut filed); } }
+    pins.retain(|p| !matches!(p, Pin::App(a) if filed.contains(&a.path.to_lowercase())));
+    let order: Vec<&str> = v["pinOrder"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    pins.sort_by_key(|p| { let k = match p { Pin::App(a) => a.path.to_lowercase(), Pin::Folder(f) => format!("folder:{}", f.id) }; order.iter().position(|o| *o == k).unwrap_or(order.len()) });
+    let c = &v["city"];
+    Config {
+        mode: match s("mode") { "light" => "clair", "dark" => "sombre", _ => "auto" }.into(),
+        size: match s("size") { "small" => "s", "large" => "l", _ => "m" }.into(),
+        accent: if s("accent") == "wallpaper" { "fond" } else { "corail" }.into(),
+        fx: match s("fx") { "calm" => "calme", "off" => "aucun", _ => "tous" }.into(),
+        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, from_v1: true,
+        city: c["lat"].as_f64().zip(c["lon"].as_f64()).map(|(lat, lon)| City { name: c["name"].as_str().unwrap_or("Ma ville").into(), lat, lon }),
+        ..Default::default()
+    }.clean()
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reprise_v1() {
+        let v = serde_json::json!({ "mode": "light", "size": "medium", "expandOnMax": true, "pinOrder": ["folder:b", "folder:a"], "pins": [
+            { "type": "app", "path": "C:\\X\\Spotify.exe", "name": "Spotify" }, { "type": "app", "path": "C:\\X\\Seule.exe", "name": "Seule" },
+            { "type": "folder", "id": "a", "name": "MEDIAS", "color": "#30d158", "apps": [{ "path": "c:\\x\\spotify.exe", "name": "Spotify" }, { "type": "folder", "id": "c", "name": "FC26", "apps": [] }] },
+            { "type": "folder", "id": "b", "name": "JEUX", "color": "#bf5af2" }] });
+        let mut c = import(&v);
+        let names: Vec<&str> = c.pins.iter().map(|p| match p { Pin::App(a) => a.name.as_str(), Pin::Folder(f) => f.name.as_str() }).collect();
+        assert_eq!(names, ["JEUX", "MEDIAS", "Seule"]);
+        assert_eq!(c.mode, "clair");
+        assert_eq!(c.folder("c").unwrap().name, "FC26");
+        let again: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+        assert_eq!(again, c);
+    }
+    #[test]
+    fn valeurs_inconnues() {
+        let c: Config = serde_json::from_str(r#"{"mode":"xx","accent":"vert","tiles":["clock","clock","vieux"]}"#).unwrap();
+        let c = c.clean();
+        assert_eq!((c.mode.as_str(), c.accent.as_str(), c.tiles.len()), ("auto", "corail", 1));
+    }
+}

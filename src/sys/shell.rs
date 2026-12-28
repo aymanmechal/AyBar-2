@@ -1,0 +1,129 @@
+//! Le bureau : barre de Windows, place réservée, thème, démarrage, alimentation, touches.
+use super::{wide, windows::{class, exe_of}};
+use crate::core::time::{Day, Now};
+use windows::core::*;
+use windows::Win32::Foundation::*;
+use windows::Win32::System::{Power::*, Registry::*, SystemInformation::GetLocalTime, Threading::*};
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+pub fn now() -> Now {
+    let t = unsafe { GetLocalTime() };
+    Now { day: Day { y: t.wYear as i32, m: t.wMonth as u32, d: t.wDay as u32 }, min: t.wHour as u32 * 60 + t.wMinute as u32, sec: t.wSecond as u32 }
+}
+
+/// Barres d'Explorer (la principale d'abord). D'autres programmes créent des fenêtres du même nom : on vérifie.
+fn bars() -> Vec<HWND> {
+    let mut o = vec![];
+    for c in [w!("Shell_TrayWnd"), w!("Shell_SecondaryTrayWnd")] {
+        let mut h = HWND::default();
+        while let Ok(n) = unsafe { FindWindowExW(None, Some(h), c, None) } {
+            h = n;
+            let mut pid = 0;
+            unsafe { GetWindowThreadProcessId(h, Some(&mut pid)); }
+            if exe_of(pid).to_lowercase().ends_with("\\explorer.exe") { o.push(h); }
+        }
+    }
+    o
+}
+fn data(h: HWND) -> APPBARDATA { APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: h, ..Default::default() } }
+/// 1 : masquage automatique, 0 : toujours visible.
+pub fn taskbar_state() -> u32 { unsafe { SHAppBarMessage(ABM_GETSTATE, &mut data(HWND::default())) as u32 } }
+fn set_state(v: u32) { if let Some(h) = bars().first() { let mut d = data(*h); d.lParam = LPARAM(v as isize); unsafe { SHAppBarMessage(ABM_SETSTATE, &mut d); } } }
+/// Cache la barre de Windows. En masquage automatique, elle ne garde pas de place en bas de l'écran.
+pub fn hide_taskbar() { set_state(ABS_AUTOHIDE); hide_again(); }
+/// Explorer la remontre parfois (notification, redémarrage).
+pub fn hide_again() { for h in bars() { unsafe { if IsWindowVisible(h).as_bool() { let _ = ShowWindow(h, SW_HIDE); } } } }
+pub fn show_taskbar(state: u32) { for h in bars() { unsafe { let _ = ShowWindow(h, SW_SHOWNA); } } set_state(state); }
+/// Second processus minuscule : si AyBar s'arrête sans prévenir, il rend la barre de Windows.
+pub fn guard(state: u32) {
+    if let Ok(e) = std::env::current_exe() { let _ = std::process::Command::new(e).args(["--garde", &std::process::id().to_string(), &state.to_string()]).spawn(); }
+}
+pub fn guard_main(pid: u32, state: u32) {
+    unsafe { if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) { WaitForSingleObject(p, INFINITE); let _ = CloseHandle(p); } }
+    show_taskbar(state);
+}
+
+/// Réserve une bande de l'écran : les fenêtres agrandies s'arrêtent au bord de la barre.
+pub fn reserve(h: isize, screen: RECT, top: bool, px: i32) {
+    let mut d = data(super::windows::hw(h));
+    unsafe {
+        SHAppBarMessage(ABM_NEW, &mut d);
+        d.uEdge = if top { ABE_TOP } else { ABE_BOTTOM };
+        d.rc = if top { RECT { bottom: screen.top + px, ..screen } } else { RECT { top: screen.bottom - px, ..screen } };
+        SHAppBarMessage(ABM_SETPOS, &mut d);
+    }
+}
+pub fn release(h: isize) { unsafe { SHAppBarMessage(ABM_REMOVE, &mut data(super::windows::hw(h))); } }
+
+const PERSO: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+/// Mode du système (barre des tâches), celui que suit « Auto ».
+pub fn dark() -> bool {
+    let (mut v, mut n) = (1u32, 4u32);
+    unsafe { let _ = RegGetValueW(HKEY_CURRENT_USER, PERSO, w!("SystemUsesLightTheme"), RRF_RT_REG_DWORD, None, Some(&mut v as *mut _ as _), Some(&mut n)); }
+    v == 0
+}
+pub fn set_dark(on: bool) {
+    let v = (!on as u32).to_le_bytes();
+    unsafe {
+        for k in [w!("AppsUseLightTheme"), w!("SystemUsesLightTheme")] { let _ = RegSetKeyValueW(HKEY_CURRENT_USER, PERSO, k, REG_DWORD.0, Some(v.as_ptr() as _), 4); }
+        let s = wide("ImmersiveColorSet");
+        SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(s.as_ptr() as isize), SMTO_ABORTIFHUNG, 200, None);
+    }
+}
+const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+pub fn set_login(on: bool) {
+    unsafe {
+        if on {
+            let e = wide(&format!("\"{}\"", std::env::current_exe().unwrap_or_default().display()));
+            let _ = RegSetKeyValueW(HKEY_CURRENT_USER, RUN, w!("AyBar 2"), REG_SZ.0, Some(e.as_ptr() as _), e.len() as u32 * 2);
+        } else { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, w!("AyBar 2")); }
+    }
+}
+/// Appuie sur des touches ensemble, puis les relâche.
+pub fn keys(k: &[u16]) {
+    let ev = |v: u16, up: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(v), dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() }, ..Default::default() } } };
+    let l: Vec<INPUT> = k.iter().map(|v| ev(*v, false)).chain(k.iter().rev().map(|v| ev(*v, true))).collect();
+    unsafe { SendInput(&l, size_of::<INPUT>() as i32); }
+}
+pub fn lock() { unsafe { let _ = windows::Win32::System::Shutdown::LockWorkStation(); } }
+pub fn sleep() { unsafe { let _ = SetSuspendState(false, false, false); } }
+/// Passe par `shutdown.exe` : pas de droit spécial à demander, et les apps peuvent retenir l'arrêt pour enregistrer.
+pub fn power(restart: bool) {
+    use std::os::windows::process::CommandExt;
+    let _ = std::process::Command::new("shutdown.exe").args([if restart { "/r" } else { "/s" }, "/t", "0"]).creation_flags(0x0800_0000).spawn();
+}
+/// Barre d'un autre AyBar (version 1) déjà lancée.
+pub fn v1_running() -> bool {
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL {
+        if class(h) == "Chrome_WidgetWin_1" && IsWindowVisible(h).as_bool() { let mut p = 0; GetWindowThreadProcessId(h, Some(&mut p)); if exe_of(p).to_lowercase().ends_with("\\aybar.exe") { *(l.0 as *mut bool) = true; } }
+        TRUE
+    }
+    let mut on = false;
+    unsafe { let _ = EnumWindows(Some(each), LPARAM(&mut on as *mut _ as isize)); }
+    on
+}
+/// Met un texte dans le presse-papiers.
+pub fn copy(s: &str) {
+    use windows::Win32::System::{DataExchange::*, Memory::*};
+    let w = wide(s);
+    unsafe {
+        if OpenClipboard(None).is_err() { return; }
+        let _ = EmptyClipboard();
+        if let Ok(g) = GlobalAlloc(GMEM_MOVEABLE, w.len() * 2) {
+            let p = GlobalLock(g) as *mut u16;
+            if !p.is_null() { std::ptr::copy_nonoverlapping(w.as_ptr(), p, w.len()); let _ = GlobalUnlock(g); let _ = SetClipboardData(13, Some(HANDLE(g.0))); }
+        }
+        let _ = CloseClipboard();
+    }
+}
+pub fn paste() -> String {
+    use windows::Win32::System::{DataExchange::*, Memory::*};
+    unsafe {
+        if OpenClipboard(None).is_err() { return String::new(); }
+        let s = GetClipboardData(13).ok().map(|h| { let g = HGLOBAL(h.0); let p = GlobalLock(g) as *const u16; let s = if p.is_null() { String::new() } else { PCWSTR(p).to_string().unwrap_or_default() }; let _ = GlobalUnlock(g); s }).unwrap_or_default();
+        let _ = CloseClipboard();
+        s
+    }
+}

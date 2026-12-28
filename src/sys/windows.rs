@@ -1,0 +1,99 @@
+//! Fenêtres ouvertes : la même liste qu'Alt+Tab.
+use super::{apps::norm, text};
+use crate::app::Win;
+use std::{cell::RefCell, collections::HashMap};
+use windows::core::*;
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::{Dwm::*, Gdi::*};
+use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+use windows::Win32::System::Threading::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Shell::PropertiesSystem::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+pub fn hw(h: isize) -> HWND { HWND(h as _) }
+pub fn class(h: HWND) -> String { let mut b = [0u16; 128]; let n = unsafe { GetClassNameW(h, &mut b) }; String::from_utf16_lossy(&b[..n.max(0) as usize]) }
+pub fn exe_of(pid: u32) -> String {
+    unsafe {
+        let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return String::new() };
+        let mut b = [0u16; 1024];
+        let mut n = b.len() as u32;
+        let ok = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n).is_ok();
+        let _ = CloseHandle(p);
+        if ok { String::from_utf16_lossy(&b[..n as usize]) } else { String::new() }
+    }
+}
+fn aumid(h: HWND) -> String {
+    unsafe { SHGetPropertyStoreForWindow::<IPropertyStore>(h).and_then(|s| s.GetValue(&PKEY_AppUserModel_ID)).map(|v| v.to_string()).unwrap_or_default() }
+}
+unsafe fn real(h: HWND) -> bool {
+    if !IsWindowVisible(h).as_bool() { return false; }
+    let ex = WINDOW_EX_STYLE(GetWindowLongW(h, GWL_EXSTYLE) as u32);
+    let app = ex.contains(WS_EX_APPWINDOW);
+    if !app && (ex.contains(WS_EX_TOOLWINDOW) || ex.contains(WS_EX_NOACTIVATE) || GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid())) { return false; }
+    let mut cl = 0u32;
+    let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cl as *mut _ as _, 4);
+    cl == 0 && GetWindowTextLengthW(h) > 0 && !matches!(class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "Windows.UI.Core.CoreWindow")
+}
+pub fn list() -> Vec<Win> {
+    thread_local!(static ID: RefCell<HashMap<isize, (String, String)>> = RefCell::default());
+    unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL { if real(h) { (*(l.0 as *mut Vec<HWND>)).push(h); } TRUE }
+    let mut hs: Vec<HWND> = vec![];
+    unsafe { let _ = EnumWindows(Some(each), LPARAM(&mut hs as *mut _ as isize)); }
+    ID.with_borrow_mut(|c| c.retain(|h, _| hs.iter().any(|x| x.0 as isize == *h)));
+    let mut o: Vec<Win> = hs.into_iter().filter_map(|h| unsafe {
+        let mut b = [0u16; 300];
+        GetWindowTextW(h, &mut b);
+        let id = h.0 as isize;
+        let (key, exe) = ID.with_borrow_mut(|c| c.entry(id).or_insert_with(|| {
+            let mut pid = 0;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            let exe = exe_of(pid);
+            let low = exe.to_lowercase();
+            // app du Store : son identifiant ; sinon son programme
+            if low.ends_with("applicationframehost.exe") || low.contains("\\windowsapps\\") || low.contains("\\systemapps\\") || low.contains("immersivecontrolpanel") {
+                let a = aumid(h);
+                if a.contains('!') { return (a.to_lowercase(), format!("shell:AppsFolder\\{a}")); }
+            }
+            (norm(&exe), exe)
+        }).clone());
+        if exe.is_empty() { return None; }
+        Some(Win { hwnd: id, key, exe, title: text(&b), min: IsIconic(h).as_bool(), screen: MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST).0 as isize })
+    }).collect();
+    o.sort_by_key(|w| w.hwnd); // ordre stable : celui de Windows change à chaque clic
+    o
+}
+pub fn front() -> isize {
+    unsafe { let h = GetForegroundWindow(); let r = GetAncestor(h, GA_ROOTOWNER); if r.is_invalid() { h.0 as isize } else { r.0 as isize } }
+}
+pub fn show(h: isize) {
+    unsafe {
+        let h = hw(h);
+        if IsIconic(h).as_bool() { let _ = ShowWindowAsync(h, SW_RESTORE); }
+        if !SetForegroundWindow(h).as_bool() {
+            // Windows refuse parfois : une touche neutre rend à AyBar le droit de changer la fenêtre active
+            keybd_event(0xE8, 0, KEYEVENTF_KEYUP, 0);
+            let _ = SetForegroundWindow(h);
+        }
+    }
+}
+pub fn minimize(h: isize) { unsafe { let _ = ShowWindowAsync(hw(h), SW_MINIMIZE); } }
+pub fn close(h: isize) { unsafe { let _ = PostMessageW(Some(hw(h)), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0)); } }
+pub fn kill(pid: u32) { unsafe { if let Ok(p) = OpenProcess(PROCESS_TERMINATE, false, pid) { let _ = TerminateProcess(p, 1); let _ = CloseHandle(p); } } }
+pub fn pid(h: isize) -> u32 { let mut p = 0; unsafe { GetWindowThreadProcessId(hw(h), Some(&mut p)); } p }
+
+/// Ce qui se passe sur l'écran `m` : une fenêtre agrandie (la barre s'étend), ou en plein écran (la barre se range).
+pub fn cover(m: isize, wins: &[Win]) -> (bool, bool) {
+    unsafe {
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let _ = GetMonitorInfoW(HMONITOR(m as _), &mut mi);
+        let max = wins.iter().any(|w| w.screen == m && !w.min && IsZoomed(hw(w.hwnd)).as_bool());
+        let f = GetForegroundWindow();
+        let mut r = RECT::default();
+        let full = !f.is_invalid() && MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST).0 as isize == m && GetWindowRect(f, &mut r).is_ok()
+            && r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom
+            && !matches!(class(f).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "XamlExplorerHostIslandWindow" | "MultitaskingViewFrame" | "ForegroundStaging" | "Windows.UI.Core.CoreWindow" | "AyBar2")
+            && WINDOW_STYLE(GetWindowLongW(f, GWL_STYLE) as u32) & WS_CAPTION != WS_CAPTION;
+        (max, full)
+    }
+}

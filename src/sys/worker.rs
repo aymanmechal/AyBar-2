@@ -1,0 +1,118 @@
+//! Fils de fond. Tout ce qui peut attendre (disque, réseau, son, lecteurs) se passe ici ; l'interface reçoit des `Msg`.
+use super::{ai, apps, audio::Sound, clip, files, media, net, stats, wall, weather};
+use crate::{app::*, core::config::City, ui::C};
+use std::sync::mpsc::*;
+use std::time::{Duration, Instant};
+use windows::Win32::Foundation::*;
+use windows::Win32::System::Com::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+type Px = (u32, u32, Vec<u8>);
+pub enum Msg {
+    Icon(String, Option<Px>), Index(Vec<(String, String)>),
+    Audio(Audio), Media(Option<Media>), Art(Option<Px>), Net(Net), Cpu(f32), Ram(f64, f64), Disks(Vec<(String, f64, f64)>), Procs(Vec<Proc>), Battery(Option<(u8, bool)>),
+    City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), Files(String, Option<Vec<files::File>>),
+}
+/// Demandes au fil « système ».
+pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), Media(i32), Watch(Watch), ClipPut(String), ClipClear }
+/// Ce que le panneau ouvert a besoin de lire en plus.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Watch { pub mix: bool, pub procs: bool, pub clips: bool, pub calm: bool }
+pub enum Slow { Weather(Option<City>, String), Ai, Wall }
+
+pub struct Work { pub ask: Sender<Ask>, pub icons: Sender<Option<String>>, pub slow: Sender<Slow>, pub files: Sender<String>, pub rx: Receiver<Msg> }
+
+#[derive(Clone)]
+struct Out { tx: Sender<Msg>, h: isize }
+impl Out { fn send(&self, m: Msg) { if self.tx.send(m).is_ok() { unsafe { let _ = PostMessageW(Some(HWND(self.h as _)), WM_APP, WPARAM(0), LPARAM(0)); } } } }
+
+fn thread(f: impl FnOnce() + Send + 'static) { let _ = std::thread::Builder::new().stack_size(512 << 10).spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); } f() }); }
+
+/// `h` : fenêtre réveillée à chaque message.
+pub fn start(h: isize) -> Work {
+    let (tx, rx) = channel();
+    let out = Out { tx, h };
+    let (ask, ask_rx) = channel();
+    let (icons, icons_rx) = channel::<Option<String>>();
+    let (slow, slow_rx) = channel();
+    let (files_tx, files_rx) = channel::<String>();
+    let o = out.clone();
+    thread(move || system(ask_rx, o));
+    let o = out.clone();
+    thread(move || { for p in icons_rx { match p { Some(p) => { let i = apps::pixels(&p, 64); o.send(Msg::Icon(p, i)); } None => o.send(Msg::Index(apps::installed())) } } });
+    let o = out.clone();
+    thread(move || {
+        for s in slow_rx {
+            match s {
+                Slow::Weather(c, name) => { let c = c.filter(|c| c.lat != 0. || c.lon != 0.).or_else(|| { let c = weather::find(&name)?; o.send(Msg::City(c.clone())); Some(c) }); if let Some(w) = c.and_then(|c| weather::load(&c)) { o.send(Msg::Weather(w)); } }
+                Slow::Ai => o.send(Msg::Ai(ai::load())),
+                Slow::Wall => o.send(Msg::Wall(wall::color())),
+            }
+        }
+    });
+    thread(move || {
+        while let Ok(mut q) = files_rx.recv() {
+            while let Ok(n) = files_rx.recv_timeout(Duration::from_millis(60)) { q = n; } // seulement la dernière frappe
+            out.send(Msg::Files(q.clone(), files::search(&q, 30)));
+        }
+    });
+    Work { ask, icons, slow, files: files_tx, rx }
+}
+
+/// N'envoie une valeur que si elle a changé.
+fn diff<T: PartialEq + Clone>(old: &mut Option<T>, v: T) -> Option<T> { if old.as_ref() == Some(&v) { None } else { *old = Some(v.clone()); Some(v) } }
+
+fn system(rx: Receiver<Ask>, o: Out) {
+    let snd = Sound::new();
+    let mut player = media::Player::new();
+    let (mut net_m, mut st) = (net::Meter::default(), stats::Meter::default());
+    let mut w = Watch::default();
+    let (mut la, mut lm, mut ln, mut lb) = (None, None, None, None);
+    let mut ids: Vec<String> = vec![];
+    let mut n = 0u32;
+    let mut next = Instant::now();
+    loop {
+        let wait = next.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(wait) {
+            Ok(a) => {
+                match a {
+                    Ask::Volume(m, v) => { if let Some(s) = &snd { s.set(m, v); } }
+                    Ask::Mute(m) => { if let Some(s) = &snd { s.mute(m); } }
+                    Ask::AppVol(p, v) => { if let Some(s) = &snd { s.app(&p, Some(v)); } }
+                    Ask::AppMute(p) => { if let Some(s) = &snd { s.app(&p, None); } }
+                    Ask::Media(d) => { if let Some(p) = &player { p.act(d); } next = Instant::now() + Duration::from_millis(120); }
+                    Ask::Watch(x) => { if x.clips && !w.clips { ids = clips(&o); } w = x; n = 0; next = Instant::now(); }
+                    Ask::ClipPut(i) => { if let Some(i) = i.parse::<usize>().ok().and_then(|i| ids.get(i)) { clip::restore(i); } }
+                    Ask::ClipClear => { clip::clear(); ids = clips(&o); }
+                }
+                if let (false, Some(s)) = (w.calm, &snd) { if let Some(a) = diff(&mut la, s.read(w.mix)) { o.send(Msg::Audio(a)); } }
+                continue;
+            }
+            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        next = Instant::now() + Duration::from_millis(1000);
+        if w.calm { continue; } // barre cachée (jeu en plein écran) : rien à lire
+        if let Some(s) = &snd { if let Some(a) = diff(&mut la, s.read(w.mix)) { o.send(Msg::Audio(a)); } }
+        if let Some(p) = &mut player {
+            let (m, art) = p.read();
+            if let Some(a) = art { o.send(Msg::Art(a.map(|x| (x.0, x.1, x.2)))); }
+            if let Some(m) = diff(&mut lm, m) { o.send(Msg::Media(m)); }
+        } else if n % 30 == 5 { player = media::Player::new(); }
+        o.send(Msg::Cpu(st.cpu()));
+        let (u, t) = stats::ram();
+        o.send(Msg::Ram(u, t));
+        if w.mix || n % 5 == 0 { if let Some(x) = diff(&mut ln, net_m.read()) { o.send(Msg::Net(x)); } }
+        if n % 10 == 0 { if let Some(b) = diff(&mut lb, stats::battery()) { o.send(Msg::Battery(b)); } }
+        if n % 30 == 0 { o.send(Msg::Disks(stats::disks())); }
+        if w.procs && n % 2 == 0 { o.send(Msg::Procs(st.procs())); }
+        n += 1;
+    }
+}
+fn clips(o: &Out) -> Vec<String> {
+    if !clip::enabled() { o.send(Msg::Clips(None)); return vec![]; }
+    let l = clip::list();
+    let ids = l.iter().map(|x| x.0.clone()).collect();
+    o.send(Msg::Clips(Some(l)));
+    ids
+}

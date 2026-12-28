@@ -1,0 +1,80 @@
+[package]
+name = "aybar"
+version = "2.0.0-alpha.1"
+edition = "2021"
+description = "La barre des tâches d'Ayman, en natif"
+license = "MIT"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+windows-numerics = "0.3"
+
+[dependencies.windows]
+version = "0.62"
+features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Graphics_Direct2D",
+  "Win32_Graphics_Direct2D_Common",
+  "Win32_Graphics_DirectWrite",
+  "Win32_Graphics_Dxgi_Common",
+  "Win32_Graphics_Gdi",
+  "Win32_Graphics_Imaging",
+  "Win32_Graphics_Dwm",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+  "Win32_System_Threading",
+  "Win32_System_ProcessStatus",
+  "Win32_System_SystemInformation",
+  "Win32_System_Power",
+  "Win32_System_Registry",
+  "Win32_System_LibraryLoader",
+  "Win32_System_DataExchange",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Shutdown",
+  "Win32_System_Time",
+  "Win32_System_Memory",
+  "Win32_System_Ole",
+  "Win32_System_Diagnostics_Debug",
+  "Win32_UI_Controls",
+  "Win32_System_WinRT",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_UI_Shell_Common",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Accessibility",
+  "Win32_Storage_FileSystem",
+  "Win32_Storage_EnhancedStorage",
+  "Win32_Networking_WinHttp",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_NetworkManagement_Ndis",
+  "Win32_Media_Audio",
+  "Win32_Media_Audio_Endpoints",
+  "Win32_Devices_FunctionDiscovery",
+  "Media_Control",
+  "Foundation",
+  "Foundation_Collections",
+  "Storage_Streams",
+  "Networking_Connectivity",
+  "ApplicationModel_DataTransfer",
+  "Graphics_Imaging",
+]
+
+[profile.release]
+opt-level = "s"
+# LTO : activé par la CI (MSVC). Avec la chaîne GNU, l'exécutable plante au démarrage.
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[lints.clippy]
+too_many_arguments = "allow"
+type_complexity = "allow"
+needless_range_loop = "allow"
+chunks_exact_to_as_chunks = "allow"
+collapsible_if = "allow"

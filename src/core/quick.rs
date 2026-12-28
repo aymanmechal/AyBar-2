@@ -1,0 +1,95 @@
+//! « Dentiste demain 15h » : texte, jour et heure.
+use super::time::{Day, Now, DAYS};
+
+#[derive(Debug, PartialEq, Clone)]
+pub struct Quick { pub text: String, pub due: Option<Day>, pub min: Option<u32> }
+
+fn hour(w: &str) -> Option<u32> {
+    if w == "midi" { return Some(720); }
+    if w == "minuit" { return Some(0); }
+    let (h, m) = w.split_once('h').or_else(|| w.split_once(':'))?;
+    let h: u32 = (h.len() <= 2).then(|| h.parse().ok())??;
+    let m: u32 = if m.is_empty() { 0 } else if m.len() == 2 { m.parse().ok()? } else { return None };
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+pub fn quick(src: &str, now: Now) -> Quick {
+    let words: Vec<&str> = src.split_whitespace().collect();
+    let low: Vec<String> = words.iter().map(|w| w.to_lowercase().trim_end_matches([',', '.', ';', '!']).replace('’', "'")).collect();
+    let mut used = vec![false; words.len()];
+    let (mut due, mut min) = (None, None);
+    let at = |i: usize| low.get(i).map(String::as_str).unwrap_or("");
+    let mut i = 0;
+    while i < words.len() {
+        let mut take = 0;
+        // durée : « dans 20 min », « dans 2h », « dans 3 jours »
+        if at(i) == "dans" && due.is_none() && min.is_none() {
+            let digits: String = at(i + 1).chars().take_while(|c| c.is_ascii_digit()).collect();
+            let glued = &at(i + 1)[digits.len()..];
+            let (unit, n) = if glued.is_empty() { (at(i + 2), 3) } else { (glued, 2) };
+            if let Ok(k) = digits.parse::<u32>() {
+                let add = match unit { "min" | "minute" | "minutes" | "mn" => Some(k), "h" | "heure" | "heures" => Some(k * 60), _ => None };
+                if let Some(a) = add {
+                    let t = now.min + a;
+                    due = Some(now.day.add((t / 1440) as i64));
+                    min = Some(t % 1440);
+                    take = n;
+                } else if matches!(unit, "j" | "jour" | "jours") { due = Some(now.day.add(k as i64)); take = n; }
+                else if matches!(unit, "semaine" | "semaines") { due = Some(now.day.add(7 * k as i64)); take = n; }
+            }
+        }
+        if take == 0 && due.is_none() {
+            let skip = matches!(at(i), "le" | "ce") as usize;
+            let w = at(i + skip);
+            if skip == 0 && w == "demain" { due = Some(now.day.add(1)); take = 1; }
+            else if skip == 0 && (w == "après-demain" || w == "apres-demain") { due = Some(now.day.add(2)); take = 1; }
+            else if skip == 0 && w == "après" && at(i + 1) == "demain" { due = Some(now.day.add(2)); take = 2; }
+            else if skip == 0 && w == "aujourd'hui" { due = Some(now.day); take = 1; }
+            else if at(i) == "ce" && w == "soir" { due = Some(now.day); min = min.or(Some(1200)); take = 2; }
+            else if let Some(d) = DAYS.iter().position(|x| *x == w) {
+                let n = (d as i64 - now.day.weekday() as i64).rem_euclid(7);
+                due = Some(now.day.add(if n == 0 { 7 } else { n }));
+                take = 1 + skip + (at(i + skip + 1) == "prochain") as usize;
+            } else if let Some((d, m)) = w.split_once('/') {
+                if let (Ok(d), Ok(m)) = (d.parse(), m.parse()) {
+                    if let Some(x) = Day::new(now.day.y, m, d) { due = Some(if x < now.day { Day { y: x.y + 1, ..x } } else { x }); take = 1 + skip; }
+                }
+            } else if let (Ok(d), Some(m)) = (w.replace("1er", "1").parse(), super::time::MONTHS.iter().position(|x| *x == at(i + skip + 1))) {
+                if let Some(x) = Day::new(now.day.y, m as u32 + 1, d) { due = Some(if x < now.day { Day { y: x.y + 1, ..x } } else { x }); take = 2 + skip; }
+            }
+        }
+        if take == 0 && (min.is_none() || min == Some(1200)) {
+            let skip = matches!(at(i), "à" | "a" | "vers") as usize;
+            if let Some(m) = hour(at(i + skip)) { min = Some(m); take = 1 + skip; }
+        }
+        for k in used.iter_mut().skip(i).take(take) { *k = true; }
+        i += take.max(1);
+    }
+    if let (Some(m), None) = (min, due) { due = Some(if m > now.min { now.day } else { now.day.add(1) }); }
+    let text = words.iter().zip(&used).filter(|(_, u)| !**u).map(|(w, _)| *w).collect::<Vec<_>>().join(" ");
+    if text.is_empty() { Quick { text: src.trim().into(), due: None, min: None } } else { Quick { text, due, min } }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn phrases() {
+        let now = Now { day: Day { y: 2026, m: 12, d: 28 }, min: 14 * 60 + 30, sec: 0 };
+        let q = |s| { let r = quick(s, now); format!("{}|{}|{}", r.text, r.due.map(|d| format!("{:02}/{:02}/{}", d.d, d.m, d.y)).unwrap_or_default(), r.min.map(|m| format!("{:02}:{:02}", m / 60, m % 60)).unwrap_or_default()) };
+        assert_eq!(q("Dentiste demain 15h"), "Dentiste|29/12/2026|15:00");
+        assert_eq!(q("Appeler maman après-demain à 9h30"), "Appeler maman|30/12/2026|09:30");
+        assert_eq!(q("Foot vendredi 20:45"), "Foot|01/01/2027|20:45");
+        assert_eq!(q("réunion lundi prochain"), "réunion|04/01/2027|");
+        assert_eq!(q("Sortir le plat dans 20 min"), "Sortir le plat|28/12/2026|14:50");
+        assert_eq!(q("Lessive dans 2h"), "Lessive|28/12/2026|16:30");
+        assert_eq!(q("Loyer le 05/01"), "Loyer|05/01/2027|");
+        assert_eq!(q("Anniversaire de Sam le 3 février"), "Anniversaire de Sam|03/02/2027|");
+        assert_eq!(q("Poubelles ce soir"), "Poubelles|28/12/2026|20:00");
+        assert_eq!(q("Ciné ce soir à 21h"), "Ciné|28/12/2026|21:00");
+        assert_eq!(q("Café 8h"), "Café|29/12/2026|08:00");
+        assert_eq!(q("Lire 1984"), "Lire 1984||");
+        assert_eq!(q("Payer 31/02"), "Payer 31/02||");
+        assert_eq!(q("demain"), "demain||");
+    }
+}

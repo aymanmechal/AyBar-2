@@ -1,0 +1,35 @@
+# AyBar 2
+
+La barre des tâches d'Ayman, réécrite en natif (Rust). Un seul programme, sans moteur web.
+
+> **Alpha.** Au premier lancement, elle se pose au-dessus de la barre de Windows et n'y touche pas.
+> Pour la remplacer : Réglages → Comportement → « Remplacer la barre de Windows ».
+> AyBar 1 et ses réglages ne sont jamais modifiés : AyBar 2 les lit une fois pour reprendre tes apps et tes dossiers.
+
+## Ce qu'elle fait
+
+- **Apps** : épingles, dossiers en couleur (23 couleurs et une teinte libre), aperçus des fenêtres, glisser pour ranger.
+- **Démarrer et rechercher** au même endroit : apps, fichiers (Everything), calculs, conversions, « minuteur 10 », web.
+- **En ce moment** : musique, minuteur, tâches et volume dans une seule tuile. « Dentiste demain 15h » crée la tâche et son rappel.
+- **Système** : son, micro, volume de chaque app, réseau, batterie, thème de Windows.
+- **Ressources**, **limites d'IA** (Claude), **presse-papiers**, **agenda et météo**.
+
+Le détail de ce qui a été fusionné ou retiré : [docs/WIDGETS.md](docs/WIDGETS.md).
+
+## Développer
+
+```powershell
+cargo test                                  # logique, sans fenêtre
+cargo run --release -- --captures captures  # chaque écran en PNG, sans fenêtre
+cargo run --release -- --lire lire.txt      # ce que lit chaque module sur ce PC
+cargo run --release -- --essai              # lance la barre sans jamais toucher à celle de Windows
+```
+
+`tests/reel.py` prend la souris et le clavier : il est fait pour GitHub Actions.
+
+## Vie privée
+
+Pas de télémétrie. Connexions : `api.open-meteo.com` et `geocoding-api.open-meteo.com` (météo), `ipwho.is` (ville
+approximative si tu n'en choisis pas), `api.anthropic.com` (limites Claude, avec la connexion de Claude Code, jamais modifiée).
+
+Licence MIT. Polices : Bricolage Grotesque et Instrument Sans (OFL), icônes Phosphor (MIT).

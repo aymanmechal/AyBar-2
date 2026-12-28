@@ -1,0 +1,125 @@
+//! Captures sans fenêtre : `aybar --captures <dossier>` dessine la barre et chaque panneau, avec des données d'exemple, en PNG.
+use crate::app::*;
+use crate::core::{config::*, time::*};
+use crate::{bar, panels, ui::*};
+use std::path::Path;
+use windows::core::*;
+use windows::Win32::Graphics::Imaging::*;
+use windows::Win32::System::Com::*;
+
+pub fn png(path: &Path, w: u32, h: u32, bgra: &[u8]) -> Result<()> {
+    unsafe {
+        let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let s = f.CreateStream()?;
+        s.InitializeFromFilename(&HSTRING::from(path), 0x40000000)?;
+        let e = f.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
+        e.Initialize(&s, WICBitmapEncoderNoCache)?;
+        let mut fr = None;
+        e.CreateNewFrame(&mut fr, std::ptr::null_mut())?;
+        let fr = fr.unwrap();
+        fr.Initialize(None)?;
+        fr.SetSize(w, h)?;
+        let mut pf = GUID_WICPixelFormat32bppBGRA;
+        fr.SetPixelFormat(&mut pf)?;
+        fr.WritePixels(h, w * 4, bgra)?;
+        fr.Commit()?;
+        e.Commit()
+    }
+}
+/// Pose l'image (prémultipliée) sur un faux fond d'écran.
+fn over(px: &[u8], w: usize, dark: bool) -> Vec<u8> {
+    let mut o = px.to_vec();
+    for (i, p) in o.chunks_exact_mut(4).enumerate() {
+        let (x, y) = ((i % w) as f32, (i / w) as f32);
+        let k = ((x * 0.004 + y * 0.003).sin() * 0.5 + 0.5) * 40.;
+        let bg = if dark { [70. + k, 48. + k * 0.6, 40. + k * 0.3] } else { [196. - k * 0.5, 170. + k * 0.4, 140. + k] };
+        let a = p[3] as f32 / 255.;
+        for c in 0..3 { p[c] = (p[c] as f32 + bg[c] * (1. - a)).min(255.) as u8; }
+        p[3] = 255;
+    }
+    o
+}
+pub fn demo(real: bool) -> App {
+    let mut a = App::new(Config::default());
+    let app = |n: &str, p: &str| Pin::App(PinApp { name: n.into(), path: p.into() });
+    let fo = |id: &str, n: &str, c: &str, apps: Vec<Pin>| Pin::Folder(Folder { id: id.into(), name: n.into(), color: c.into(), apps });
+    a.cfg.pins = if real { load().pins } else { vec![] };
+    if a.cfg.pins.is_empty() {
+        a.cfg.pins = vec![fo("m", "MEDIAS", "#36b25b", vec![app("Chrome", "x:chrome"), app("Spotify", "x:spotify"), app("Emby", "x:emby")]), fo("u", "UTILITAIRES", "#f7d348", vec![app("Explorateur", "C:\\Windows\\explorer.exe"), app("Bloc-notes", "C:\\Windows\\System32\\notepad.exe"), app("Terminal", "C:\\Windows\\System32\\cmd.exe"), app("Regedit", "C:\\Windows\\regedit.exe")]),
+            fo("j", "JEUX", "#9b5de5", vec![app("Steam", "x:steam"), app("LoL", "x:lol")]), app("Explorateur", "C:\\Windows\\explorer.exe"), app("Bloc-notes", "C:\\Windows\\System32\\notepad.exe"), app("Discord", "x:discord"), app("Code", "x:code")];
+    }
+    a.slots = a.cfg.pins.iter().map(|p| match p { Pin::App(x) => Slot::App { key: crate::sys::apps::key_of(&x.path), path: x.path.clone(), name: x.name.clone(), pinned: true }, Pin::Folder(f) => Slot::Folder(f.clone()) }).collect();
+    let keys: Vec<String> = a.slots.iter().filter_map(|s| if let Slot::App { key, .. } = s { Some(key.clone()) } else { None }).collect();
+    for (i, k) in keys.iter().enumerate().take(3) { for j in 0..=i { a.wins.push(Win { hwnd: (i * 10 + j + 1) as isize, key: k.clone(), title: format!("Fenêtre {j}"), ..Default::default() }); } }
+    a.active = 1;
+    a.now = Now { day: Day { y: 2026, m: 12, d: 28 }, min: 14 * 60 + 32, sec: 10 };
+    (a.month, a.day) = (a.now.day, a.now.day);
+    a.audio = Audio { vol: 0.62, name: "Casque (Arctis 7)".into(), mic: 0.8, mic_name: "Micro (Blue Yeti)".into(), mix: vec![Mix { name: "Spotify".into(), vol: 0.5, ..Default::default() }, Mix { name: "Chrome".into(), vol: 1., mute: true, ..Default::default() }], ..Default::default() };
+    a.net = Net { on: true, wifi: true, bars: 4, name: "Maison".into(), down: 2.4e6, up: 1e5 };
+    let hist = |o: f32| (0..60).map(|i| (0.35 + o + 0.2 * (i as f32 * 0.35 + o * 9.).sin() + 0.08 * (i as f32 * 1.3).cos()).clamp(0., 1.)).collect::<Vec<_>>();
+    a.stats = Stats { cpu: 0.27, ram: 0.58, ram_used: 18.6e9, ram_total: 32e9, cpu_hist: hist(-0.05), ram_hist: hist(0.15), disks: vec![("C:".into(), 199e9, 931e9), ("D:".into(), 61e9, 1000e9)], procs: [("Chrome", 2.4e9, 0.08), ("Discord", 7.8e8, 0.02), ("Spotify", 4.1e8, 0.01), ("Explorateur", 2.2e8, 0.)].iter().map(|p| Proc { name: p.0.into(), ram: p.1, cpu: p.2, pid: 1, path: String::new() }).collect() };
+    a.media = Some(Media { title: "Nuit blanche".into(), artist: "Les Idoles".into(), app: "Spotify".into(), playing: true, pos: 83., dur: 214., prev: true, next: true });
+    let d = a.now.day;
+    let td = |id, text: &str, due, min| Todo { id, text: text.into(), due, min, done: false, rung: false };
+    a.todos = vec![td(1, "Rendre le livre à la bibliothèque", Some(d.add(-1)), None), td(2, "Dentiste", Some(d.add(1)), Some(900)), td(3, "Appeler mamie", Some(d), Some(1080)), td(4, "Trier les photos", None, None)];
+    a.weather = Some(Weather { temp: 7., feels: 4., code: 2, day: true, hours: (15..21).map(|h| (h, 8. - (h as f32 - 15.) * 0.7, [2, 3, 61, 61, 3, 1][h as usize - 15])).collect(), days: vec![] });
+    a.cfg.city = Some(City { name: "Lyon".into(), lat: 45.7, lon: 4.8 });
+    let lim = |l: &str, u, rs, sp| Limit { label: l.into(), used: u, reset: rs, span: sp };
+    a.accounts = vec![Account { name: "Perso".into(), plan: "Max 5x".into(), limits: vec![lim("Session", 0.42, 7800, 18000), lim("Semaine", 0.71, 190000, 604800)], error: String::new() }, Account { name: "Compte 2".into(), plan: "Pro".into(), limits: vec![lim("Session", 0.08, 15000, 18000), lim("Semaine", 0.93, 86400 * 3, 604800)], error: String::new() }];
+    a.clips = Some(vec![Clip::Text("https://github.com/aymanmechal/AyBar".into()), Clip::Text("On se retrouve à 20 h devant le cinéma, je prends les places et tu ramènes à manger pour tout le monde ?".into()), Clip::Text("#FF6B45".into())]);
+    a.index = ["Audacity", "Bloc-notes", "Calculatrice", "Discord", "Everything", "Explorateur de fichiers", "Figma", "Google Chrome", "OBS Studio", "Paint", "Paramètres", "Spotify", "Steam", "Terminal", "Visual Studio Code"].iter().map(|n| (n.to_string(), format!("x:{n}"))).collect();
+    a
+}
+struct Shot<'a> { g: std::rc::Rc<Gfx>, dir: &'a Path, scale: f32 }
+impl Shot<'_> {
+    fn icons(&self, a: &mut App) { for p in a.want.take() { let i = crate::sys::apps::icon(&p, 64); a.icons.insert(p, i); } }
+    fn bar(&self, name: &str, a: &mut App, full: bool, mouse: Option<(f32, f32)>) {
+        let (w, h) = (1440., bar::window_h(&a.cfg.size));
+        let mut m = Mem::default();
+        let mut c = Canvas::new(&self.g, w, h, self.scale).unwrap();
+        for i in 0..60 { c.begin(); let mut u = Ui::new(&mut c, a.theme(), &mut m, mouse.filter(|_| i > 1), false, 0.03, a.fx()); bar::draw(&mut u, a, w, full, false); c.end(); self.icons(a); }
+        self.save(name, &c, a.dark());
+    }
+    fn panel(&self, name: &str, a: &mut App, p: Panel, mouse: Option<(f32, f32)>) {
+        let w = panels::width(&p);
+        let mut m = Mem::default();
+        let mut c = Canvas::new(&self.g, w, 760., self.scale).unwrap();
+        let mut h = 300.;
+        for i in 0..60 { c.begin(); let mut u = Ui::new(&mut c, a.theme(), &mut m, mouse.filter(|_| i > 1), false, 0.03, a.fx()); h = panels::draw(&mut u, a, &p, h); c.end(); self.icons(a); }
+        assert!(h <= 760., "{name} : panneau trop haut ({h})");
+        let ph = (h * self.scale).ceil() as usize;
+        let full = c.pixels();
+        let o = over(&full[..c.pw as usize * 4 * ph], c.pw as usize, a.dark());
+        png(&self.dir.join(format!("{name}.png")), c.pw as u32, ph as u32, &o).unwrap();
+    }
+    fn save(&self, name: &str, c: &Canvas, dark: bool) { png(&self.dir.join(format!("{name}.png")), c.pw as u32, c.ph as u32, &over(c.pixels(), c.pw as usize, dark)).unwrap(); }
+}
+pub fn run(dir: &Path, real: bool) -> Result<()> {
+    unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
+    let _ = std::fs::create_dir_all(dir);
+    let s = Shot { g: Gfx::new()?, dir, scale: 1.5 };
+    for mode in ["clair", "sombre"] {
+        let mut a = demo(real);
+        a.cfg.mode = mode.into();
+        let id = match &a.cfg.pins[0] { Pin::Folder(f) => f.id.clone(), _ => "u".into() };
+        s.bar(&format!("{mode}-barre"), &mut a, false, None);
+        s.bar(&format!("{mode}-barre-large"), &mut a, true, None);
+        s.bar(&format!("{mode}-barre-loupe"), &mut a, false, Some((430., 70.)));
+        s.panel(&format!("{mode}-demarrer"), &mut a, Panel::Start, None);
+        a.hue = Some(id.clone());
+        s.panel(&format!("{mode}-dossier"), &mut a, Panel::Folder(id), None);
+        s.panel(&format!("{mode}-moment"), &mut a, Panel::Now, None);
+        s.panel(&format!("{mode}-agenda"), &mut a, Panel::Agenda, None);
+        s.panel(&format!("{mode}-systeme"), &mut a, Panel::System, None);
+        s.panel(&format!("{mode}-ressources"), &mut a, Panel::Monitor, None);
+        s.panel(&format!("{mode}-ia"), &mut a, Panel::Ai, None);
+        s.panel(&format!("{mode}-copies"), &mut a, Panel::Clip, None);
+        for t in 0..3 { a.tab = t; s.panel(&format!("{mode}-reglages-{t}"), &mut a, Panel::Settings, None); }
+        a.search.set("calc");
+        a.found = vec![Found::App { name: "Calculatrice".into(), path: "x:calc".into() }, Found::Calc("1\u{202f}250,5".into()), Found::File { name: "calcul loyer.xlsx".into(), dir: "C:\\Users\\ayman\\Documents".into(), folder: false }, Found::Web("calc".into())];
+        s.panel(&format!("{mode}-recherche"), &mut a, Panel::Start, None);
+        let it = |i, l: &str, act, danger| Item { icon: i, label: l.into(), act, danger };
+        s.panel(&format!("{mode}-menu"), &mut a, Panel::Menu(vec![it(' ', "Discord", Act::None, false), it(icons::PLUS, "Nouvelle fenêtre", Act::Close, false), it(icons::PUSH_PIN, "Épingler à la barre", Act::Close, false), it(icons::FOLDER_SIMPLE, "Ranger dans JEUX", Act::Close, false), it(' ', "", Act::None, false), it(icons::X, "Fermer", Act::Close, true)]), None);
+    }
+    Ok(())
+}
