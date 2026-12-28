@@ -286,7 +286,21 @@ clip = subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard'],
 # sauvegarde : enregistrer, changer le fichier, le reprendre
 SAVE = OUT / 'sauvegarde.json'; conf = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))
 def options(): go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(2)')
-def settings(act): options(); go(act); time.sleep(2.5); key(17, 65); text(str(SAVE)); time.sleep(0.4); shot('64-' + act); key(13)
+def typed():  # champ « Nom du fichier » de la fenêtre de Windows
+    out = []
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    def each(h, _):
+        c = ctypes.create_unicode_buffer(64); u.GetClassNameW(h, c, 64)
+        if c.value == 'Edit' and u.IsWindowVisible(h): b = ctypes.create_unicode_buffer(520); u.SendMessageW(wintypes.HWND(h), 13, 520, b); out.append(b.value)
+        return True
+    u.EnumChildWindows(wintypes.HWND(u.GetForegroundWindow()), each, 0); return out
+def settings(act):
+    options(); go(act); until(typed, 10); time.sleep(2)
+    for _ in range(4):  # Windows perd parfois les premières lettres
+        key(17, 65); text(str(SAVE)); time.sleep(0.5)
+        if str(SAVE) in typed(): break
+        print('nom retapé :', typed()); time.sleep(1.5)
+    shot('64-' + act); key(13)
 settings('Export'); check('sauvegarde enregistrée', until(SAVE.exists, 6)); time.sleep(0.5)
 v = json.loads(SAVE.read_text(encoding='utf8')); v['fichiers']['reglages.json']['seconds'] = True; v['fichiers']['taches.json'][0]['text'] = 'Reprise'; SAVE.write_text(json.dumps(v), encoding='utf8'); close()
 settings('Import'); check('sauvegarde reprise', until(lambda: conf()['seconds'] and conf()['replace'] and 'Reprise' in (DIR / 'taches.json').read_text(encoding='utf8'), 6), conf()); close(); time.sleep(1)
