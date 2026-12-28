@@ -3,7 +3,7 @@
 La barre des tâches d'Ayman, réécrite en natif (Rust). Un seul programme, sans moteur web.
 
 > **Alpha.** Au premier lancement, elle se pose au-dessus de la barre de Windows et n'y touche pas.
-> Pour la remplacer : Réglages → Comportement → « Remplacer la barre de Windows ».
+> Pour la remplacer : l'accueil du premier lancement, ou Réglages → Comportement → « Remplacer la barre de Windows ».
 > AyBar 1 et ses réglages ne sont jamais modifiés : AyBar 2 les lit une fois pour reprendre tes apps et tes dossiers.
 
 ## Ce qu'elle fait

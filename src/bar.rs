@@ -22,7 +22,7 @@ struct Bar<'a, 'b> { ui: &'a mut Ui<'b>, a: &'a App, it: f32, y: f32, top: bool,
 
 /// Dessine la barre dans une fenêtre de largeur `w`. `full` : 0 = pilule, 1 = pleine largeur. Renvoie la boîte de la barre.
 /// `away` : la barre est rangée hors de l'écran.
-pub fn draw(ui: &mut Ui, a: &App, w: f32, full: bool, away: bool) -> R {
+pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], w: f32, full: bool, away: bool) -> R {
     let h = height(&a.cfg.size);
     let f = ui.spring(key("full", 0), if full { 1. } else { 0. }, 20., 0.);
     let top = a.cfg.top;
@@ -40,7 +40,7 @@ pub fn draw(ui: &mut Ui, a: &App, w: f32, full: bool, away: bool) -> R {
     let gap = |t: &str| if t == "start" || t == "desktop" { 4. } else { PAD };
     let sep = 13.;
     let (tiles, gw, total) = loop {
-        let tiles: Vec<(&str, f32)> = a.cfg.tiles.iter().map(|t| (t.as_str(), b.width(t))).filter(|t| t.1 > 0.).collect();
+        let tiles: Vec<(&str, f32)> = tiles.iter().map(|t| (t.as_str(), b.width(t))).filter(|t| t.1 > 0.).collect();
         let mut gw = [0f32; 3];
         for (t, w) in &tiles { gw[group(t)] += w + gap(t); }
         let used = gw.iter().filter(|g| **g > 0.).count();
@@ -101,7 +101,7 @@ impl Bar<'_, '_> {
             "lueur" => if a.lueur.lit() { it + 30. } else { it },
             "foot" => if a.foot.iter().any(|f| f.main(a.unix).is_some()) { it + 78. } else { it },
             "system" => 20. + 26. * (2 + a.battery.is_some() as i32) as f32 - 6. + if a.battery.is_some() { 24. } else { 0. },
-            "clock" => if a.weather.is_some() { 132. } else { 92. },
+            "clock" => (if a.weather.is_some() { 132. } else { 92. }) + if a.cfg.seconds { 14. } else { 0. },
             "desktop" => 10.,
             _ => 0.,
         }
@@ -230,7 +230,9 @@ impl Bar<'_, '_> {
                     x += 34.;
                 }
                 let w = b.right() - 12. - x;
-                self.ui.c.text(&n.hm(), r(x, b.cy() - 18., w, 20.), Font::Strong, 15., t.ink, Al::R);
+                let sw = if a.cfg.seconds { 20. } else { 0. };
+                if a.cfg.seconds { self.ui.c.text(&format!("{:02}", n.sec), r(x + w - 18., b.cy() - 16.5, 18., 18.), Font::Strong, 11.5, t.muted, Al::R); }
+                self.ui.c.text(&n.hm(), r(x, b.cy() - 18., w - sw, 20.), Font::Strong, 15., t.ink, Al::R);
                 let m = MONTHS[n.day.m.max(1) as usize - 1];
                 let m: String = if m.chars().count() > 4 { m.chars().take(if n.day.m == 7 { 4 } else { 3 }).collect() } else { m.into() };
                 self.ui.c.text(&format!("{} {} {}", &DAYS[n.day.weekday()][..3], n.day.d, m), r(x - 10., b.cy() + 1., w + 10., 16.), Font::Text, 11.5, t.muted, Al::R);

@@ -91,7 +91,7 @@ pub fn start(ui: &mut Ui, a: &App, c: R) -> f32 {
 }
 fn pin_cell(ui: &mut Ui, a: &App, b: R, p: &Pin, k: u64) {
     match p {
-        Pin::App(x) => grid_app(ui, a, b, &x.path, &x.name, Act::Run(x.path.clone()), k),
+        Pin::App(x) => grid_app(ui, a, b, &x.path, &a.named(&crate::sys::apps::key_of(&x.path), &x.name), Act::Run(x.path.clone()), k),
         Pin::Folder(f) => {
             let t = ui.t;
             ui.row_bg(k, b, false);

@@ -1,7 +1,7 @@
 //! Le chef d'orchestre : reçoit les événements et les messages des fils de fond, exécute les actions.
 use crate::app::*;
 use crate::core::{calc, config::{self, Folder, Pin, PinApp, TILES}, now::Topic, quick::quick, search::score};
-use crate::sys::{apps, clip::Raw, keys::Key, shell, windows as wins, worker::*};
+use crate::sys::{apps, clip::Raw, keys::Key, recent, shell, windows as wins, worker::*};
 use crate::ui::{hsl, icons as ic, *};
 use crate::win::*;
 use crate::bar;
@@ -19,7 +19,8 @@ struct Hover { bar: usize, act: Act, tip: String, x: i32, at: Instant }
 pub struct Core {
     pub a: App, pub g: Rc<Gfx>, pub bars: Vec<Bar>, pub pop: Option<Pop>, pub tip: Option<Tip>,
     work: Work, hub: HWND, t0: Instant, next: Instant, wins_at: Option<Instant>, screens_at: Option<Instant>, sig: String, watch: Watch,
-    hover: Option<Hover>, tip_out: Option<Instant>, press: Option<(isize, Act, f32)>, grab: Option<(Sl, R)>, /// Sélection en cours dans une note.
+    /// Souris au bord d'un plein écran : prochain regard, position, regards sans bouger.
+    edge: Option<(Instant, i32, i32, u8)>, hover: Option<Hover>, tip_out: Option<Instant>, press: Option<(isize, Act, f32)>, grab: Option<(Sl, R)>, /// Sélection en cours dans une note.
     text: Option<R>, /// Feuille de dessin, pendant un trait.
     brush: Option<R>, left: Option<Instant>,
     timer_end: Option<Instant>, ring_at: Option<Instant>, save_at: Option<Instant>, ai_at: Instant, wx_at: Instant, wall_at: Instant, wall_seen: Option<std::time::SystemTime>,
@@ -34,6 +35,7 @@ impl Core {
             let d = std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar").join("Local Storage").join("leveldb");
             crate::core::v1::todos(&d).into_iter().enumerate().map(|(i, (text, due, min))| Todo { id: i as u64 + 1, text, due, min, done: false, rung: false }).collect()
         });
+        a.cfg.names = std::mem::take(&mut a.cfg.names).into_iter().map(|(k, n)| (apps::norm(&k), n)).collect();
         a.dark_win = shell::dark();
         a.now = shell::now();
         (a.month, a.day) = (a.now.day, a.now.day);
@@ -44,7 +46,7 @@ impl Core {
         let now = Instant::now();
         let mut c = Core {
             a, g: Gfx::new()?, bars: vec![], pop: None, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
-            hover: None, tip_out: None, press: None, grab: None, text: None, brush: None, left: None, timer_end: None, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(),
+            edge: None, hover: None, tip_out: None, press: None, grab: None, text: None, brush: None, left: None, timer_end: None, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(),
         };
         if !todos_file().exists() { c.save(); }
         let _ = c.work.icons.send(None);
@@ -72,7 +74,7 @@ impl Core {
         self.tip = None;
         for (mon, screen, work, _, scale) in screens(self.a.cfg.all_screens) {
             let Some(h) = create(w!("AyBar2"), WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_ACCEPTFILES) else { continue };
-            let mut b = Bar { v: View::new(h, scale), mon, screen, work, full: false, hidden: false, away: false, reserved: false, r: R::default() };
+            let mut b = Bar { v: View::new(h, scale), mon, screen, work, full: false, peek: false, hidden: false, away: false, reserved: false, r: R::default() };
             if self.taskbar.is_some() && !self.a.cfg.autohide {
                 let px = (bar::height(&self.a.cfg.size) + if self.a.cfg.stretch { 0. } else { bar::GAP }) * scale;
                 shell::reserve(h.0 as isize, screen, self.a.cfg.top, px as i32);
@@ -91,10 +93,11 @@ impl Core {
             let (max, full) = wins::cover(b.mon, &self.a.wins);
             let max = max && self.a.cfg.stretch;
             if max != b.full { b.full = max; b.v.dirty = true; }
-            if full != b.hidden && !in_pop {
-                b.hidden = full;
+            let hide = full && !b.peek;
+            if hide != b.hidden && !in_pop {
+                b.hidden = hide;
                 b.v.dirty = true;
-                unsafe { let _ = ShowWindow(b.v.h, if full { SW_HIDE } else { SW_SHOWNOACTIVATE }); }
+                unsafe { let _ = ShowWindow(b.v.h, if hide { SW_HIDE } else { SW_SHOWNOACTIVATE }); }
             }
         }
         self.rewatch();
@@ -124,6 +127,26 @@ impl Core {
         self.left = Some(Instant::now());
         self.open(p.clone(), x, i);
     }
+    /// Barre cachée par un film ou un jeu : la souris immobile au bord de l'écran la fait revenir.
+    fn peek(&mut self, now: Instant) {
+        if !self.bars.iter().any(|b| b.hidden || b.peek) { self.edge = None; return; }
+        let was = self.edge.unwrap_or((now, 0, 0, 0));
+        if was.0 > now { return; }
+        let mut m = POINT::default();
+        unsafe { let _ = GetCursorPos(&mut m); }
+        let still = if (m.x, m.y) == (was.1, was.2) { was.3 + 1 } else { 0 };
+        self.edge = Some((now + Duration::from_millis(350), m.x, m.y, still));
+        let (top, open) = (self.a.cfg.top, self.pop.is_some());
+        let mut changed = false;
+        for b in &mut self.bars {
+            let s = b.screen;
+            let from = if top { m.y - s.top } else { s.bottom - 1 - m.y };
+            let on = m.x >= s.left && m.x < s.right && (0..s.bottom - s.top).contains(&from);
+            let want = if b.peek { open || (on && from as f32 <= (bar::height(&self.a.cfg.size) + 24.) * b.v.scale) } else { b.hidden && on && from == 0 && still >= 2 };
+            if want != b.peek { b.peek = want; changed = true; }
+        }
+        if changed { self.cover(); }
+    }
     fn rewatch(&mut self) {
         let p = self.pop.as_ref().filter(|p| !p.closing).map(|p| &p.p);
         let w = Watch { mix: p == Some(&Panel::Sound), net: p == Some(&Panel::System), procs: p == Some(&Panel::Monitor), clips: p == Some(&Panel::Clip), calm: !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden) };
@@ -135,7 +158,7 @@ impl Core {
     /// Millisecondes avant la prochaine chose à faire.
     pub fn sleep(&self) -> u64 {
         let mut t = self.next;
-        for x in [self.wins_at, self.screens_at, self.save_at, self.tip_out, self.ring_at, self.more_at()].into_iter().flatten() { t = t.min(x); }
+        for x in [self.wins_at, self.screens_at, self.save_at, self.tip_out, self.ring_at, self.more_at(), self.edge.map(|e| e.0)].into_iter().flatten() { t = t.min(x); }
         if let Some(h) = self.hover.as_ref().filter(|_| self.tip.is_none()) { t = t.min(h.at + Duration::from_millis(420)); }
         t.saturating_duration_since(Instant::now()).as_millis() as u64 + 1
     }
@@ -157,11 +180,14 @@ impl Core {
         self.step(now);
         self.save_note(now);
         self.show_tip(now);
+        self.peek(now);
         if self.next <= now { self.second(now); }
     }
     fn second(&mut self, now: Instant) {
         self.next = now + Duration::from_millis(1000 - (unsafe { windows::Win32::System::SystemInformation::GetLocalTime() }.wMilliseconds as u64).min(990));
         let was = self.a.now;
+        // la barre est dessinée : l'accueil s'ouvre au milieu
+        if std::mem::take(&mut self.a.cfg.fresh) { if let Some(b) = self.bars.first() { let x = (b.screen.left + b.screen.right) / 2; self.open(Panel::Welcome, x, 0); } }
         self.desk_second(now);
         self.a.now = shell::now();
         if was.day != self.a.now.day && self.a.day == was.day { self.a.day = self.a.now.day; self.a.month = self.a.now.day; }
@@ -182,6 +208,7 @@ impl Core {
             let t = std::fs::metadata(crate::sys::wall::file()).and_then(|m| m.modified()).ok();
             if t.is_some() && t != self.wall_seen { self.wall_seen = t; let _ = self.work.slow.send(Slow::Wall); }
         }
+        if self.a.recents.is_empty() && self.a.clock as u32 % 60 == 20 { recents(&self.work); }
         self.more_second(now);
         let c = self.a.clock;
         let wins = &self.a.wins;
@@ -193,7 +220,7 @@ impl Core {
         // la barre n'est redessinée que si quelque chose de visible a changé
         let a = &self.a;
         let pc = |v: f32| (v * 50.) as i32;
-        let s = format!("{}|{}|{}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}", a.now.hm(), pc(a.stats.cpu), pc(a.stats.ram), pc(a.audio.vol), a.topic(), a.battery, a.timer.left.ceil(), a.media.as_ref().map(|m| (m.title.clone(), m.playing, if m.dur > 0. { (m.pos / m.dur * 100.) as i32 } else { 0 })), a.next().map(|n| n.1), a.ring, a.net.on) + &a.foot.iter().filter_map(|f| f.main(a.unix)).map(|m| format!("{:?}{}{}", m.score, m.clock, (m.start - a.unix) / 60)).collect::<String>();
+        let s = format!("{}|{}|{}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}", if a.cfg.seconds { format!("{}{}", a.now.hm(), a.now.sec) } else { a.now.hm() }, pc(a.stats.cpu), pc(a.stats.ram), pc(a.audio.vol), a.topic(), a.battery, a.timer.left.ceil(), a.media.as_ref().map(|m| (m.title.clone(), m.playing, if m.dur > 0. { (m.pos / m.dur * 100.) as i32 } else { 0 })), a.next().map(|n| n.1), a.ring, a.net.on) + &a.foot.iter().filter_map(|f| f.main(a.unix)).map(|m| format!("{:?}{}{}", m.score, m.clock, (m.start - a.unix) / 60)).collect::<String>();
         if s != self.sig { self.sig = s; for b in &mut self.bars { b.v.dirty = true; } }
         if let Some(p) = &mut self.pop { if matches!(p.p, Panel::Now | Panel::Monitor | Panel::System | Panel::Time) { p.v.dirty = true; } }
     }
@@ -203,6 +230,7 @@ impl Core {
         let a = &mut self.a;
         let img = |x: Option<(u32, u32, Vec<u8>)>| x.map(|(w, h, p)| Img::new(w, h, p));
         match m {
+            Msg::Recents(l) => a.recents = l,
             Msg::Key(k) => self.win_key(k),
             Msg::Icon(p, i) => { a.icons.insert(p, img(i)); }
             Msg::Index(l) => { a.index = l; a.rebuild(); }
@@ -282,7 +310,7 @@ impl Core {
             Ev::TaskbarShown => { if self.taskbar.is_some() { shell::hide_again(); } }
             Ev::Veil(h) => self.unveil(h),
             Ev::Work => {}
-            Ev::Blur(h) => { if self.pop.as_ref().is_some_and(|p| p.v.h.0 as isize == h && p.since.elapsed() > Duration::from_millis(120)) { self.close(); } }
+            Ev::Blur(h) => { if self.pop.as_ref().is_some_and(|p| p.p != Panel::Welcome && p.v.h.0 as isize == h && p.since.elapsed() > Duration::from_millis(120)) { self.close(); } }
             Ev::Move(h, x, y) => self.moved(h, x, y),
             Ev::Leave(h) => {
                 if let Some(v) = self.view(h) { v.mouse = None; v.dirty = true; }
@@ -370,7 +398,7 @@ impl Core {
         let bar = on.or(self.pop.as_ref().map(|p| p.bar)).or(self.tip.as_ref().map(|t| t.bar)).unwrap_or(0);
         match b {
             1 if matches!(act, Act::Tray(_)) => { if let Act::Tray(k) = act { self.close(); crate::sys::tray::click(&k, true); } }
-            1 => { if let Some(m) = self.menu(&act, on.is_some()) { self.open(Panel::Menu(m), sx, bar); } }
+            1 => { recents(&self.work); if let Some(m) = self.menu(&act, on.is_some()) { self.open(Panel::Menu(m), sx, bar); } }
             2 => match act { Act::App(k) => self.launch(&k), Act::Window(w) => wins::close(w), _ => {} },
             _ => {
                 if press.is_none_or(|q| q.0 != h || q.1 != act) { return; }
@@ -436,7 +464,7 @@ impl Core {
         match &p {
             Panel::Start => { self.a.search.clear(); self.a.found.clear(); self.files.clear(); self.a.focus = Some(Field::Search); }
             Panel::Agenda => { self.a.month = self.a.now.day; self.a.day = self.a.now.day; }
-            Panel::Settings => { self.a.v1 = shell::v1_running(); self.a.city.clear(); }
+            Panel::Settings | Panel::Welcome => { self.a.v1 = shell::v1_running(); self.a.city.clear(); }
             Panel::Ai => { let _ = self.work.slow.send(Slow::Ai); }
             _ => {}
         }
@@ -467,6 +495,8 @@ impl Core {
                 let n = self.a.wins_of(k).len();
                 let mut l = vec![it(' ', name, Act::None), it(ic::PLUS, if n > 0 { "Nouvelle fenêtre" } else { "Ouvrir" }, Act::Run(path.clone())), it(ic::SHIELD, "Ouvrir en administrateur", Act::RunAdmin(path.clone()))];
                 if !path.starts_with("shell:") { l.push(it(ic::FOLDER_OPEN, "Montrer dans son dossier", Act::Reveal(path.clone()))); }
+                l.push(it(ic::PENCIL_SIMPLE, "Renommer", Act::NameApp(k.clone(), self.own_name(k, name))));
+                self.recent_items(&mut l, k, path);
                 l.push(line());
                 l.push(if *pinned { it(ic::PUSH_PIN_SLASH, "Retirer de la barre", Act::Unpin(k.clone())) } else { it(ic::PUSH_PIN, "Garder dans la barre", Act::Pin(path.clone(), name.clone())) });
                 self.folders(&mut l, path);
@@ -477,7 +507,11 @@ impl Core {
                 let name = self.a.index.iter().find(|x| x.1 == *p).map(|x| x.0.clone()).or_else(|| self.pin_name(p)).unwrap_or("App".into());
                 let k = apps::key_of(p);
                 let known = self.a.slots.iter().any(|s| matches!(s, Slot::App { key, pinned: true, .. } if *key == k)) || self.a.cfg.pins.iter().any(|x| matches!(x, Pin::Folder(f) if App::keys_in(f).contains(&k)));
-                let mut l = vec![it(' ', &name, Act::None), it(ic::ARROW_SQUARE_OUT, "Ouvrir", Act::Run(p.clone())), it(ic::SHIELD, "Ouvrir en administrateur", Act::RunAdmin(p.clone())), line()];
+                let mut l = vec![it(' ', &self.a.named(&k, &name), Act::None), it(ic::ARROW_SQUARE_OUT, "Ouvrir", Act::Run(p.clone())), it(ic::SHIELD, "Ouvrir en administrateur", Act::RunAdmin(p.clone()))];
+                if known { l.push(it(ic::PENCIL_SIMPLE, "Renommer", Act::NameApp(k.clone(), self.own_name(&k, &name)))); }
+                self.recent_items(&mut l, &k, p);
+                if !self.a.wins_of(&k).is_empty() { l.push(it(ic::X, "Fermer", Act::CloseApp(k.clone()))); }
+                l.push(line());
                 l.push(if known { it(ic::PUSH_PIN_SLASH, "Retirer de la barre", Act::Unpin(k)) } else { it(ic::PUSH_PIN, "Garder dans la barre", Act::Pin(p.clone(), name)) });
                 self.folders(&mut l, p);
                 Some(l)
@@ -495,6 +529,21 @@ impl Core {
     fn folders(&self, l: &mut Vec<Item>, path: &str) {
         for p in &self.a.cfg.pins { if let Pin::Folder(f) = p { if !App::keys_in(f).contains(&apps::key_of(path)) { l.push(Item { icon: ic::FOLDER_SIMPLE, label: format!("Ranger dans {}", f.name), act: Act::MoveTo(path.into(), Some(f.id.clone())), danger: false }); } } }
         l.push(Item { icon: ic::FOLDER_OPEN, label: "Créer un dossier avec".into(), act: Act::NewFolder(path.into()), danger: false });
+    }
+    /// Nom de l'app avant qu'on la renomme.
+    fn own_name(&self, key: &str, shown: &str) -> String {
+        let mut l = vec![];
+        bar::flat(&self.a.cfg.pins, &mut l);
+        l.into_iter().find(|x| apps::key_of(&x.path) == key).map(|x| x.name).unwrap_or_else(|| if self.a.cfg.names.contains_key(key) { crate::sys::stats::nice(key) } else { shown.into() })
+    }
+    /// Navigation privée et derniers fichiers ouverts avec cette app.
+    fn recent_items(&self, l: &mut Vec<Item>, key: &str, path: &str) {
+        let app = recent::file(key);
+        if let Some(o) = recent::private(&app) { l.push(Item { icon: ic::EYE_SLASH, label: "Fenêtre privée".into(), act: Act::RunArgs(path.into(), o.into()), danger: false }); }
+        let r: Vec<_> = self.a.recents.iter().filter(|r| !r.app.is_empty() && r.app == app).take(6).collect();
+        if r.is_empty() { return; }
+        l.push(Item { icon: ' ', label: String::new(), act: Act::None, danger: false });
+        for x in r { l.push(Item { icon: if app == "explorer.exe" { ic::FOLDER_SIMPLE } else { ic::FILE }, label: x.name.clone(), act: Act::Run(x.path.clone()), danger: false }); }
     }
     fn pin_name(&self, path: &str) -> Option<String> { let mut l = vec![]; bar::flat(&self.a.cfg.pins, &mut l); l.into_iter().find(|x| x.path == path).map(|x| x.name) }
 
@@ -547,6 +596,8 @@ impl Core {
         let l: Vec<(isize, bool)> = self.a.wins_of(key).iter().map(|w| (w.hwnd, w.min)).collect();
         if l.is_empty() { self.launch(key); return; }
         if unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0 { self.launch(key); return; }
+        // Ctrl : la fenêtre suivante
+        if unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0 { let i = l.iter().position(|w| w.0 == self.a.active).map_or(0, |i| (i + 1) % l.len()); wins::show(l[i].0); return; }
         if l.iter().any(|w| w.0 == self.a.active && !w.1) { for w in l { wins::minimize(w.0); } return; }
         let last = self.a.recent.iter().rev().find(|h| l.iter().any(|w| w.0 == **h)).copied().unwrap_or(l[0].0);
         wins::show(last);
@@ -602,6 +653,12 @@ impl Core {
                 let s = self.a.rename.text.trim().to_string();
                 if let (Some(Pop { p: Panel::Folder(id), .. }), false) = (&self.pop, s.is_empty()) { if let Some(f) = self.a.cfg.folder(id) { f.name = s; } self.pins_changed(); }
                 self.a.focus = None;
+                if let Some(Pop { p: Panel::Name(k, own), .. }) = &self.pop {
+                    let s = self.a.rename.text.trim().to_string();
+                    if s.is_empty() || s == *own { self.a.cfg.names.remove(k); } else { self.a.cfg.names.insert(k.clone(), s); }
+                    self.pins_changed();
+                    self.close();
+                }
             }
             Some(Field::Team) => { let q = self.a.team.text.trim().to_string(); if q.len() > 1 { self.a.teams = None; let _ = self.work.foot.send(Match::Find(q)); } }
             Some(Field::User) => self.a.focus = Some(Field::Pass),
@@ -651,6 +708,7 @@ impl Core {
             Act::Open(p) => { let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x); self.open(p, from, bar) }
             Act::App(k) => { self.close(); self.app(&k); }
             Act::Run(p) => { self.close(); let k = apps::key_of(&p); let n = self.a.wins_of(&k).len(); if apps::run(&p, false) { self.a.hop.insert(k, (self.a.clock, n)); } }
+            Act::RunArgs(p, o) => { self.close(); apps::run_args(&p, &o); }
             Act::RunAdmin(p) => { self.close(); apps::run(&p, true); }
             Act::Reveal(p) => { self.close(); apps::reveal(&p); }
             Act::OpenUrl(u) => { self.close(); apps::run(&u, false); }
@@ -684,6 +742,15 @@ impl Core {
                 self.a.rename.all();
                 self.a.focus = Some(Field::Name);
             }
+            Act::NameApp(k, own) => {
+                if self.pop.as_ref().is_some_and(|p| matches!(p.p, Panel::Name(..))) { self.enter(); return; }
+                let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x);
+                self.a.rename.set(&self.a.named(&k, &own));
+                self.a.rename.all();
+                self.open(Panel::Name(k, own), from, bar);
+                self.a.focus = Some(Field::Name);
+            }
+            Act::NameReset => { if let Some(Pop { p: Panel::Name(k, _), .. }) = &self.pop { self.a.cfg.names.remove(k); } self.pins_changed(); self.close(); }
             Act::Color(id, c) => { if let Some(f) = self.a.cfg.folder(&id) { f.color = c; } self.a.hue = None; self.pins_changed(); }
             Act::Hue(id) => { self.a.hue = if self.a.hue.is_some() { None } else { Some(id) }; }
             Act::DeleteFolder(id) => {
@@ -736,8 +803,10 @@ impl Core {
                 }
             }
             Act::Set(k, v) => self.set(k, v),
-            Act::Tile(i) => { let id = TILES[i].0; if self.a.cfg.tiles.iter().any(|t| t == id) { self.a.cfg.tiles.retain(|t| t != id); } else { self.a.cfg.tiles.push(id.into()); } self.save(); }
-            Act::TileMove(i, d) => { let l = &mut self.a.cfg.tiles; if let Some(p) = l.iter().position(|t| t == TILES[i].0) { let q = p as i32 + d; if q >= 0 && (q as usize) < l.len() { l.swap(p, q as usize); } } self.save(); }
+            Act::Tile(i) => { let id = TILES[i].0; let at = self.tile_at(); let l = self.a.cfg.edit_tiles(at); if l.iter().any(|t| t == id) { l.retain(|t| t != id); } else { l.push(id.into()); } self.save(); }
+            Act::TileScreen(i) => self.a.tile_screen = i,
+            Act::TileSame => { if let Some(at) = self.tile_at() { self.a.cfg.follow_main(at); self.save(); } }
+            Act::TileMove(i, d) => { let at = self.tile_at(); let l = self.a.cfg.edit_tiles(at); if let Some(p) = l.iter().position(|t| t == TILES[i].0) { let q = p as i32 + d; if q >= 0 && (q as usize) < l.len() { l.swap(p, q as usize); } } self.save(); }
             Act::Desktop => { self.close(); shell::keys(&[VK_LWIN.0, VK_D.0]); }
             Act::TaskView => { self.close(); shell::keys(&[VK_LWIN.0, VK_TAB.0]); }
             Act::Notifs => { self.close(); shell::keys(&[VK_LWIN.0, VK_N.0]); }
@@ -760,6 +829,8 @@ impl Core {
     fn name_of(&self, path: &str) -> String {
         self.pin_name(path).or_else(|| self.a.slots.iter().find_map(|s| match s { Slot::App { path: p, name, .. } if p == path => Some(name.clone()), _ => None })).or_else(|| self.a.index.iter().find(|x| x.1 == path).map(|x| x.0.clone())).unwrap_or("App".into())
     }
+    /// Écran dont on règle les tuiles ; aucun pour le principal.
+    fn tile_at(&self) -> Option<(i32, i32)> { self.a.screens.get(self.a.tile_screen).filter(|s| !s.main && self.a.cfg.all_screens).map(|s| s.at) }
     fn set(&mut self, k: &str, v: String) {
         let on = v == "oui";
         let c = &mut self.a.cfg;
@@ -767,7 +838,7 @@ impl Core {
         match k {
             "mode" => c.mode = v, "accent" => { c.accent = v; self.wall_at = Instant::now(); self.next = Instant::now(); } "fx" => c.fx = v,
             "size" => { c.size = v; again = true; } "top" => { c.top = on; again = true; } "stretch" => { c.stretch = on; again = true; } "screens" => { c.all_screens = on; again = true; } "autohide" => { c.autohide = on; again = true; }
-            "winkey" => c.winkey = on,
+            "winkey" => c.winkey = on, "seconds" => c.seconds = on,
             "login" => { c.login = on; shell::set_login(on); }
             "replace" => { if on && self.a.v1 { return; } c.replace = on; self.taskbar(); again = true; }
             "cinema" => c.cinema = on, "film" => { c.film = v; }

@@ -61,6 +61,13 @@ pub fn run() -> String {
     let t = std::time::Instant::now();
     let l: Vec<_> = apps::installed().iter().take(40).filter_map(|a| apps::pixels(&a.1, 64)).collect();
     p2(&mut o, "icônes", format!("{} de 40, {} Ko, {:?}", l.len(), l.iter().map(|i| i.2.len()).sum::<usize>() / 1024, t.elapsed()));
+    let t = std::time::Instant::now();
+    let l = recent::list();
+    let mut by: std::collections::BTreeMap<&str, usize> = Default::default();
+    for r in &l { *by.entry(&r.app).or_default() += 1; }
+    p2(&mut o, "récents", format!("{} en {:?} : {by:?}", l.len(), t.elapsed()));
+    p2(&mut o, "écrans", format!("{:?}", crate::win::screens(true).iter().map(|s| ((s.1.left, s.1.top, s.1.right, s.1.bottom), (s.2.top, s.2.bottom), s.4, c.tiles_at((s.1.left, s.1.top)))).collect::<Vec<_>>()));
+    p2(&mut o, "noms", format!("{:?}", c.names.keys().map(|k| apps::norm(k)).collect::<Vec<_>>()));
     let l = lueur::load();
     o += &format!("lueur : {} {} {} LED, {} appareils\n", l.up, l.mode, l.leds.len(), l.devices.len());
     o

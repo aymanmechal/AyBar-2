@@ -44,7 +44,7 @@ pub fn norm(p: &str) -> String {
         if v.contains('.') && v.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '-') { "app" } else { s }
     }).collect::<Vec<_>>().join("\\")
 }
-fn target(lnk: &str) -> Option<String> {
+pub fn target(lnk: &str) -> Option<String> {
     unsafe {
         let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
         l.cast::<IPersistFile>().ok()?.Load(&HSTRING::from(lnk), STGM_READ).ok()?;
@@ -149,8 +149,9 @@ pub fn run(p: &str, admin: bool) -> bool {
     h.0 as usize > 32
 }
 /// Ouvre un fichier avec une app.
-pub fn open_with(app: &str, file: &str) {
-    let a = wide(&format!("\"{file}\""));
+pub fn open_with(app: &str, file: &str) { run_args(app, &format!("\"{file}\"")) }
+pub fn run_args(app: &str, args: &str) {
+    let a = wide(args);
     unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(app), PCWSTR(a.as_ptr()), None, SW_SHOWNORMAL); }
 }
 pub fn reveal(p: &str) {

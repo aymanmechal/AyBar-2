@@ -12,7 +12,7 @@ use crate::ui::{icons as ic, *};
 pub const P: f32 = S4;
 
 pub fn width(p: &Panel) -> f32 {
-    match p { Panel::Start => 580., Panel::Settings => 560., Panel::Notes => 560., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
+    match p { Panel::Start => 580., Panel::Settings => 560., Panel::Welcome => 460., Panel::Notes => 560., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
 }
 /// `h` : hauteur connue (celle de l'image d'avant). Renvoie la vraie.
 pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
@@ -43,6 +43,8 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Deck => more::deck(ui, a, c),
         Panel::DeckEdit(id) => more::deck_edit(ui, a, c, id),
         Panel::Settings => settings::settings(ui, a, c),
+        Panel::Name(k, own) => settings::name(ui, a, c, k, own),
+        Panel::Welcome => settings::welcome(ui, a, c),
         Panel::Menu(l) => menu(ui, l, w),
     }
 }

@@ -16,7 +16,7 @@ fn usage_file() -> std::path::PathBuf { config::dir().join("temps.json") }
 impl Core {
     pub(super) fn desk_screens(&mut self) {
         let old = std::mem::take(&mut self.a.screens);
-        self.a.screens = screens(true).into_iter().map(|s| Screen { mon: s.0, main: s.3, size: (s.1.right - s.1.left, s.1.bottom - s.1.top), light: old.iter().find(|o| o.mon == s.0).and_then(|o| o.light), veil: 0 }).collect();
+        self.a.screens = screens(true).into_iter().map(|s| Screen { mon: s.0, at: (s.1.left, s.1.top), main: s.3, size: (s.1.right - s.1.left, s.1.bottom - s.1.top), light: old.iter().find(|o| o.mon == s.0).and_then(|o| o.light), veil: 0 }).collect();
         self.desk.veils.clear();
         self.desk.hand.retain(|h| self.a.screens.iter().any(|s| s.mon == h.0));
         self.veil();
@@ -52,7 +52,7 @@ impl Core {
         if devices::idle() > 300 && self.desk.film.is_none() { return; }
         let f = wins::front();
         let exe = self.a.wins.iter().find(|w| w.hwnd == f).map(|w| w.exe.clone()).unwrap_or_default();
-        if exe.is_empty() || !self.a.cfg.tiles.iter().any(|t| t == "time") { return; }
+        if exe.is_empty() || !self.a.cfg.uses("time") { return; }
         self.a.usage.add(self.a.now.day, self.a.now.min, self.a.cfg.day_end, &exe, 5);
         self.desk.counted = true;
     }

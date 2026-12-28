@@ -2,6 +2,7 @@
 use super::{deck::Button, foot::Team};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -50,6 +51,12 @@ pub struct Config {
     /// La touche Windows ouvre AyBar, quand il remplace la barre.
     pub winkey: bool,
     pub tiles: Vec<String>,
+    /// Écrans qui ont leur propre barre : position (« -1920,0 ») et tuiles.
+    pub bars: BTreeMap<String, Vec<String>>,
+    /// Noms choisis pour les apps, par clé.
+    pub names: BTreeMap<String, String>,
+    /// Secondes à l'horloge.
+    pub seconds: bool,
     pub pins: Vec<Pin>,
     pub city: Option<City>,
     pub teams: Vec<Team>,
@@ -68,6 +75,8 @@ pub struct Config {
     /// Plan d'alimentation à rendre après « Performances élevées ».
     pub plan: Option<String>,
     pub from_v1: bool,
+    /// Tout premier lancement.
+    #[serde(skip)] pub fresh: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Feed { pub url: String, #[serde(default)] pub color: String }
@@ -77,15 +86,16 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            replace: false, login: false, winkey: true, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false,
+            replace: false, login: false, winkey: true, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
 impl Config {
     pub fn clean(mut self) -> Self {
-        self.tiles.retain(|t| TILES.iter().any(|x| x.0 == t));
-        let mut seen = std::collections::HashSet::new();
-        self.tiles.retain(|t| seen.insert(t.clone()));
+        for l in std::iter::once(&mut self.tiles).chain(self.bars.values_mut()) {
+            let mut seen = std::collections::HashSet::new();
+            l.retain(|t| TILES.iter().any(|x| x.0 == t) && seen.insert(t.clone()));
+        }
         let d = Config::default();
         if !["auto", "clair", "sombre"].contains(&self.mode.as_str()) { self.mode = d.mode; }
         if !["noir", "assombri"].contains(&self.film.as_str()) { self.film = d.film; }
@@ -96,6 +106,22 @@ impl Config {
         if !["tous", "calme", "aucun"].contains(&self.fx.as_str()) { self.fx = d.fx; }
         self
     }
+    /// Clé de la barre propre à l'écran placé en `at`, à quelques pixels près.
+    fn own(&self, at: (i32, i32)) -> Option<&String> {
+        self.bars.keys().find(|k| k.split_once(',').and_then(|(x, y)| Some((x.parse::<i32>().ok()?, y.parse::<i32>().ok()?))).is_some_and(|p| p.0.abs_diff(at.0) < 9 && p.1.abs_diff(at.1) < 9))
+    }
+    pub fn own_bar(&self, at: (i32, i32)) -> bool { self.own(at).is_some() }
+    pub fn tiles_at(&self, at: (i32, i32)) -> &Vec<String> { self.own(at).map_or(&self.tiles, |k| &self.bars[k]) }
+    /// Tuiles à modifier. Un écran qui suivait la barre principale prend la sienne.
+    pub fn edit_tiles(&mut self, at: Option<(i32, i32)>) -> &mut Vec<String> {
+        let Some(at) = at else { return &mut self.tiles };
+        let k = self.own(at).cloned().unwrap_or(format!("{},{}", at.0, at.1));
+        let t = self.tiles.clone();
+        self.bars.entry(k).or_insert(t)
+    }
+    pub fn follow_main(&mut self, at: (i32, i32)) { if let Some(k) = self.own(at).cloned() { self.bars.remove(&k); } }
+    /// Tuile présente sur au moins un écran.
+    pub fn uses(&self, t: &str) -> bool { self.tiles.iter().chain(self.bars.values().flatten()).any(|x| x == t) }
     pub fn notes_dir(&self) -> PathBuf { self.notes.clone().unwrap_or_else(|| PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Documents").join("Notes")) }
     pub fn draw_dir(&self) -> PathBuf { self.drawings.clone().unwrap_or_else(|| self.notes_dir()) }
     pub fn folder(&mut self, id: &str) -> Option<&mut Folder> { find(&mut self.pins, id) }
@@ -123,11 +149,27 @@ pub fn load() -> Config {
     if let Some(c) = read::<Config>(&p) { return c.clean(); }
     if p.exists() { let _ = std::fs::copy(&p, p.with_extension("illisible.json")); } // jamais écrasé sans copie
     let v1 = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar").join("config.json");
-    let c = read::<Value>(&v1).map(|v| import(&v)).unwrap_or_default();
+    let c = Config { fresh: true, ..read::<Value>(&v1).map(|v| import(&v)).unwrap_or_default() };
     write(&p, &c);
     // la note en cours dans AyBar 1 devient un fichier à part ; l'original ne bouge pas
     if let Ok(t) = std::fs::read_to_string(v1.with_file_name("notes.md")) { if !t.trim().is_empty() { let _ = std::fs::write(dir().join("Note d'AyBar 1.md"), t); } }
     c
+}
+/// Tuile qui remplace un widget d'AyBar 1.
+fn tile(w: &str) -> Option<&'static str> {
+    let t = match w {
+        "search" | "everything" | "calc" | "trash" | "settings" => "start",
+        "media" | "todos" | "timer" => "now",
+        "claude" => "ai",
+        "procs" | "storage" | "cpu" | "ram" | "gpu" => "monitor",
+        "snippets" | "clipboard" => "clip",
+        "screentime" => "time",
+        "status" | "tray" | "sound" | "mic" | "network" | "battery" | "lang" | "cinema" | "airpods" | "brightness" | "awake" => "system",
+        "agenda" | "weather" => "clock",
+        "discordsolo" => "discord",
+        w => w,
+    };
+    TILES.iter().map(|x| x.0).find(|x| *x == t)
 }
 /// Réglages d'AyBar 1 → 2 : apps, dossiers et leur couleur, ordre, mode, accent, taille, ville.
 pub fn import(v: &Value) -> Config {
@@ -149,10 +191,11 @@ pub fn import(v: &Value) -> Config {
     let order: Vec<&str> = v["pinOrder"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     pins.sort_by_key(|p| { let k = match p { Pin::App(a) => a.path.to_lowercase(), Pin::Folder(f) => format!("folder:{}", f.id) }; order.iter().position(|o| *o == k).unwrap_or(order.len()) });
     let c = &v["city"];
-    // sur un autre écran compte aussi : AyBar 2 a la même barre partout
-    let old: Vec<&str> = std::iter::once(&v["widgets"]).chain(v["widgetsScreens"].as_object().into_iter().flat_map(|o| o.values())).filter_map(Value::as_array).flatten().filter_map(Value::as_str).collect();
-    let has = |t: &str| old.contains(&if t == "time" { "screentime" } else { t });
-    let tiles = TILES.iter().map(|t| t.0).filter(|t| !OPTIONAL.contains(t) || has(t)).map(String::from).collect();
+    let old = |v: &Value| -> Vec<String> { v.as_array().into_iter().flatten().filter_map(|w| tile(w.as_str()?)).map(String::from).collect() };
+    let main = old(&v["widgets"]);
+    let tiles = TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str()) || main.contains(t)).collect();
+    let bars = v["widgetsScreens"].as_object().into_iter().flatten().map(|(k, l)| (k.clone(), old(l))).filter(|x| !x.1.is_empty()).collect();
+    let names = v["appNames"].as_object().into_iter().flatten().filter_map(|(k, n)| Some((k.strip_prefix("aumid:").unwrap_or(k).to_string(), n.as_str().filter(|n| !n.is_empty())?.to_string()))).collect();
     // un élément illisible est laissé de côté, sans perdre les autres
     fn list<T: serde::de::DeserializeOwned>(v: &Value) -> Vec<T> { v.as_array().into_iter().flatten().filter_map(|x| serde_json::from_value(x.clone()).ok()).collect() }
     Config {
@@ -160,7 +203,7 @@ pub fn import(v: &Value) -> Config {
         size: match s("size") { "small" => "s", "large" => "l", _ => "m" }.into(),
         accent: if s("accent") == "wallpaper" { "fond" } else { "corail" }.into(),
         fx: match s("fx") { "calm" => "calme", "off" => "aucun", _ => "tous" }.into(),
-        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), feeds: list(&v["calendars"]), notes: Some(s("notesDir")).filter(|d| !d.is_empty()).map(PathBuf::from), drawings: Some(s("drawDir")).filter(|d| !d.is_empty()).map(PathBuf::from), from_v1: true,
+        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, bars, names, seconds: v["clockSeconds"] == true, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), feeds: list(&v["calendars"]), notes: Some(s("notesDir")).filter(|d| !d.is_empty()).map(PathBuf::from), drawings: Some(s("drawDir")).filter(|d| !d.is_empty()).map(PathBuf::from), from_v1: true, fresh: false,
         cinema: v["cinema"] == true, day_end: v["screenDayEnd"].as_u64().unwrap_or(0) as u32,
         city: c["lat"].as_f64().zip(c["lon"].as_f64()).map(|(lat, lon)| City { name: c["name"].as_str().unwrap_or("Ma ville").into(), lat, lon }),
         ..Default::default()
@@ -171,7 +214,7 @@ mod tests {
     use super::*;
     #[test]
     fn reprise_v1() {
-        let v = serde_json::json!({ "mode": "light", "size": "medium", "expandOnMax": true, "pinOrder": ["folder:b", "folder:a"], "widgets": ["apps", "foot", "lueur"], "footTeams": [{ "id": "83", "name": "Barcelona", "remind": 15, "agenda": false }], "deckButtons": [{ "id": "x", "label": "Clip", "icon": "lib:dkRec", "steps": [{ "type": "app", "value": "C:\\a.vbs", "wait": 0 }] }, 3], "pins": [
+        let v = serde_json::json!({ "mode": "light", "size": "medium", "expandOnMax": true, "pinOrder": ["folder:b", "folder:a"], "widgets": ["apps", "foot", "lueur"], "clockSeconds": true, "appNames": { "aumid:x.y!app": "WhatsApp" }, "widgetsScreens": { "-1920,0": ["start", "taskview", "apps", "space", "cpu", "ram", "screentime", "status", "clock", "settings"] }, "footTeams": [{ "id": "83", "name": "Barcelona", "remind": 15, "agenda": false }], "deckButtons": [{ "id": "x", "label": "Clip", "icon": "lib:dkRec", "steps": [{ "type": "app", "value": "C:\\a.vbs", "wait": 0 }] }, 3], "pins": [
             { "type": "app", "path": "C:\\X\\Spotify.exe", "name": "Spotify" }, { "type": "app", "path": "C:\\X\\Seule.exe", "name": "Seule" },
             { "type": "folder", "id": "a", "name": "MEDIAS", "color": "#30d158", "apps": [{ "path": "c:\\x\\spotify.exe", "name": "Spotify" }, { "type": "folder", "id": "c", "name": "FC26", "apps": [] }] },
             { "type": "folder", "id": "b", "name": "JEUX", "color": "#bf5af2" }] });
@@ -181,6 +224,12 @@ mod tests {
         assert_eq!(c.mode, "clair");
         assert_eq!((c.teams[0].remind, c.deck.len(), c.deck[0].steps[0].kind.as_str()), (15, 1, "app"));
         assert!(c.tiles.contains(&"foot".into()) && c.tiles.contains(&"lueur".into()) && !c.tiles.contains(&"deck".into()));
+        assert_eq!(c.tiles_at((-1920, -1)), &["start", "apps", "monitor", "time", "system", "clock"]);
+        assert!(c.tiles_at((0, 0)).contains(&"foot".into()) && !c.tiles.contains(&"time".into()) && c.uses("time"));
+        c.edit_tiles(Some((1920, 0))).retain(|t| t != "foot");
+        assert!(c.own_bar((1920, 0)) && !c.tiles_at((1920, 0)).contains(&"foot".into()) && c.tiles.contains(&"foot".into()));
+        c.follow_main((1920, 0));
+        assert_eq!((c.tiles_at((1920, 0)) == &c.tiles, c.names["x.y!app"].as_str(), c.seconds), (true, "WhatsApp", true));
         assert_eq!(c.folder("c").unwrap().name, "FC26");
         let again: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
         assert_eq!(again, c);

@@ -59,7 +59,7 @@ pub fn demo(real: bool) -> App {
     let hist = |o: f32| (0..60).map(|i| (0.35 + o + 0.2 * (i as f32 * 0.35 + o * 9.).sin() + 0.08 * (i as f32 * 1.3).cos()).clamp(0., 1.)).collect::<Vec<_>>();
     a.stats = Stats { cpu: 0.27, ram: 0.58, ram_used: 18.6e9, ram_total: 32e9, cpu_hist: hist(-0.05), ram_hist: hist(0.15), disks: vec![("C:".into(), 199e9, 931e9), ("D:".into(), 61e9, 1000e9)], procs: [("Chrome", 2.4e9, 0.08), ("Discord", 7.8e8, 0.02), ("Spotify", 4.1e8, 0.01), ("Explorateur", 2.2e8, 0.)].iter().map(|p| Proc { name: p.0.into(), ram: p.1, cpu: p.2, pid: 1, path: String::new() }).collect(), gpu: None };
     a.stats.gpu = Some(crate::sys::devices::Gpu { name: "Radeon RX 590".into(), load: 0.34, used: 2.1e9, total: 8.6e9 });
-    a.screens = vec![Screen { mon: 1, main: true, size: (1920, 1080), light: Some(0.6), veil: 0 }, Screen { mon: 2, main: false, size: (1920, 1080), light: Some(0.45), veil: 1 }];
+    a.screens = vec![Screen { mon: 1, at: (0, 0), main: true, size: (1920, 1080), light: Some(0.6), veil: 0 }, Screen { mon: 2, at: (-1920, 0), main: false, size: (1920, 1080), light: Some(0.45), veil: 1 }];
     a.lang = ("Français".into(), 2);
     a.use_day = a.now.day;
     for (back, app, from, to) in [(0, "chrome", 9, 12), (0, "spotify", 12, 14), (0, "discord", 13, 15), (1, "chrome", 10, 17), (2, "discord", 18, 21), (3, "chrome", 9, 14), (5, "steam", 14, 22)] { for h in from..to { a.usage.add(a.now.day.add(-back), h * 60, 4, &format!("x:\\{app}.exe"), 1500 + h * 37); } }
@@ -104,7 +104,7 @@ impl Shot<'_> {
         let (w, h) = (1440., bar::window_h(&a.cfg.size));
         let mut m = Mem::default();
         let mut c = Canvas::new(&self.g, w, h, self.scale).unwrap();
-        for i in 0..60 { c.begin(); let mut u = Ui::new(&mut c, a.theme(), &mut m, mouse.filter(|_| i > 1), false, 0.03, a.fx()); bar::draw(&mut u, a, w, full, false); c.end(); self.icons(a); }
+        for i in 0..60 { c.begin(); let mut u = Ui::new(&mut c, a.theme(), &mut m, mouse.filter(|_| i > 1), false, 0.03, a.fx()); bar::draw(&mut u, a, &a.cfg.tiles, w, full, false); c.end(); self.icons(a); }
         self.save(name, &c, a.dark());
     }
     fn panel(&self, name: &str, a: &mut App, p: Panel, mouse: Option<(f32, f32)>) {
@@ -130,6 +130,7 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.cfg.mode = mode.into();
         let id = match &a.cfg.pins[0] { Pin::Folder(f) => f.id.clone(), _ => "u".into() };
         s.bar(&format!("{mode}-barre"), &mut a, false, None);
+        a.cfg.seconds = true;
         s.bar(&format!("{mode}-barre-large"), &mut a, true, None);
         let pins = a.cfg.pins.len();
         for i in 0..9 { a.slots.push(Slot::App { key: format!("k{i}"), path: String::new(), name: format!("{i}"), pinned: false }); }
@@ -155,6 +156,11 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.cal.user = "ayman@icloud.com".into();
         s.panel(&format!("{mode}-calendriers-relies"), &mut a, Panel::Calendars, None);
         a.cal.user.clear();
+        a.cfg.from_v1 = true;
+        a.rename.set("Chrome");
+        a.cfg.names.insert("k".into(), "Chrome".into());
+        s.panel(&format!("{mode}-renommer"), &mut a, Panel::Name("k".into(), "Google Chrome".into()), None);
+        s.panel(&format!("{mode}-accueil"), &mut a, Panel::Welcome, None);
         s.panel(&format!("{mode}-notes"), &mut a, Panel::Notes, None);
         a.note = Some(crate::sys::notes::Open { path: "C:\\x.md".into(), text: String::new(), crlf: false, at: None, art: None });
         a.note_title.set("Courses de samedi");

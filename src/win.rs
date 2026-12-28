@@ -116,7 +116,8 @@ impl View {
 }
 impl Drop for View { fn drop(&mut self) { unsafe { let _ = DestroyWindow(self.h); } } }
 
-pub struct Bar { pub v: View, pub mon: isize, pub screen: RECT, pub work: RECT, pub full: bool, pub hidden: bool, pub away: bool, pub reserved: bool, pub r: R }
+pub struct Bar { pub v: View, pub mon: isize, pub screen: RECT, pub work: RECT, pub full: bool, /// Montrée par-dessus un plein écran.
+    pub peek: bool, pub hidden: bool, pub away: bool, pub reserved: bool, pub r: R }
 /// Panneau ouvert. `x` : centre de la tuile, en pixels de l'écran.
 pub struct Pop { pub v: View, pub p: Panel, pub x: i32, pub bar: usize, pub height: f32, pub closing: bool, pub since: Instant }
 /// Bulle au-dessus d'une tuile : son nom, ou les aperçus des fenêtres d'une app.
@@ -169,7 +170,7 @@ impl Core {
             let Some(c) = v.c.as_mut() else { continue };
             c.begin();
             let mut u = Ui::new(c, th, &mut v.m, v.mouse, v.down, dt, fx);
-            b.r = bar::draw(&mut u, &self.a, w, b.full, b.away);
+            b.r = bar::draw(&mut u, &self.a, self.a.cfg.tiles_at((b.screen.left, b.screen.top)), w, b.full, b.away);
             let (hits, bz) = (std::mem::take(&mut u.hits), u.busy);
             c.end();
             (v.hits, v.busy, v.dirty) = (hits, bz, false);

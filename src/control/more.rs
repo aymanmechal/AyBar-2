@@ -12,7 +12,7 @@ fn shot(p: &Paint) -> Rc<Img> { Img::new(p.w as u32, p.h as u32, p.bgra()) }
 impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), note_at: None, busy: false, told: vec![] } } }
 
 impl Core {
-    fn has(&self, t: &str) -> bool { self.a.cfg.tiles.iter().any(|x| x == t) }
+    fn has(&self, t: &str) -> bool { self.a.cfg.uses(t) }
     pub(super) fn more_at(&self) -> Option<Instant> { [self.more.run.as_ref().map(|r| r.at), self.more.note_at.filter(|_| !self.more.busy)].into_iter().flatten().min() }
     pub(super) fn more_second(&mut self, now: Instant) {
         self.a.unix = unix();
@@ -66,6 +66,7 @@ impl Core {
     pub(super) fn opened(&mut self, p: &Panel) {
         match p {
             Panel::Notes => { self.a.note_error.clear(); let a = match &self.a.note { Some(n) if !self.a.note_dirty => notes::Ask::Read(n.path.clone()), _ => self.all_notes() }; self.note(a); if self.a.note.as_ref().is_some_and(|n| n.art.is_none()) { self.a.focus = Some(Field::Note); } }
+            Panel::Welcome => self.note(self.all_notes()),
             Panel::Lueur => self.more.glow_at = Instant::now(),
             Panel::Foot => { self.a.team.clear(); self.a.teams = None; }
             Panel::DeckEdit(id) => { self.a.step = 0; self.load_button(&id.clone()); }

@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Deck, DeckEdit(String), Calendars, Discord, Notes, Sound, Screens, Time, Settings, Menu(Vec<Item>) }
+pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Deck, DeckEdit(String), Calendars, Discord, Notes, Sound, Screens, Time, Settings, Welcome, /// Renommer une app : clé et nom d'origine.
+    Name(String, String), Menu(Vec<Item>) }
 /// Ligne de menu : icône, texte, action. `Act::None` : titre.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item { pub icon: char, pub label: String, pub act: Act, pub danger: bool }
@@ -25,7 +26,7 @@ pub enum Act {
     Open(Panel),
     /// App de la barre, par clé.
     App(String),
-    Run(String), RunAdmin(String), Reveal(String), OpenUrl(String),
+    Run(String), RunAdmin(String), RunArgs(String, String), Reveal(String), OpenUrl(String),
     Focus(Field), Scroll(u64), Slide(Sl),
     Pin(String, String), Unpin(String), MoveTo(String, Option<String>), NewFolder(String), Color(String, String), Hue(String), DeleteFolder(String), Rename(String),
     CloseApp(String), KillApp(String), Window(isize), CloseWindow(isize),
@@ -35,7 +36,7 @@ pub enum Act {
     Todo(u64), TodoDel(u64),
     Month(i32), Day(Day),
     Clip(usize), ClipClear, Kill(u32),
-    Set(&'static str, String), Tile(usize), TileMove(usize, i32),
+    Set(&'static str, String), Tile(usize), TileMove(usize, i32), TileScreen(usize), TileSame, NameApp(String, String), NameReset,
     Lueur(Cmd), LueurOpen,
     Device(String), Veil(isize, u8), VeilAll, Lang, Boost,
     NoteOpen(PathBuf), NoteNew, NoteBack, NoteDel(PathBuf), NoteDir, NoteClear, NoteDraw, Canvas, Tool(Tool), Ink(u32), PenSize(usize), Undo(bool), Wipe,
@@ -64,7 +65,8 @@ pub struct Mix { pub pid: u32, pub name: String, pub path: String, pub vol: f32,
 pub struct Net { pub on: bool, pub wifi: bool, pub bars: u8, pub name: String, pub down: f64, pub up: f64 }
 /// Écran : `light` = luminosité s'il l'accepte, `veil` = 0 allumé, 1 assombri, 2 noir.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Screen { pub mon: isize, pub main: bool, pub size: (i32, i32), pub light: Option<f32>, pub veil: u8 }
+pub struct Screen { pub mon: isize, /// Coin en haut à gauche, en pixels.
+    pub at: (i32, i32), pub main: bool, pub size: (i32, i32), pub light: Option<f32>, pub veil: u8 }
 #[derive(Clone, Default)]
 pub struct Stats { pub cpu: f32, pub ram: f32, pub ram_used: f64, pub ram_total: f64, pub cpu_hist: Vec<f32>, pub ram_hist: Vec<f32>, pub disks: Vec<(String, f64, f64)>, pub procs: Vec<Proc>, pub gpu: Option<Gpu> }
 #[derive(Clone, Default, PartialEq, Debug)]
@@ -112,7 +114,8 @@ pub struct App {
     pub search: Edit, pub found: Vec<Found>, pub sel: usize, pub no_everything: bool,
     pub todo: Edit, pub city: Edit, pub rename: Edit, pub focus: Option<Field>,
     pub month: Day, pub day: Day,
-    pub tab: usize,
+    pub recents: Vec<crate::sys::recent::Recent>, pub tab: usize, /// Écran choisi dans Réglages → Tuiles.
+    pub tile_screen: usize,
     /// Secondes depuis le lancement.
     pub clock: f32,
     pub hue: Option<String>,
@@ -150,7 +153,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, pick: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            focus: None, month: Default::default(), day: Default::default(), tab: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
+            focus: None, month: Default::default(), day: Default::default(), recents: vec![], tab: 0, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }
@@ -159,12 +162,14 @@ impl App {
     pub fn icon(&self, path: &str) -> Option<Rc<Img>> {
         match self.icons.get(path) { Some(i) => i.clone(), None => { let mut w = self.want.borrow_mut(); if !w.iter().any(|p| p == path) { w.push(path.into()); } None } }
     }
+    /// Nom choisi pour une app, sinon le sien.
+    pub fn named(&self, key: &str, own: &str) -> String { self.cfg.names.get(key).cloned().unwrap_or_else(|| own.into()) }
     /// Programmes d'un dossier, sous-dossiers compris.
     pub fn keys_in(f: &Folder) -> Vec<String> { let mut l = vec![]; crate::bar::flat(&f.apps, &mut l); l.iter().map(|x| crate::sys::apps::key_of(&x.path)).collect() }
     /// Rangée d'apps : épingles et dossiers, puis apps ouvertes qui ne sont rangées nulle part.
     pub fn rebuild(&mut self) {
         let mut o: Vec<Slot> = self.cfg.pins.iter().map(|p| match p {
-            Pin::App(x) => Slot::App { key: crate::sys::apps::key_of(&x.path), path: x.path.clone(), name: x.name.clone(), pinned: true },
+            Pin::App(x) => { let key = crate::sys::apps::key_of(&x.path); Slot::App { name: self.named(&key, &x.name), key, path: x.path.clone(), pinned: true } }
             Pin::Folder(f) => Slot::Folder(f.clone()),
         }).collect();
         // même programme sous deux chemins (raccourci et exécutable, dossier de version) : relié par son nom de fichier
@@ -179,7 +184,7 @@ impl App {
             if known.contains(&w.key) { continue; }
             known.push(w.key.clone());
             let name = self.index.iter().find(|x| x.1.eq_ignore_ascii_case(&w.exe)).map(|x| x.0.clone()).unwrap_or_else(|| if w.exe.starts_with("shell:") { w.title.clone() } else { crate::sys::stats::nice(&w.exe) });
-            o.push(Slot::App { key: w.key.clone(), path: w.exe.clone(), name, pinned: false });
+            o.push(Slot::App { key: w.key.clone(), path: w.exe.clone(), name: self.named(&w.key, &name), pinned: false });
         }
         self.slots = o;
     }

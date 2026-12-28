@@ -24,11 +24,23 @@ Touche Windows (quand AyBar remplace la barre) : seule, ou avec S ou Q, elle ouv
 
 Vue des tâches et Gestionnaire des tâches : clic droit sur la barre. Espace et Séparateur : la barre groupe seule ses tuiles.
 
+Chaque écran peut avoir sa propre barre (Réglages → Tuiles). Celles d'AyBar 1 sont reprises.
+
+Clic droit sur une app : fenêtre privée (navigateurs), fichiers récents, renommer. Ctrl+clic : fenêtre suivante. Maj+clic : nouvelle fenêtre.
+
 ## Pas encore repris
 
 | AyBar 1 | Prévu |
 |---|---|
 | ChatGPT, Cursor | dans Limites d'IA, si l'un des deux est installé |
+| Claude : compte affiché seul, rythme régulier, relance de la session, mini chat | dans Limites d'IA |
+| Musique : avancer dans le morceau, aléatoire, répéter, playlists Spotify | dans En ce moment |
+| Réveils, chronomètre, Focus | dans En ce moment |
+| Agenda : modifier un événement, répétitions, anniversaires des contacts | dans Horloge |
+| Bluetooth : relier un appareil ; AirPods : pause en retirant un écouteur | dans Système |
+| Foot : sans spoiler | dans Foot |
+| Sauvegarde : exporter et importer | dans Réglages |
+| Dossiers : confirmer avant de forcer l'arrêt, annuler une suppression | partout |
 
 ## Retiré exprès
 

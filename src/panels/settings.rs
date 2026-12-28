@@ -2,6 +2,54 @@
 use super::*;
 use crate::core::config::TILES;
 
+/// Premier lancement : ce qui a été repris, ce qu'il reste à relier.
+pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
+    let t = ui.t;
+    let g = &a.cfg;
+    let mut y = ui.head(c, "Bienvenue dans AyBar 2", "");
+    if g.from_v1 {
+        y = ui.section(c.x, y, c.w, "Repris d'AyBar 1, qui n'a pas changé");
+        let mut apps = vec![];
+        crate::bar::flat(&g.pins, &mut apps);
+        let folders = g.pins.iter().filter(|p| matches!(p, crate::core::config::Pin::Folder(_))).count();
+        let l = [(apps.len(), "app", "apps"), (folders, "dossier", "dossiers"), (g.deck.len(), "raccourci", "raccourcis"), (a.notes.len(), "note ou dessin", "notes et dessins"), (a.todos.iter().filter(|t| !t.done).count(), "tâche", "tâches"), (a.usage.days.len(), "jour d'écran", "jours d'écran")];
+        let w = (c.w - 2. * S2) / 3.;
+        for (i, (n, one, more)) in l.into_iter().enumerate() {
+            let b = r(c.x + (i % 3) as f32 * (w + S2), y + (i / 3) as f32 * (66. + S2), w, 66.);
+            ui.card(b);
+            ui.text(&n.to_string(), r(b.x + S3, b.y + 8., b.w - 2. * S3, 28.), Font::Title, 22., t.ink);
+            ui.text(if n > 1 { more } else { one }, r(b.x + S3, b.y + 38., b.w - 2. * S3, 18.), Font::Text, 12.5, t.muted);
+        }
+        y += 2. * (66. + S2) + S2;
+    }
+    y = ui.section(c.x, y, c.w, "À toi de voir");
+    let discord = g.uses("discord");
+    let b = r(c.x, y, c.w, if discord { 180. } else { 120. });
+    ui.card(b);
+    let row = |i: usize| r(b.x, b.y + i as f32 * 60., b.w, 60.);
+    let k = ui.setting(row(0), "Remplacer la barre de Windows", if a.v1 { "Quitte d'abord AyBar 1" } else { "Elle revient dès que tu quittes AyBar" }, 40.);
+    ui.toggle(k.right(), k.cy(), g.replace, "replace", Act::Set("replace", if g.replace { "non" } else { "oui" }.into()));
+    let mut link = |i: usize, name: &str, help: &str, ok: bool, to: Panel| {
+        ui.filet(b.x + S4, row(i).y, b.w - 2. * S4);
+        let k = ui.setting(row(i), name, help, 100.);
+        if ok { ui.c.text("Relié", r(k.x, k.y, k.w, k.h), Font::Strong, 13., t.mint, Al::R); } else { ui.button(r(k.x, k.cy() - 17., k.w, 34.), "Relier", None, Kind::Soft, Act::Open(to)); }
+    };
+    link(1, "Calendrier iCloud", "Tes rendez-vous dans l'horloge", !a.cal.user.is_empty(), Panel::Calendars);
+    if discord { link(2, "Vocal Discord", "Micro, casque et personnes du salon", !matches!(a.voice.status, crate::sys::discord::Status::Off), Panel::Discord); }
+    y += b.h + S4;
+    ui.button(r(c.x, y, c.w, 40.), "C'est parti", None, Kind::Main, Act::Close);
+    y + 40. + P
+}
+/// Nom affiché pour une app.
+pub fn name(ui: &mut Ui, a: &App, c: R, key: &str, own: &str) -> f32 {
+    let mut y = ui.head(c, "Renommer", own);
+    ui.field(r(c.x, y, c.w, 38.), Some(ic::PENCIL_SIMPLE), &a.rename, a.focus == Some(Field::Name), own, Field::Name);
+    y += 38. + S3;
+    let w = (c.w - S2) / 2.;
+    if a.cfg.names.contains_key(key) { ui.button(r(c.x, y, w, 36.), "Nom d'origine", None, Kind::Ghost, Act::NameReset); }
+    ui.button(r(c.x + w + S2, y, w, 36.), "Renommer", None, Kind::Main, Act::NameApp(key.into(), own.into()));
+    y + 36. + P
+}
 pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let g = &a.cfg;
@@ -15,7 +63,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
     let on = |v: bool| if v { "non" } else { "oui" }.to_string();
     match a.tab {
         0 => {
-            let b = card(ui, y, 5);
+            let b = card(ui, y, 6);
             let k = ui.setting(row(b, 0), "Thème", "Auto suit Windows", 270.);
             const M: [&str; 3] = ["auto", "clair", "sombre"];
             ui.segments(r(k.x, k.cy() - 18., k.w, 36.), "mode", &[("Auto", Some(ic::CIRCLE_HALF)), ("Clair", Some(ic::SUN)), ("Sombre", Some(ic::MOON))], pos(&M, &g.mode), |i| Act::Set("mode", M[i].into()));
@@ -38,17 +86,31 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.segments(r(k.x, k.cy() - 18., k.w, 36.), "fx", &[("Tous", None), ("Lumière", None), ("Aucun", None)], pos(&F, &g.fx), |i| Act::Set("fx", F[i].into()));
             let k = ui.setting(row(b, 4), "Position", "", 270.);
             ui.segments(r(k.x, k.cy() - 18., k.w, 36.), "top", &[("En bas", None), ("En haut", None)], g.top as usize, |i| Act::Set("top", if i == 1 { "oui" } else { "non" }.into()));
+            let k = ui.setting(row(b, 5), "Secondes à l'horloge", "", 40.);
+            ui.toggle(k.right(), k.cy(), g.seconds, "seconds", Act::Set("seconds", on(g.seconds)));
             b.bottom() + P
         }
         1 => {
-            ui.text("Les flèches changent l'ordre dans la barre.", r(c.x + 2., y, c.w, 20.), Font::Text, 13., t.muted);
+            // chaque écran peut avoir sa propre barre
+            let several = g.all_screens && a.screens.len() > 1;
+            let cur = a.screens.get(a.tile_screen).filter(|s| several && !s.main);
+            if several {
+                let names: Vec<String> = a.screens.iter().enumerate().map(|(i, s)| if s.main { "Principal".into() } else { format!("Écran {}", i + 1) }).collect();
+                let l: Vec<(&str, Option<char>)> = names.iter().map(|n| (n.as_str(), Some(ic::MONITOR))).collect();
+                ui.segments(r(c.x, y, c.w, 36.), "tscreen", &l, a.tile_screen.min(l.len() - 1), Act::TileScreen);
+                y += 36. + S3;
+            }
+            let own = cur.is_some_and(|s| g.own_bar(s.at));
+            ui.text(if cur.is_none() || own { "Les flèches changent l'ordre dans la barre." } else { "La même barre que l'écran principal, tant que tu ne changes rien." }, r(c.x + 2., y, c.w - 180., 20.), Font::Text, 13., t.muted);
+            if own { ui.button(r(c.right() - 170., y - 6., 170., 30.), "Comme le principal", None, Kind::Ghost, Act::TileSame); }
             y += 28.;
+            let tiles = cur.map_or(&g.tiles, |s| g.tiles_at(s.at));
             // d'abord les tuiles affichées, dans l'ordre de la barre
-            let mut l: Vec<usize> = g.tiles.iter().filter_map(|x| TILES.iter().position(|t| t.0 == x)).collect();
+            let mut l: Vec<usize> = tiles.iter().filter_map(|x| TILES.iter().position(|t| t.0 == x)).collect();
             let shown = l.len();
-            l.extend((0..TILES.len()).filter(|i| !g.tiles.iter().any(|x| x == TILES[*i].0)));
+            l.extend((0..TILES.len()).filter(|i| !tiles.iter().any(|x| x == TILES[*i].0)));
             let rh = 52.;
-            let vh = rh * 9.5;
+            let vh = rh * if several { 8.5 } else { 9.5 };
             ui.card(r(c.x, y, c.w, vh));
             ui.scroll("tiles", r(c.x, y, c.w, vh), l.len() as f32 * rh, |ui, y0| for (n, i) in l.iter().enumerate() {
                 let b = r(c.x, y0, c.w - 6., 0.);
@@ -75,6 +137,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.field(r(k.x, k.cy() - 19., k.w, 38.), Some(ic::CLOUD_SUN), &a.city, a.focus == Some(Field::City), g.city.as_ref().map(|c| c.name.as_str()).unwrap_or("Ta ville"), Field::City);
             y = b.bottom() + S4;
             ui.text(concat!("AyBar ", env!("CARGO_PKG_VERSION")), r(c.x + 2., y, 200., 36.), Font::Text, 12.5, t.muted);
+            ui.button(r(c.right() - 130. - S2 - 130., y, 130., 36.), "Revoir l'accueil", None, Kind::Ghost, Act::Open(Panel::Welcome));
             ui.button(r(c.right() - 130., y, 130., 36.), "Quitter AyBar", None, Kind::Danger, Act::Quit);
             y + 36. + P
         }

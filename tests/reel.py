@@ -197,6 +197,20 @@ click(app(), right=True); check('menu du clic droit', panel()); shot('14-menu');
 u.ShowWindow(h, 3); time.sleep(1.6); shot('15-agrandie')
 r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r))
 u.ShowWindow(h, 9); u.PostMessageW(h, 16, 0, 0); time.sleep(1)
+# renommer une app
+click(app(), right=True); click(zone('NameApp', 'panneau')); text('Lettres'); shot('47-renommer'); key(13); time.sleep(1.2)
+names = json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['names']; check('app renommée', any(k.endswith('charmap.exe') and v == 'Lettres' for k, v in names.items()), names)
+# plein écran : la barre se range, revient avec la souris immobile au bord, puis repart
+def shown():
+    for h in tops():
+        b = ctypes.create_unicode_buffer(64); u.GetClassNameW(h, b, 64); r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r))
+        if b.value == 'AyBar2' and r.right - r.left > 1500: return True
+    return False
+move(600, 300); film = subprocess.Popen([sys.executable, '-c', "import tkinter; r = tkinter.Tk(); r.configure(bg='#223'); r.attributes('-fullscreen', True); r.after(200, r.focus_force); r.mainloop()"])
+check('plein écran : barre rangée', until(lambda: not shown(), 10))
+move(960, 1079); check('plein écran : revient au bord', until(shown, 5)); time.sleep(0.6); shot('48-au-bord')
+move(600, 300); check('plein écran : repart', until(lambda: not shown(), 5))
+film.kill(); check('plein écran fini : barre là', until(shown, 5))
 # mesure au repos
 move(600, 300); time.sleep(4)
 q = psutil.Process(p.pid)
@@ -215,6 +229,17 @@ check('menu de la barre', z)
 if z: click(z)
 check('quitter : AyBar s\'arrête', until(lambda: p.poll() is not None, 5)); check('quitter : la barre de Windows revient', until(tray, 5))
 if p.poll() is None: p.kill()
+# tout premier lancement, avec les réglages d'un faux AyBar 1 : l'accueil s'ouvre seul, l'original ne bouge pas
+DATA = OUT / 'neuf'; (DATA / 'AyBar').mkdir(parents=True, exist_ok=True); v1 = DATA / 'AyBar' / 'config.json'
+v1.write_text(json.dumps({'mode': 'light', 'notesDir': str(OUT / 'notes'), 'widgets': ['start', 'apps', 'notes', 'clock'], 'pins': [{'type': 'folder', 'id': 'd1', 'name': 'Outils', 'color': '#3478f6', 'apps': [{'name': 'Regedit', 'path': W + r'\regedit.exe'}]}, {'name': 'Explorateur', 'path': W + r'\explorer.exe'}]}), encoding='utf8')
+was = v1.read_bytes(); ZONES.unlink()
+p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(DATA), 'AYBAR_DIR': str(DATA / 'AyBar 2')})
+check('premier lancement : accueil', until(lambda: ZONES.exists() and zone('Close', 'panneau'), 15)); time.sleep(0.8); shot('45-accueil')
+check('premier lancement : la barre de Windows reste', tray())
+click(zone('Close', 'panneau')); check('accueil refermé', until(lambda: not panel(), 3)); shot('46-au-dessus')
+new = json.loads((DATA / 'AyBar 2' / 'reglages.json').read_text(encoding='utf8'))
+check('apps reprises, original intact', len(new['pins']) == 2 and 'notes' in new['tiles'] and v1.read_bytes() == was, new)
+click(zone('Open(Agenda)', 'barre'), right=True); click(zone('Quit', 'panneau')); check('accueil : quitter', until(lambda: p.poll() is not None, 5)); p.kill() if p.poll() is None else None
 ico.kill()
 used = json.loads((DIR / 'temps.json').read_text(encoding='utf8'))['days']; day = next(iter(used.values()), {})
 check('temps d\'écran compté', sum(day.get('apps', {}).values()) >= 30 and sum(day['hours']) == sum(day['apps'].values()), used)

@@ -18,6 +18,10 @@ pub fn load() -> Vec<Account> {
     let cfg = read(&v1.join("config.json")).unwrap_or_default();
     let mut dirs = vec![env("USERPROFILE").join(".claude")];
     dirs.extend(cfg["claudeDirs"].as_array().into_iter().flatten().filter_map(|d| d.as_str().map(PathBuf::from)));
+    // compte principal d'abord ; ceux masqués dans AyBar 1 le restent
+    let same = |d: &Path, v: &Value| v.as_str().is_some_and(|s| Path::new(s) == d);
+    dirs.retain(|d| !cfg["claudeHidden"].as_array().is_some_and(|l| l.iter().any(|h| same(d, h))));
+    dirs.sort_by_key(|d| !same(d, &cfg["claudeMain"]));
     dirs.into_iter().filter_map(|d| Some((read(&d.join(".credentials.json"))?, d))).enumerate().map(|(i, (c, d))| {
         let name = cfg["claudeNames"][d.to_string_lossy().as_ref()].as_str().filter(|s| !s.is_empty()).map(String::from).unwrap_or(if i == 0 { "Claude".into() } else { format!("Compte {}", i + 1) });
         account(&c["claudeAiOauth"], name)
