@@ -196,7 +196,13 @@ impl Core {
         let due = |t: &mut Option<Instant>| if t.is_some_and(|x| x <= now) { *t = None; true } else { false };
         while let Ok(m) = self.work.rx.try_recv() { self.msg(m); }
         for p in self.a.want.take() { self.a.icons.insert(p.clone(), None); let _ = self.work.icons.send(Some(p)); }
-        if due(&mut self.screens_at) { self.pop = None; self.screens(); }
+        if due(&mut self.screens_at) {
+            // Windows prévient aussi quand sa barre est rangée : le panneau ouvert reste si les écrans sont les mêmes
+            let same = |c: &Self| c.bars.iter().map(|b| (b.screen, b.v.scale)).collect::<Vec<_>>();
+            let was = same(self);
+            self.screens();
+            if same(self) != was { self.pop = None; }
+        }
         if due(&mut self.wins_at) {
             let l = wins::list();
             if l != self.a.wins { self.a.wins = l; self.a.rebuild(); self.dirty(); self.after_wins(); }
