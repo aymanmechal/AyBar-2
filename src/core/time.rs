@@ -55,9 +55,23 @@ pub fn cap(s: &str) -> String { let mut c = s.chars(); c.next().map(|f| f.to_upp
 pub struct Now { pub day: Day, pub min: u32, pub sec: u32 }
 impl Now { pub fn hm(&self) -> String { format!("{:02}:{:02}", self.min / 60, self.min % 60) } }
 
+/// « 2026-12-28T18:00:00.123+00:00 » → secondes Unix.
+pub fn iso(s: &str) -> Option<i64> {
+    let n = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();
+    let d = Day::new(n(0, 4)? as i32, n(5, 7)? as u32, n(8, 10)? as u32)?;
+    let off = s.rfind(['+', '-']).filter(|i| *i > 10).and_then(|i| Some((if s.as_bytes()[i] == b'-' { -1 } else { 1 }) * (n(i + 1, i + 3)? * 3600 + n(i + 4, i + 6)? * 60))).unwrap_or(0);
+    Some(d.num() * 86400 + n(11, 13)? * 3600 + n(14, 16)? * 60 + n(17, 19).unwrap_or(0) - off)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dates_iso() {
+        assert_eq!(iso("1970-01-02T01:00:00Z"), Some(90000));
+        assert_eq!(iso("1970-01-02T01:00Z"), Some(90000));
+        assert_eq!(iso("1970-01-02T01:00:00.5+01:00"), Some(86400));
+    }
     #[test]
     fn jours() {
         let d = Day::new(2026, 12, 28).unwrap();

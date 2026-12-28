@@ -82,7 +82,9 @@ impl Bar<'_, '_> {
             "now" => 212.,
             "ai" => { let n = a.accounts.len().max(1) as f32; n * (it - 14.) + (n - 1.) * 6. + 20. }
             "monitor" => 2. * (it - 14.) + 6. + 20.,
-            "clip" => it,
+            "clip" | "deck" => it,
+            "lueur" => if a.lueur.lit() { it + 30. } else { it },
+            "foot" => if a.foot.iter().any(|f| f.main(a.unix).is_some()) { it + 78. } else { it },
             "system" => 20. + 26. * (2 + a.battery.is_some() as i32) as f32 - 6. + if a.battery.is_some() { 24. } else { 0. },
             "clock" => if a.weather.is_some() { 132. } else { 92. },
             "desktop" => 10.,
@@ -138,6 +140,32 @@ impl Bar<'_, '_> {
                 }
             }
             "clip" => { let p = self.base(id, b, Act::Open(Panel::Clip), "Presse-papiers", false); self.ui.c.icon(ic::CLIPBOARD_TEXT, b.cx(), b.cy(), 21. * p, t.ink); }
+            "deck" => { let p = self.base(id, b, Act::Open(Panel::Deck), "Raccourcis", false); self.ui.c.icon(ic::LIGHTNING, b.cx(), b.cy(), 21. * p, t.ink); }
+            "lueur" => {
+                let l = &a.lueur;
+                let on = l.lit();
+                let tip = if !l.up { "Lueur : pas lancé".into() } else if on { format!("Lueur : {:.0} %", l.bright * 100.) } else { "Lueur : éteint".into() };
+                self.base(id, b, Act::Open(Panel::Lueur), &tip, on);
+                self.ui.c.glyph(ic::LIGHTBULB, b.x + self.it / 2., b.cy(), 21., if on { t.accent_ink } else { t.muted }, if on { Font::Fill } else { Font::Icon });
+                if on {
+                    let s = r(b.x + self.it - 4., b.cy() - 5., 26., 10.);
+                    let cs: Vec<C> = crate::panels::pick(&l.leds, 6).into_iter().map(hex).collect();
+                    if cs.len() > 1 { self.ui.c.ramp(s, 5., &cs); } else { self.ui.c.rect(s, 5., parse(&format!("#{}", l.color)).unwrap_or(t.sunk)); }
+                }
+            }
+            "foot" => {
+                let Some((f, m)) = a.foot.iter().find_map(|f| Some((f, f.main(a.unix)?))) else { self.base(id, b, Act::Open(Panel::Foot), "Foot", false); self.ui.c.icon(ic::SOCCER_BALL, b.cx(), b.cy(), 21., t.ink); return };
+                let live = m.state == crate::core::foot::State::Live;
+                let (x, y) = if m.home { (&f.team.name, &m.opp) } else { (&m.opp, &f.team.name) };
+                self.base(id, b, Act::Open(Panel::Foot), &format!("{x} – {y} · {}", m.comp), true);
+                let k = r(b.x + 7., b.cy() - 13., 26., 26.);
+                match a.crests.get(&f.team.id) { Some(i) => self.ui.c.image(i, k, 0., 1.), None => self.ui.c.icon(ic::SOCCER_BALL, k.cx(), k.cy(), 21., t.accent_ink) }
+                let tx = k.right() + 8.;
+                let w = b.right() - 8. - tx;
+                let top = match m.score { Some((x, y)) => if m.home { format!("{x} – {y}") } else { format!("{y} – {x}") }, None => m.opp_abbr.clone() };
+                self.ui.c.text(&top, r(tx, b.cy() - 17., w, 18.), Font::Strong, 13., t.ink, Al::L);
+                self.ui.c.text(&crate::panels::when(a, m), r(tx, b.cy() + 0.5, w, 16.), if live { Font::Strong } else { Font::Text }, 11., if live { t.accent_ink } else { t.muted }, Al::L);
+            }
             "system" => {
                 let au = &a.audio;
                 let tip = format!("{} · Volume {:.0} %{}", if a.net.on { a.net.name.as_str() } else { "Pas de connexion" }, au.vol * 100., if au.mute { " (coupé)" } else { "" });

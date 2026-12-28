@@ -14,7 +14,9 @@ DIR = OUT / 'reglages'; DIR.mkdir(exist_ok=True)
 ZONES = OUT / 'zones.txt'
 W = os.environ['WINDIR']
 PIN = lambda n, p: {'type': 'app', 'name': n, 'path': p}
-CFG = {'mode': 'clair', 'replace': True, 'pins': [
+CFG = {'mode': 'clair', 'replace': True, 'tiles': ['start', 'apps', 'now', 'foot', 'deck', 'ai', 'monitor', 'lueur', 'system', 'clock', 'desktop'],
+       'teams': [{'id': '83', 'name': 'Barcelona', 'abbr': 'BAR', 'league': 'esp.1', 'logo': 'https://a.espncdn.com/i/teamlogos/soccer/500/83.png', 'remind': 15}],
+       'deck': [{'id': 'r1', 'label': 'Écrire', 'icon': 'note', 'color': '#ffcc00', 'steps': [{'type': 'cmd', 'value': f'echo ok> "{OUT / "commande.txt"}"', 'wait': 300}, {'type': 'cmd', 'value': f'echo ok> "{OUT / "commande2.txt"}"'}]}], 'pins': [
     {'type': 'folder', 'id': 'outils', 'name': 'Outils', 'color': '#3478f6', 'apps': [PIN('Terminal', W + r'\System32\cmd.exe'), PIN('Regedit', W + r'\regedit.exe')]},
     PIN('Explorateur', W + r'\explorer.exe'), PIN('WordPad', W + r'\System32\charmap.exe')]}
 (DIR / 'reglages.json').write_text(json.dumps(CFG), encoding='utf8')
@@ -60,11 +62,12 @@ check('la barre apparaît', until(lambda: zone('Open(Start)', 'barre'), 15))
 time.sleep(3)
 check('la barre de Windows est cachée', not tray())
 shot('01-barre')
-for i, (act, name) in enumerate([('Open(Start)', 'demarrer'), ('Open(Folder', 'dossier'), ('Open(Now)', 'moment'), ('Open(Monitor)', 'ressources'), ('Open(System)', 'systeme'), ('Open(Agenda)', 'agenda'), ('Open(Ai)', 'ia')]):
+for i, (act, name) in enumerate([('Open(Start)', 'demarrer'), ('Open(Folder', 'dossier'), ('Open(Now)', 'moment'), ('Open(Monitor)', 'ressources'), ('Open(System)', 'systeme'), ('Open(Agenda)', 'agenda'), ('Open(Ai)', 'ia'), ('Open(Foot)', 'foot'), ('Open(Lueur)', 'lueur')]):
     z = zone(act, 'barre')
     click(z); time.sleep(0.6)
     check(f'panneau {name} ouvert', until(panel, 3))
-    shot(f'{i + 2:02}-{name}')
+    shot(f'2{i}-{name}')
+    if name == 'foot': check('foot : équipe lue sur ESPN', zone('TeamRemind(', 'panneau'))
     if name == 'systeme': check('icônes cachées reprises', zone('Tray(', 'panneau'))
     click(z)
     check(f'panneau {name} refermé par le même clic', until(lambda: not panel(), 3))
@@ -76,6 +79,12 @@ check('calcul copié avec Entrée', clip == '36', clip)
 click(zone('Open(Now)', 'barre')); click(zone('Focus(Todo)')); text('Dentiste demain 15h'); time.sleep(0.4); shot('11-tache'); key(13); time.sleep(0.9); close()
 todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
 check('tâche datée enregistrée', len(todo) == 1 and todo[0]['text'] == 'Dentiste' and todo[0]['min'] == 900, todo)
+# raccourci à deux étapes, et création d'un autre
+click(zone('Open(Deck)', 'barre')); shot('30-raccourcis'); click(zone('Deck("r1")', 'panneau'))
+check('raccourci : les deux étapes sont faites', until(lambda: (OUT / 'commande.txt').exists() and (OUT / 'commande2.txt').exists(), 5))
+click(zone('Open(Deck)', 'barre')); click(zone('DeckNew', 'panneau')); text('Essai'); click(zone('DeckKind(2)', 'panneau')); text('ctrl+truc'); time.sleep(0.8); shot('31-raccourci'); close(); time.sleep(0.6)
+deck = json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['deck']
+check('raccourci créé et gardé', len(deck) == 2 and deck[1]['label'] == 'Essai' and deck[1]['steps'][0] == {'type': 'keys', 'value': 'ctrl+truc', 'wait': 0}, deck)
 # couleur de dossier
 click(zone('Open(Folder', 'barre')); click(zone('Color("outils", "#9b5de5")')); time.sleep(0.8); shot('12-couleur'); close()
 check('couleur du dossier enregistrée', '#9b5de5' in (DIR / 'reglages.json').read_text(encoding='utf8'))

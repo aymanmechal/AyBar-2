@@ -3,7 +3,7 @@ use super::{wide, windows::{class, exe_of}};
 use crate::core::time::{Day, Now};
 use windows::core::*;
 use windows::Win32::Foundation::*;
-use windows::Win32::System::{Power::*, Registry::*, SystemInformation::GetLocalTime, Threading::*};
+use windows::Win32::System::{Power::*, Registry::*, SystemInformation::GetLocalTime, Threading::*, Time};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -11,6 +11,14 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub fn now() -> Now {
     let t = unsafe { GetLocalTime() };
     Now { day: Day { y: t.wYear as i32, m: t.wMonth as u32, d: t.wDay as u32 }, min: t.wHour as u32 * 60 + t.wMinute as u32, sec: t.wSecond as u32 }
+}
+
+/// Secondes Unix → jour et minute d'ici (heure d'été de la date comprise).
+pub fn local(unix: i64) -> (Day, u32) {
+    let n = (unix + 11_644_473_600) as u64 * 10_000_000;
+    let (mut u, mut l) = (SYSTEMTIME::default(), SYSTEMTIME::default());
+    unsafe { let _ = Time::FileTimeToSystemTime(&FILETIME { dwLowDateTime: n as u32, dwHighDateTime: (n >> 32) as u32 }, &mut u); let _ = Time::SystemTimeToTzSpecificLocalTime(None, &u, &mut l); }
+    (Day { y: l.wYear as i32, m: l.wMonth as u32, d: l.wDay as u32 }, l.wHour as u32 * 60 + l.wMinute as u32)
 }
 
 /// Barres d'Explorer (la principale d'abord). D'autres programmes créent des fenêtres du même nom : on vérifie.
@@ -86,6 +94,17 @@ pub fn keys(k: &[u16]) {
     let ev = |v: u16, up: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(v), dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() }, ..Default::default() } } };
     let l: Vec<INPUT> = k.iter().map(|v| ev(*v, false)).chain(k.iter().rev().map(|v| ev(*v, true))).collect();
     unsafe { SendInput(&l, size_of::<INPUT>() as i32); }
+}
+/// Tape un texte dans la fenêtre active.
+pub fn type_text(s: &str) {
+    let ev = |u: u16, up: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wScan: u, dwFlags: KEYEVENTF_UNICODE | if up { KEYEVENTF_KEYUP } else { Default::default() }, ..Default::default() } } };
+    let l: Vec<INPUT> = s.encode_utf16().flat_map(|u| [ev(u, false), ev(u, true)]).collect();
+    unsafe { SendInput(&l, size_of::<INPUT>() as i32); }
+}
+/// Commande Windows, sans fenêtre de console.
+pub fn command(c: &str) -> bool {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new("cmd").raw_arg(format!("/d /s /c \"{c}\"")).creation_flags(0x0800_0000).spawn().is_ok()
 }
 /// Empêche l'écran et le PC de se mettre en veille.
 pub fn awake(on: bool) { unsafe { SetThreadExecutionState(if on { ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS }); } }

@@ -30,6 +30,12 @@ pub enum Al { L, M, R }
 /// Image BGRA prémultipliée (icône, pochette).
 pub struct Img { pub id: u64, pub w: u32, pub h: u32, pub px: Vec<u8> }
 impl Img {
+    /// Icône presque toute blanche ou toute noire : (blanche, noire). Invisible sur un fond de la même teinte.
+    pub fn flat(&self) -> (bool, bool) {
+        let (mut n, mut w, mut b) = (0, 0, 0);
+        for p in self.px.chunks_exact(4).filter(|p| p[3] > 128) { let v = (p[0] as u32 + p[1] as u32 + p[2] as u32) * 255 / (3 * p[3] as u32); n += 1; w += (v > 225) as u32; b += (v < 40) as u32; }
+        (n > 0 && w * 10 > n * 8, n > 0 && b * 10 > n * 8)
+    }
     pub fn new(w: u32, h: u32, px: Vec<u8>) -> Rc<Img> {
         thread_local!(static N: RefCell<u64> = const { RefCell::new(0) });
         Rc::new(Img { id: N.with_borrow_mut(|n| { *n += 1; *n }), w, h, px })

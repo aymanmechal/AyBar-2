@@ -17,7 +17,7 @@ use windows::Win32::UI::{Controls::WM_MOUSELEAVE, HiDpi::*, Input::KeyboardAndMo
 #[derive(Clone, Debug)]
 pub enum Ev {
     Move(isize, f32, f32), Leave(isize), Down(isize), Up(isize, u8, f32, f32), Wheel(isize, f32), Char(char), Key(u16), Blur(isize),
-    Wins, Front, Flash(isize), Work, Screens, Theme, Wake, Drop(isize, f32, Vec<String>), TaskbarBack, End,
+    Wins, Front, Flash(isize), Work, Screens, Theme, Wake, Drop(isize, f32, Vec<String>), TaskbarBack, TaskbarShown, End,
 }
 thread_local! {
     static Q: RefCell<Vec<Ev>> = const { RefCell::new(vec![]) };
@@ -68,8 +68,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
     }
     LRESULT(0)
 }
-unsafe extern "system" fn seen(_: HWINEVENTHOOK, e: u32, _h: HWND, obj: i32, child: i32, _: u32, _: u32) {
+unsafe extern "system" fn seen(_: HWINEVENTHOOK, e: u32, h: HWND, obj: i32, child: i32, _: u32, _: u32) {
     if obj != 0 || child != 0 { return; }
+    if e == EVENT_OBJECT_SHOW && matches!(wins::class(h).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") { push(Ev::TaskbarShown); }
     push(if e == EVENT_SYSTEM_FOREGROUND { Ev::Front } else { Ev::Wins });
 }
 
@@ -97,7 +98,7 @@ pub struct Bar { pub v: View, pub mon: isize, pub screen: RECT, pub work: RECT, 
 /// Panneau ouvert. `x` : centre de la tuile, en pixels de l'écran.
 pub struct Pop { pub v: View, pub p: Panel, pub x: i32, pub bar: usize, pub height: f32, pub closing: bool, pub since: Instant }
 /// Bulle au-dessus d'une tuile : son nom, ou les aperçus des fenêtres d'une app.
-pub struct Tip { pub v: View, pub text: String, pub key: String, pub thumbs: Vec<isize>, pub x: i32, pub bar: usize }
+pub struct Tip { pub v: View, pub text: String, pub thumbs: Vec<isize>, pub x: i32, pub bar: usize }
 /// Marge transparente autour des panneaux, pour l'ombre.
 pub const M: f32 = 26.;
 
@@ -206,14 +207,14 @@ fn draw_tip(t: &mut Tip, b: &Bar, g: &std::rc::Rc<Gfx>, a: &App) {
     let s = t.v.scale;
     let th = a.theme();
     let n = t.thumbs.len();
-    let (w, h) = if n == 0 { (g.measure(&t.text, Font::Strong, 12.5).min(420.) + 26., 32.) } else { (n as f32 * (THUMB.0 + 10.) + 10., THUMB.1 + 46.) };
+    let (w, h) = if n == 0 { (g.measure(&t.text, Font::Strong, 12.5).min(420.).ceil() + 28., 32.) } else { (n as f32 * (THUMB.0 + 10.) + 10., THUMB.1 + 46.) };
     let Ok(mut c) = Canvas::new(g, w, h, s) else { return };
     c.begin();
     let mut hits = vec![];
     {
         let mut u = Ui::new(&mut c, th, &mut t.v.m, t.v.mouse, t.v.down, 0.05, Fx::Off);
         u.c.rect(r(0., 0., w, h), if n == 0 { R_CTL } else { 0. }, if n == 0 { th.ink } else { th.bg });
-        if n == 0 { u.c.text(&t.text, r(13., 0., w - 26., h), Font::Strong, 12.5, th.bg, Al::L); }
+        if n == 0 { u.c.text(&t.text, r(13., 0., w - 24., h), Font::Strong, 12.5, th.bg, Al::L); }
         for (i, id) in t.thumbs.iter().enumerate() {
             let k = r(10. + i as f32 * (THUMB.0 + 10.), 8., THUMB.0, THUMB.1 + 30.);
             let hot = u.hot(k);

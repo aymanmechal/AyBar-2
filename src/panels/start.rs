@@ -133,28 +133,7 @@ pub fn folder(ui: &mut Ui, a: &App, c: R, id: &str) -> f32 {
     // couleurs : deux rangées de la palette, puis la teinte libre
     ui.filet(c.x, y, c.w);
     y = ui.section(c.x, y + S3, c.w, "Couleur");
-    let n = FOLDERS.len() + 1;
-    let per = 12;
-    let step = c.w / per as f32;
-    let known = FOLDERS.iter().any(|x| hex(x.0).to_hex() == f.color.to_lowercase());
-    for i in 0..n {
-        let (cx, cy) = (c.x + (i % per) as f32 * step + step / 2., y + (i / per) as f32 * 28. + 12.);
-        let b = r(cx - 13., cy - 13., 26., 26.);
-        let hot = ui.hot(b);
-        let k = ui.spring(key("fc", i), if hot { 1.14 } else { 1. }, 32., 0.3);
-        let (on, tip, act) = if i < FOLDERS.len() {
-            let h = hex(FOLDERS[i].0);
-            ui.c.circle(cx, cy, 9.5 * k, h);
-            (h.to_hex() == f.color.to_lowercase(), FOLDERS[i].1, Act::Color(id.into(), h.to_hex()))
-        } else {
-            let hs: Vec<C> = (0..7).map(|i| hsl(i as f32 / 6., 0.85, 0.62)).collect();
-            ui.c.ramp(r(cx - 9.5 * k, cy - 9.5 * k, 19. * k, 19. * k), 10., &hs);
-            (!known && !f.color.is_empty(), "Une autre couleur", Act::Hue(id.into()))
-        };
-        if on { ui.c.ring(cx, cy, 12.2, 2., 1., t.ink, t.ink); }
-        ui.hit_tip(b, act, tip);
-    }
-    y += (n as f32 / per as f32).ceil() * 28. + S2;
+    y = swatches(ui, r(c.x, y, c.w, 0.), &f.color, |h| Act::Color(id.into(), h), Some(Act::Hue(id.into())));
     if a.hue.as_deref() == Some(id) {
         let b = r(c.x, y, c.w, 24.);
         let hs: Vec<C> = (0..13).map(|i| hsl(i as f32 / 12., 0.78, 0.62)).collect();

@@ -1,4 +1,5 @@
 //! Réglages (`%APPDATA%\AyBar 2\reglages.json`) et reprise de ceux d'AyBar 1, qui ne sont que lus.
+use super::{deck::Button, foot::Team};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -12,17 +13,23 @@ pub enum Pin { App(PinApp), Folder(Folder) }
 pub struct Folder { pub id: String, pub name: String, #[serde(default)] pub color: String, #[serde(default)] pub apps: Vec<Pin> }
 
 /// Tuiles de la barre, dans l'ordre. Les autres fonctions vivent dans un panneau (voir docs/WIDGETS.md).
-pub const TILES: [(&str, &str, &str); 9] = [
+pub const TILES: [(&str, &str, &str); 12] = [
     ("start", "Démarrer", "Apps, recherche, calculs, fichiers"),
     ("apps", "Apps", "Tes apps, tes dossiers et les fenêtres ouvertes"),
     ("now", "En ce moment", "Musique, minuteur, tâches, volume"),
+    ("foot", "Foot", "Prochain match, score en direct, classement"),
+    ("deck", "Raccourcis", "Tes boutons : apps, liens, touches, commandes"),
     ("ai", "Limites d'IA", "Ce qu'il te reste sur Claude"),
     ("monitor", "Ressources", "Processeur, mémoire, disques, apps gourmandes"),
     ("clip", "Presse-papiers", "Ce que tu as copié, textes et images"),
+    ("lueur", "Lueur", "Tes LED : ambiance, couleur, luminosité"),
     ("system", "Système", "Son, réseau, batterie, thème"),
     ("clock", "Horloge", "Heure, météo, calendrier"),
     ("desktop", "Bureau", "Un clic au bord pour voir le bureau"),
 ];
+
+/// Absentes d'une barre neuve : utiles seulement à certains.
+pub const OPTIONAL: [&str; 4] = ["clip", "foot", "deck", "lueur"];
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -40,6 +47,8 @@ pub struct Config {
     pub tiles: Vec<String>,
     pub pins: Vec<Pin>,
     pub city: Option<City>,
+    pub teams: Vec<Team>,
+    pub deck: Vec<Button>,
     pub from_v1: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -48,7 +57,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            replace: false, login: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| t != "clip").collect(), pins: vec![], city: None, from_v1: false,
+            replace: false, login: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], from_v1: false,
         }
     }
 }
@@ -113,12 +122,16 @@ pub fn import(v: &Value) -> Config {
     let order: Vec<&str> = v["pinOrder"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     pins.sort_by_key(|p| { let k = match p { Pin::App(a) => a.path.to_lowercase(), Pin::Folder(f) => format!("folder:{}", f.id) }; order.iter().position(|o| *o == k).unwrap_or(order.len()) });
     let c = &v["city"];
+    let has = |w: &str| v["widgets"].as_array().is_some_and(|l| l.iter().any(|x| x == w));
+    let tiles = TILES.iter().map(|t| t.0).filter(|t| !OPTIONAL.contains(t) || has(t)).map(String::from).collect();
+    // un élément illisible est laissé de côté, sans perdre les autres
+    fn list<T: serde::de::DeserializeOwned>(v: &Value) -> Vec<T> { v.as_array().into_iter().flatten().filter_map(|x| serde_json::from_value(x.clone()).ok()).collect() }
     Config {
         mode: match s("mode") { "light" => "clair", "dark" => "sombre", _ => "auto" }.into(),
         size: match s("size") { "small" => "s", "large" => "l", _ => "m" }.into(),
         accent: if s("accent") == "wallpaper" { "fond" } else { "corail" }.into(),
         fx: match s("fx") { "calm" => "calme", "off" => "aucun", _ => "tous" }.into(),
-        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, from_v1: true,
+        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), from_v1: true,
         city: c["lat"].as_f64().zip(c["lon"].as_f64()).map(|(lat, lon)| City { name: c["name"].as_str().unwrap_or("Ma ville").into(), lat, lon }),
         ..Default::default()
     }.clean()
@@ -128,7 +141,7 @@ mod tests {
     use super::*;
     #[test]
     fn reprise_v1() {
-        let v = serde_json::json!({ "mode": "light", "size": "medium", "expandOnMax": true, "pinOrder": ["folder:b", "folder:a"], "pins": [
+        let v = serde_json::json!({ "mode": "light", "size": "medium", "expandOnMax": true, "pinOrder": ["folder:b", "folder:a"], "widgets": ["apps", "foot", "lueur"], "footTeams": [{ "id": "83", "name": "Barcelona", "remind": 15, "agenda": false }], "deckButtons": [{ "id": "x", "label": "Clip", "icon": "lib:dkRec", "steps": [{ "type": "app", "value": "C:\\a.vbs", "wait": 0 }] }, 3], "pins": [
             { "type": "app", "path": "C:\\X\\Spotify.exe", "name": "Spotify" }, { "type": "app", "path": "C:\\X\\Seule.exe", "name": "Seule" },
             { "type": "folder", "id": "a", "name": "MEDIAS", "color": "#30d158", "apps": [{ "path": "c:\\x\\spotify.exe", "name": "Spotify" }, { "type": "folder", "id": "c", "name": "FC26", "apps": [] }] },
             { "type": "folder", "id": "b", "name": "JEUX", "color": "#bf5af2" }] });
@@ -136,6 +149,8 @@ mod tests {
         let names: Vec<&str> = c.pins.iter().map(|p| match p { Pin::App(a) => a.name.as_str(), Pin::Folder(f) => f.name.as_str() }).collect();
         assert_eq!(names, ["JEUX", "MEDIAS", "Seule"]);
         assert_eq!(c.mode, "clair");
+        assert_eq!((c.teams[0].remind, c.deck.len(), c.deck[0].steps[0].kind.as_str()), (15, 1, "app"));
+        assert!(c.tiles.contains(&"foot".into()) && c.tiles.contains(&"lueur".into()) && !c.tiles.contains(&"deck".into()));
         assert_eq!(c.folder("c").unwrap().name, "FC26");
         let again: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
         assert_eq!(again, c);

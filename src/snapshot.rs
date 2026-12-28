@@ -69,6 +69,19 @@ pub fn demo(real: bool) -> App {
     a.clips = Some(vec![Clip::Text("https://github.com/aymanmechal/AyBar".into()), Clip::Text("On se retrouve à 20 h devant le cinéma, je prends les places et tu ramènes à manger pour tout le monde ?".into()), Clip::Text("#FF6B45".into())]);
     a.index = ["Audacity", "Bloc-notes", "Calculatrice", "Discord", "Everything", "Explorateur de fichiers", "Figma", "Google Chrome", "OBS Studio", "Paint", "Paramètres", "Spotify", "Steam", "Terminal", "Visual Studio Code"].iter().map(|n| (n.to_string(), format!("x:{n}"))).collect();
     a.tray = (0..6).map(|i| { let c = FOLDERS[i * 3].0.to_le_bytes(); (format!("t{i}"), format!("App {i}"), Img::new(1, 1, vec![c[0], c[1], c[2], 255])) }).collect();
+    use crate::core::{deck, foot::*};
+    use crate::sys::lueur::{Device, Lueur};
+    a.unix = crate::sys::ai::unix();
+    let team = Team { id: "83".into(), name: "Barcelona".into(), abbr: "BAR".into(), remind: 15, ..Default::default() };
+    let m = |opp: &str, ab: &str, h: i64, state, score| Match { id: opp.into(), comp: "Liga".into(), start: a.unix + h * 3600, timed: true, home: h % 2 == 0, opp: opp.into(), opp_abbr: ab.into(), state, clock: "63'".into(), score, ..Default::default() };
+    a.foot = vec![Follow { next: vec![m("Real Madrid", "RMA", 0, State::Live, Some((2, 1))), m("Getafe", "GET", 71, State::Before, None), m("Séville", "SEV", 190, State::Before, None)], past: vec![m("Betis", "BET", -80, State::Done, Some((3, 0))), m("Inter", "INT", -151, State::Done, Some((0, 1)))],
+        table: ["Barcelona", "Real Madrid", "Atlético", "Villarreal", "Betis", "Séville"].iter().enumerate().map(|(i, n)| Rank { id: if i == 0 { "83".into() } else { i.to_string() }, name: n.to_string(), rank: i as i64 + 1, played: 17, points: 43 - 3 * i as i64 }).collect(), team: team.clone() }];
+    a.cfg.teams = vec![team];
+    a.lueur = Lueur { up: true, installed: true, mode: "ambilight".into(), profile: "equilibre".into(), auto: true, bright: 0.7, color: "ff6b45".into(), linked: true, leds: (0..54).map(|i| u32::from_str_radix(&hsl(i as f32 / 54., 0.9, 0.6).to_hex()[1..], 16).unwrap()).collect(),
+        devices: ["Bande écran", "Souris G502", "Clavier", "Mémoire vive", "Ventilateur"].iter().enumerate().map(|(i, n)| Device { key: n.to_string(), name: n.to_string(), on: i != 2 }).collect() };
+    let d = |id: &str, label: &str, icon: &str, color: &str, kind: &str, value: &str| deck::Button { id: id.into(), label: label.into(), icon: icon.into(), color: color.into(), steps: vec![deck::Step { kind: kind.into(), value: value.into(), wait: 0 }] };
+    a.cfg.deck = vec![d("a", "Mode Partage", "lib:bolt", "#ffcc00", "app", "C:\\x.vbs"), d("b", "Ménage", "lib:note", "#f2f0ea", "app", "C:\\x.vbs"), d("c", "Clip", "lib:dkRec", "#141414", "app", "C:\\x.vbs"), d("d", "Ranger", "lib:folder", "#30d158", "app", "C:\\x.vbs"), d("e", "Jeu Flash", "lib:dkPad", "#0a84ff", "url", "https://absoluflash.co"), d("f", "Muet", "micro", "#9b5de5", "keys", "Ctrl+Maj+Truc")];
+    a.cfg.tiles = TILES.iter().map(|t| t.0.to_string()).filter(|t| t != "clip").collect();
     a
 }
 struct Shot<'a> { g: std::rc::Rc<Gfx>, dir: &'a Path, scale: f32 }
@@ -115,6 +128,12 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.panel(&format!("{mode}-ressources"), &mut a, Panel::Monitor, None);
         s.panel(&format!("{mode}-ia"), &mut a, Panel::Ai, None);
         s.panel(&format!("{mode}-copies"), &mut a, Panel::Clip, None);
+        s.panel(&format!("{mode}-foot"), &mut a, Panel::Foot, None);
+        s.panel(&format!("{mode}-lueur"), &mut a, Panel::Lueur, None);
+        s.panel(&format!("{mode}-raccourcis"), &mut a, Panel::Deck, None);
+        a.deck_name.set("Muet");
+        a.deck_value.set("Ctrl+Maj+Truc");
+        s.panel(&format!("{mode}-raccourci"), &mut a, Panel::DeckEdit("f".into()), None);
         for t in 0..3 { a.tab = t; s.panel(&format!("{mode}-reglages-{t}"), &mut a, Panel::Settings, None); }
         a.search.set("calc");
         a.found = vec![Found::App { name: "Calculatrice".into(), path: "x:calc".into() }, Found::Calc("1\u{202f}250,5".into()), Found::File { name: "calcul loyer.xlsx".into(), dir: "C:\\Users\\ayman\\Documents".into(), folder: false }, Found::Web("calc".into())];

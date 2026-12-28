@@ -41,6 +41,8 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
         for (i, (k, tip, im)) in a.tray.iter().take(per * 3).enumerate() {
             let q = r(b.x + 4. + (i % per) as f32 * step, b.y + 4. + (i / per) as f32 * 40., step, 40.).pad(1., 1.);
             ui.row_bg(key(k, 0), q, false);
+            let (white, black) = im.flat();
+            if if t.dark { black } else { white } { ui.c.rect(r(q.cx() - 14., q.cy() - 14., 28., 28.), R_XS + 2., t.muted); }
             ui.c.image(im, r(q.cx() - 10., q.cy() - 10., 20., 20.), 0., 1.);
             ui.hit_tip(q, Act::Tray(k.clone()), tip);
         }
@@ -91,12 +93,12 @@ pub fn monitor(ui: &mut Ui, a: &App, c: R) -> f32 {
     let s = &a.stats;
     let mut y = ui.head(c, "Ressources", "");
     let hw = (c.w - S2) / 2.;
-    for (i, (l, v, sub, h)) in [("Processeur", s.cpu, String::new(), &s.cpu_hist), ("Mémoire", s.ram, format!("{} sur {}", size(s.ram_used), size(s.ram_total)), &s.ram_hist)].into_iter().enumerate() {
+    for (i, (l, v, sub, h)) in [("Processeur", s.cpu, String::new(), &s.cpu_hist), ("Mémoire", s.ram, format!("{} / {}", size(s.ram_used), size(s.ram_total)), &s.ram_hist)].into_iter().enumerate() {
         let b = r(c.x + i as f32 * (hw + S2), y, hw, 116.);
         ui.card(b);
         ui.text(l, r(b.x + 12., b.y + 9., b.w - 24., 18.), Font::Strong, 12.5, t.muted);
         ui.text(&format!("{:.0} %", v * 100.), r(b.x + 12., b.y + 27., b.w - 24., 28.), Font::Title, 23., t.ink);
-        ui.c.text(&sub, r(b.x + 60., b.y + 33., b.w - 72., 18.), Font::Text, 11., t.muted, Al::R);
+        ui.c.text(&sub, r(b.x + 70., b.y + 9., b.w - 82., 18.), Font::Text, 11.5, t.muted, Al::R);
         ui.c.graph(r(b.x + 12., b.y + 64., b.w - 24., 40.), h, if v > 0.9 { t.danger } else { t.accent });
     }
     y += 116. + S4;

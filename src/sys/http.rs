@@ -1,4 +1,4 @@
-//! Une requête HTTPS (WinHTTP, déjà dans Windows). À appeler hors du fil de l'interface.
+//! Une requête HTTPS, ou HTTP vers ce PC (WinHTTP, déjà dans Windows). À appeler hors du fil de l'interface.
 use super::wide;
 use windows::core::*;
 use windows::Win32::Networking::WinHttp::*;
@@ -6,15 +6,20 @@ use windows::Win32::Networking::WinHttp::*;
 struct H(*mut std::ffi::c_void);
 impl Drop for H { fn drop(&mut self) { unsafe { let _ = WinHttpCloseHandle(self.0); } } }
 
-pub fn get(host: &str, path: &str, headers: &str) -> Option<(u32, Vec<u8>)> {
+type Answer = Option<(u32, Vec<u8>)>;
+pub fn get(host: &str, path: &str, headers: &str) -> Answer { send(host, 443, path, headers, None) }
+/// App de ce PC qui écoute sur 127.0.0.1. Avec un corps : POST en JSON.
+pub fn local(port: u16, path: &str, body: Option<&str>) -> Answer { send("127.0.0.1", port, path, if body.is_some() { "Content-Type: application/json" } else { "" }, body) }
+fn send(host: &str, port: u16, path: &str, headers: &str, body: Option<&str>) -> Answer {
+    let web = port == 443;
     unsafe {
         let ok = |h: *mut std::ffi::c_void| (!h.is_null()).then_some(H(h));
-        let s = ok(WinHttpOpen(w!("AyBar"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0))?;
-        let _ = WinHttpSetTimeouts(s.0, 8000, 8000, 10000, 15000);
-        let c = ok(WinHttpConnect(s.0, &HSTRING::from(host), 443, 0))?;
-        let r = ok(WinHttpOpenRequest(c.0, w!("GET"), &HSTRING::from(path), None, None, std::ptr::null(), WINHTTP_FLAG_SECURE))?;
+        let s = ok(WinHttpOpen(w!("AyBar"), if web { WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY } else { WINHTTP_ACCESS_TYPE_NO_PROXY }, None, None, 0))?;
+        let _ = if web { WinHttpSetTimeouts(s.0, 8000, 8000, 10000, 15000) } else { WinHttpSetTimeouts(s.0, 500, 700, 1500, 1500) };
+        let c = ok(WinHttpConnect(s.0, &HSTRING::from(host), port, 0))?;
+        let r = ok(WinHttpOpenRequest(c.0, if body.is_some() { w!("POST") } else { w!("GET") }, &HSTRING::from(path), None, None, std::ptr::null(), if web { WINHTTP_FLAG_SECURE } else { Default::default() }))?;
         let hd = wide(headers);
-        WinHttpSendRequest(r.0, (!headers.is_empty()).then_some(&hd[..hd.len() - 1]), None, 0, 0, 0).ok()?;
+        WinHttpSendRequest(r.0, (!headers.is_empty()).then_some(&hd[..hd.len() - 1]), body.map(|b| b.as_ptr() as _), body.map_or(0, |b| b.len() as u32), body.map_or(0, |b| b.len() as u32), 0).ok()?;
         WinHttpReceiveResponse(r.0, std::ptr::null_mut()).ok()?;
         let (mut code, mut n) = (0u32, 4u32);
         WinHttpQueryHeaders(r.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, None, Some(&mut code as *mut _ as _), &mut n, std::ptr::null_mut()).ok()?;

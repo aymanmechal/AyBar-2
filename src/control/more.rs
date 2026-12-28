@@ -1,0 +1,133 @@
+//! Tuiles à part : Lueur, foot, raccourcis.
+use super::*;
+use crate::core::{deck, foot::State};
+use crate::sys::{ai::unix, lueur};
+
+/// Raccourci en cours : bouton, étape à faire et quand.
+pub struct Run { id: String, step: usize, at: Instant }
+pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, told: Vec<String> }
+impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), told: vec![] } } }
+
+impl Core {
+    fn has(&self, t: &str) -> bool { self.a.cfg.tiles.iter().any(|x| x == t) }
+    pub(super) fn more_at(&self) -> Option<Instant> { self.more.run.as_ref().map(|r| r.at) }
+    pub(super) fn more_second(&mut self, now: Instant) {
+        self.a.unix = unix();
+        if self.has("lueur") && self.more.glow_at <= now {
+            let open = self.pop.as_ref().is_some_and(|p| p.p == Panel::Lueur);
+            self.more.glow_at = now + Duration::from_secs(if open { 1 } else if self.a.lueur.lit() { 3 } else if self.a.lueur.up { 6 } else { 30 });
+            let _ = self.work.lueur.send(None);
+        }
+        if self.has("foot") && self.more.foot_at <= now && !self.a.cfg.teams.is_empty() { self.foot_soon(60); }
+        // rappel avant le match
+        for f in &self.a.foot {
+            let Some(m) = f.next.iter().find(|m| m.state == State::Before && m.timed) else { continue };
+            let left = m.start - self.a.unix;
+            if f.team.remind > 0 && left > 0 && left <= f.team.remind as i64 * 60 && !self.more.told.contains(&m.id) {
+                self.more.told.push(m.id.clone());
+                let s = format!("{} – {} dans {} min", f.team.name, m.opp, (left + 59) / 60);
+                self.ring(s);
+                break;
+            }
+        }
+    }
+    fn foot_soon(&mut self, next: u64) { self.more.foot_at = Instant::now() + Duration::from_secs(next); let _ = self.work.foot.send(Match::Follow(self.a.cfg.teams.clone())); }
+    pub(super) fn opened(&mut self, p: &Panel) {
+        match p {
+            Panel::Lueur => self.more.glow_at = Instant::now(),
+            Panel::Foot => { self.a.team.clear(); self.a.teams = None; }
+            Panel::DeckEdit(id) => { self.a.step = 0; self.load_button(&id.clone()); }
+            _ => {}
+        }
+    }
+    pub(super) fn foot(&mut self, l: Vec<crate::core::foot::Follow>) {
+        for f in &l {
+            let Some(old) = self.a.foot.iter().find(|o| o.team.id == f.team.id) else { continue };
+            for m in f.next.iter().filter(|m| f.team.goals && m.state == State::Live) {
+                let before = old.next.iter().find(|o| o.id == m.id).and_then(|o| o.score);
+                if let (Some(b), Some(s)) = (before, m.score) { if s.0 + s.1 > b.0 + b.1 { let t = format!("But ! {} {}–{} {}", f.team.name, s.0, s.1, m.opp); self.a.ring = Some(t); self.ring_at = Some(Instant::now()); } }
+            }
+        }
+        self.a.foot = l;
+    }
+
+    // ---------- raccourcis ----------
+    fn button(&mut self, id: &str) -> Option<&mut deck::Button> { self.a.cfg.deck.iter_mut().find(|b| b.id == id) }
+    fn editing(&self) -> Option<String> { match self.pop.as_ref().map(|p| &p.p) { Some(Panel::DeckEdit(id)) => Some(id.clone()), _ => None } }
+    fn load_button(&mut self, id: &str) {
+        let i = self.a.step;
+        let Some(b) = self.button(id).cloned() else { return };
+        self.a.deck_name.set(&b.label);
+        self.a.deck_value.set(b.steps.get(i).map(|s| s.value.as_str()).unwrap_or(""));
+    }
+    /// Ce qui est tapé est gardé tout de suite : pas de bouton « Enregistrer ».
+    pub(super) fn deck_typed(&mut self) {
+        let Some(id) = self.editing() else { return };
+        let (n, v, i) = (self.a.deck_name.text.clone(), self.a.deck_value.text.clone(), self.a.step);
+        if let Some(b) = self.button(&id) { b.label = n; if let Some(s) = b.steps.get_mut(i) { s.value = v; } }
+        self.save();
+    }
+    pub(super) fn step(&mut self, now: Instant) {
+        let Some(r) = self.more.run.take_if(|r| r.at <= now) else { return };
+        let Some(s) = self.button(&r.id).and_then(|b| b.steps.get(r.step).cloned()) else { return };
+        if let Some(e) = deck::problem(&s).or_else(|| self.do_step(&s)) { self.a.deck_error = Some((r.id, e)); self.dirty(); return; }
+        self.more.run = Some(Run { step: r.step + 1, at: now + Duration::from_millis(s.wait.min(10_000)), id: r.id });
+    }
+    fn do_step(&mut self, s: &deck::Step) -> Option<String> {
+        let v = s.value.trim();
+        let ok = match s.kind.as_str() {
+            "app" | "url" => apps::run(v, false),
+            "keys" => { shell::keys(&deck::keys(v).unwrap_or_default()); true }
+            "text" => { shell::type_text(&s.value); true }
+            "cmd" => shell::command(v),
+            "media" => { shell::keys(&[deck::media(v)?]); true }
+            _ => { match v { "mic" => self.act(Act::MicMute, 0, 0), "sound" => self.act(Act::Mute, 0, 0), "desktop" => self.act(Act::Desktop, 0, 0), "awake" => self.act(Act::Awake, 0, 0), _ => { let on = if self.a.cfg.autohide { "non" } else { "oui" }; self.set("autohide", on.into()) } } true }
+        };
+        (!ok).then(|| if s.kind == "app" { "Introuvable : corrige le chemin".into() } else { "Windows a refusé".into() })
+    }
+
+    pub(super) fn more(&mut self, act: Act, x: i32, bar: usize) {
+        let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x);
+        match act {
+            Act::Lueur(c) => {
+                match &c { // l'écran répond tout de suite, Lueur confirme ensuite
+                    lueur::Cmd::Auto(on) => self.a.lueur.auto = *on,
+                    lueur::Cmd::Mode(m) => self.a.lueur.mode = m.to_string(),
+                    lueur::Cmd::Profile(m) => self.a.lueur.profile = m.to_string(),
+                    lueur::Cmd::Device(k, on) => { if let Some(d) = self.a.lueur.devices.iter_mut().find(|d| d.key == *k) { d.on = *on; } }
+                    _ => {}
+                }
+                let _ = self.work.lueur.send(Some(c));
+            }
+            Act::LueurOpen => { self.close(); if let Some(e) = lueur::exe() { apps::run(&e.to_string_lossy(), false); } self.more.glow_at = Instant::now() + Duration::from_secs(3); }
+            Act::TeamAdd(i) => { if let Some(t) = self.a.teams.take().and_then(|l| l.into_iter().nth(i)) { if !self.a.cfg.teams.iter().any(|x| x.id == t.id) { self.a.cfg.teams.push(t); } } self.a.team.clear(); self.a.focus = None; self.save(); self.foot_soon(60); }
+            Act::TeamDel(id) => { self.a.cfg.teams.retain(|t| t.id != id); self.a.foot.retain(|f| f.team.id != id); self.save(); }
+            Act::TeamRemind(id, m) => { for t in self.a.cfg.teams.iter_mut().chain(self.a.foot.iter_mut().map(|f| &mut f.team)) { if t.id == id { t.remind = m; } } self.save(); }
+            Act::Deck(id) => {
+                self.a.deck_error = None;
+                // les touches et le texte vont à la fenêtre d'avant : le panneau se ferme d'abord
+                self.close();
+                self.more.run = Some(Run { id, step: 0, at: Instant::now() + Duration::from_millis(200) });
+            }
+            Act::DeckNew => {
+                let id = format!("r{}", unix());
+                let n = self.a.cfg.deck.len();
+                self.a.cfg.deck.push(deck::Button { id: id.clone(), label: String::new(), icon: "eclair".into(), color: hex(FOLDERS[(n * 7) % FOLDERS.len()].0).to_hex(), steps: vec![deck::Step { kind: "app".into(), ..Default::default() }] });
+                self.save();
+                self.open(Panel::DeckEdit(id), from, bar);
+                self.a.focus = Some(Field::DeckName);
+            }
+            Act::DeckDel(id) => { self.a.cfg.deck.retain(|b| b.id != id); self.save(); self.open(Panel::Deck, from, bar); }
+            Act::DeckColor(id, c) => { if let Some(b) = self.button(&id) { b.color = c; } self.save(); }
+            Act::DeckIcon(id, i) => { if let Some(b) = self.button(&id) { b.icon = crate::panels::DECK_ICONS[i].0.into(); } self.save(); }
+            Act::DeckStep(i) => { self.a.step = i; if let Some(id) = self.editing() { self.load_button(&id); } }
+            Act::DeckKind(k) => { let i = self.a.step; if let Some(s) = self.editing().and_then(|id| self.button(&id)).and_then(|b| b.steps.get_mut(i)) { s.kind = deck::KINDS[k].0.into(); } self.a.focus = Some(Field::DeckValue); self.save(); }
+            Act::DeckMore => {
+                if let Some(id) = self.editing() { if let Some(b) = self.button(&id) { if b.steps.len() < 6 { if let Some(s) = b.steps.last_mut() { s.wait = s.wait.max(400); } b.steps.push(deck::Step { kind: "app".into(), ..Default::default() }); let n = b.steps.len() - 1; self.a.step = n; } } self.load_button(&id); }
+                self.save();
+            }
+            Act::DeckLess => { let i = self.a.step; if let Some(id) = self.editing() { if let Some(b) = self.button(&id) { if b.steps.len() > 1 { b.steps.remove(i); } } self.a.step = i.saturating_sub(1); self.load_button(&id); } self.save(); }
+            _ => {}
+        }
+    }
+}

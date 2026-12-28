@@ -1,8 +1,10 @@
 //! Panneaux. Chacun se dessine à partir de l'état et renvoie sa hauteur ; la fenêtre s'y adapte.
 mod daily;
+mod more;
 mod settings;
 mod start;
 mod system;
+pub use more::{pick, when, DECK_ICONS};
 use crate::app::*;
 use crate::ui::{icons as ic, *};
 
@@ -30,6 +32,10 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::System => system::system(ui, a, c),
         Panel::Monitor => system::monitor(ui, a, c),
         Panel::Ai => system::ai(ui, a, c),
+        Panel::Lueur => more::lueur(ui, a, c),
+        Panel::Foot => more::foot(ui, a, c),
+        Panel::Deck => more::deck(ui, a, c),
+        Panel::DeckEdit(id) => more::deck_edit(ui, a, c, id),
         Panel::Settings => settings::settings(ui, a, c),
         Panel::Menu(l) => menu(ui, l, w),
     }
@@ -53,6 +59,30 @@ fn menu(ui: &mut Ui, l: &[Item], w: f32) -> f32 {
         y += 34.;
     }
     y + 8.
+}
+/// Palette sur deux rangées ; la dernière case ouvre la teinte libre. Renvoie le y du dessous.
+fn swatches(ui: &mut Ui, c: R, cur: &str, act: impl Fn(String) -> Act, free: Option<Act>) -> f32 {
+    let t = ui.t;
+    let cur = cur.to_lowercase();
+    let step = c.w / 12.;
+    let known = FOLDERS.iter().any(|x| hex(x.0).to_hex() == cur);
+    for i in 0..FOLDERS.len() + free.is_some() as usize {
+        let (cx, cy) = (c.x + (i % 12) as f32 * step + step / 2., c.y + (i / 12) as f32 * 28. + 12.);
+        let b = r(cx - 13., cy - 13., 26., 26.);
+        let hot = ui.hot(b);
+        let k = ui.spring(key("fc", i), if hot { 1.14 } else { 1. }, 32., 0.3);
+        let (on, tip, ac) = match (FOLDERS.get(i), &free) {
+            (Some((h, n)), _) => { let h = hex(*h); ui.c.circle(cx, cy, 9.5 * k, h); (h.to_hex() == cur, *n, act(h.to_hex())) }
+            (None, f) => {
+                let hs: Vec<C> = (0..7).map(|i| hsl(i as f32 / 6., 0.85, 0.62)).collect();
+                ui.c.ramp(r(cx - 9.5 * k, cy - 9.5 * k, 19. * k, 19. * k), 10., &hs);
+                (!known && !cur.is_empty(), "Une autre couleur", f.clone().unwrap_or(Act::None))
+            }
+        };
+        if on { ui.c.ring(cx, cy, 12.2, 2., 1., t.ink, t.ink); }
+        ui.hit_tip(b, ac, tip);
+    }
+    c.y + 56. + S2
 }
 /// Bouton « Réglages » des en-têtes.
 fn gear(ui: &mut Ui, c: R) { ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)) }

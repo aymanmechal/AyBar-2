@@ -1,6 +1,6 @@
 //! Fils de fond. Tout ce qui peut attendre (disque, réseau, son, lecteurs) se passe ici ; l'interface reçoit des `Msg`.
-use super::{ai, apps, audio::Sound, clip, files, media, net, stats, wall, weather};
-use crate::{app::*, core::config::City, ui::C};
+use super::{ai, apps, foot, lueur, audio::Sound, clip, files, media, net, stats, wall, weather};
+use crate::{app::*, core::{config::City, foot::{Follow, Team}}, ui::C};
 use std::sync::mpsc::*;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
@@ -12,6 +12,7 @@ pub enum Msg {
     Icon(String, Option<Px>), Index(Vec<(String, String)>),
     Audio(Audio), Media(Option<Media>), Art(Option<Px>), Net(Net), Cpu(f32), Ram(f64, f64), Disks(Vec<(String, f64, f64)>), Procs(Vec<Proc>), Battery(Option<(u8, bool)>),
     City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), Files(String, Option<Vec<files::File>>), Tray(Vec<(String, String, Option<Px>)>), Badge(isize, Option<Px>),
+    Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
 }
 /// Demandes au fil « système ».
 pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), Media(i32), Watch(Watch), ClipPut(String), ClipClear }
@@ -19,8 +20,9 @@ pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(Strin
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Watch { pub mix: bool, pub procs: bool, pub clips: bool, pub calm: bool }
 pub enum Slow { Weather(Option<City>, String), Ai, Wall }
+pub enum Match { Follow(Vec<Team>), Find(String) }
 
-pub struct Work { pub ask: Sender<Ask>, pub icons: Sender<Option<String>>, pub slow: Sender<Slow>, pub files: Sender<String>, pub rx: Receiver<Msg>, out: Out }
+pub struct Work { pub ask: Sender<Ask>, pub icons: Sender<Option<String>>, pub slow: Sender<Slow>, pub files: Sender<String>, pub lueur: Sender<Option<lueur::Cmd>>, pub foot: Sender<Match>, pub rx: Receiver<Msg>, out: Out }
 
 #[derive(Clone)]
 struct Out { tx: Sender<Msg>, h: isize }
@@ -66,7 +68,33 @@ pub fn start(h: isize) -> Work {
             o.send(Msg::Files(q.clone(), files::search(&q, 30)));
         }
     });
-    Work { ask, icons, slow, files: files_tx, rx, out }
+    let (lueur_tx, lueur_rx) = channel::<Option<lueur::Cmd>>();
+    let o = out.clone();
+    thread(move || {
+        while let Ok(c) = lueur_rx.recv() {
+            let mut l = vec![c];
+            l.extend(lueur_rx.try_iter());
+            // curseur et couleurs : seule la dernière valeur compte
+            for i in 0..l.len() { if let Some(c) = &l[i] { let same = |x: &Option<lueur::Cmd>| x.as_ref().is_some_and(|x| std::mem::discriminant(x) == std::mem::discriminant(c)); if !matches!(c, lueur::Cmd::Bright(_) | lueur::Cmd::Color(_)) || !l[i + 1..].iter().any(same) { lueur::send(c); } } }
+            o.send(Msg::Lueur(lueur::load()));
+        }
+    });
+    let (foot_tx, foot_rx) = channel();
+    let o = out.clone();
+    thread(move || {
+        let mut f = foot::Foot::default();
+        for m in foot_rx {
+            match m {
+                Match::Find(q) => { let l = foot::search(&q); o.send(Msg::Teams(q, l)); }
+                Match::Follow(t) => {
+                    let l = f.read(&t);
+                    for (id, px) in f.logos.drain() { o.send(Msg::Crest(id, px)); }
+                    o.send(Msg::Foot(l));
+                }
+            }
+        }
+    });
+    Work { ask, icons, slow, files: files_tx, lueur: lueur_tx, foot: foot_tx, rx, out }
 }
 
 /// N'envoie une valeur que si elle a changé.

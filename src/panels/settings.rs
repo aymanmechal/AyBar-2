@@ -48,9 +48,10 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             let shown = l.len();
             l.extend((0..TILES.len()).filter(|i| !g.tiles.iter().any(|x| x == TILES[*i].0)));
             let rh = 52.;
-            let b = r(c.x, y, c.w, l.len() as f32 * rh);
-            ui.card(b);
-            for (n, i) in l.iter().enumerate() {
+            let vh = rh * 9.5;
+            ui.card(r(c.x, y, c.w, vh));
+            ui.scroll("tiles", r(c.x, y, c.w, vh), l.len() as f32 * rh, |ui, y0| for (n, i) in l.iter().enumerate() {
+                let b = r(c.x, y0, c.w - 6., 0.);
                 let (id, name, help) = TILES[*i];
                 let k = r(b.x, b.y + n as f32 * rh, b.w, rh);
                 if n > 0 { ui.filet(k.x + S4, k.y, k.w - 2. * S4); }
@@ -59,8 +60,8 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
                 if on && n > 0 { ui.icon_btn(r(e.x, k.cy() - 16., 32., 32.), ic::CARET_UP, "Avancer", Act::TileMove(*i, -1)); }
                 if on && n + 1 < shown { ui.icon_btn(r(e.x + 34., k.cy() - 16., 32., 32.), ic::CARET_DOWN, "Reculer", Act::TileMove(*i, 1)); }
                 ui.toggle(e.right(), k.cy(), on, id, Act::Tile(*i));
-            }
-            b.bottom() + P
+            });
+            y + vh + P
         }
         _ => {
             let b = card(ui, y, 6);

@@ -32,7 +32,7 @@ fn account(c: &Value, name: String) -> Account {
     let Some(t) = c["accessToken"].as_str() else { a.error = "Pas connecté".into(); return a };
     if c["expiresAt"].as_i64().is_some_and(|e| e / 1000 < unix()) { a.error = "Ouvre Claude Code pour te reconnecter".into(); return a; }
     match http::get("api.anthropic.com", "/api/oauth/usage", &format!("Authorization: Bearer {t}\r\nanthropic-beta: oauth-2025-04-20\r\n")) {
-        Some((200, b)) => { let v: Value = serde_json::from_slice(&b).unwrap_or_default(); a.limits = limits(&v, |o| Some((o["utilization"].as_f64()?, iso(o["resets_at"].as_str().unwrap_or("")))), ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"]); }
+        Some((200, b)) => { let v: Value = serde_json::from_slice(&b).unwrap_or_default(); a.limits = limits(&v, |o| Some((o["utilization"].as_f64()?, crate::core::time::iso(o["resets_at"].as_str().unwrap_or("")))), ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet"]); }
         Some((401, _)) => a.error = "Ouvre Claude Code pour te reconnecter".into(),
         Some((429, _)) => a.error = "Anthropic demande d'attendre un peu".into(),
         _ => a.error = "Pas de réponse d'Anthropic".into(),
@@ -50,19 +50,10 @@ fn limits(v: &Value, get: impl Fn(&Value) -> Option<(f64, Option<i64>)>, keys: [
         Some(Limit { label: l.into(), used: (pct / 100.) as f32, reset: at.map(|t| (t - unix()).max(0)).unwrap_or(span), span })
     }).collect()
 }
-/// « 2026-12-28T18:00:00.123+00:00 » → secondes Unix.
-fn iso(s: &str) -> Option<i64> {
-    let n = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();
-    let d = crate::core::time::Day::new(n(0, 4)? as i32, n(5, 7)? as u32, n(8, 10)? as u32)?;
-    let off = s.rfind(['+', '-']).filter(|i| *i > 10).and_then(|i| Some((if s.as_bytes()[i] == b'-' { -1 } else { 1 }) * (n(i + 1, i + 3)? * 3600 + n(i + 4, i + 6)? * 60))).unwrap_or(0);
-    Some(d.num() * 86400 + n(11, 13)? * 3600 + n(14, 16)? * 60 + n(17, 19)? - off)
-}
 #[cfg(test)]
 mod tests {
     #[test]
-    fn dates_et_plans() {
-        assert_eq!(super::iso("1970-01-02T01:00:00Z"), Some(90000));
-        assert_eq!(super::iso("1970-01-02T01:00:00.5+01:00"), Some(86400));
+    fn plans() {
         assert_eq!(super::plan("default_claude_max_5x", "max"), "Max 5x");
         assert_eq!(super::plan("", "pro"), "Pro");
     }

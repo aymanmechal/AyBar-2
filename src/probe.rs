@@ -1,4 +1,5 @@
 //! `aybar --lire` : ce que lit chaque module, dans la console. Aucune fenêtre, aucun réglage changé.
+use crate::core::{config, deck};
 use crate::sys::{self, *};
 use ::windows::Win32::System::Com::*;
 pub fn run() -> String {
@@ -38,5 +39,10 @@ pub fn run() -> String {
     p("météo", format!("{:?}", c.and_then(|c| weather::load(&c)).map(|w| (w.temp, w.code, w.hours.len(), w.days.len()))));
     p("ia", format!("{:?}", ai::load().iter().map(|a| (a.plan.clone(), a.limits.len(), a.error.clone())).collect::<Vec<_>>()));
     let _ = sys::log;
+    let c = config::load();
+    o += &format!("\nréglages : tuiles {:?}, {} raccourcis {:?}\n", c.tiles, c.deck.len(), c.deck.iter().filter_map(|b| b.steps.iter().find_map(deck::problem)).collect::<Vec<_>>());
+    for f in foot::Foot::default().read(&c.teams) { o += &format!("foot : {} · {} à venir, {} joués, classement {} · {:?}\n", f.team.name, f.next.len(), f.past.len(), f.table.len(), f.main(ai::unix())); }
+    let l = lueur::load();
+    o += &format!("lueur : {} {} {} LED, {} appareils\n", l.up, l.mode, l.leds.len(), l.devices.len());
     o
 }
