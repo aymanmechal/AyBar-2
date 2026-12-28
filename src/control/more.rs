@@ -385,6 +385,7 @@ impl Core {
             Act::AlarmDel(i) => { if i < self.a.alarms.len() { self.a.alarms.remove(i); } self.save_alarms(); }
             Act::Restore => if let Some(u) = self.a.undo.take() {
                 let c = &mut self.a.cfg;
+                (c.tiles, c.second, c.bars) = u.bars;
                 (c.pins, c.deck, c.teams, c.feeds, self.a.todos, self.a.alarms) = (u.pins, u.deck, u.teams, u.feeds, u.todos, u.alarms);
                 if self.a.postit.text.is_empty() && !u.postit.is_empty() { self.a.postit.set(&u.postit); self.save_postit(); }
                 self.save_alarms();

@@ -339,6 +339,9 @@ DATA = OUT / 'neuf'; (DATA / 'AyBar').mkdir(parents=True, exist_ok=True); v1 = D
 (v1.parent / 'notes.md').write_text('à ne pas perdre', encoding='utf8')
 (v1.parent / 'claude-cache.json').write_text(json.dumps({'accounts': [{'dir': str(Path.home() / '.claude'), 'name': 'Essai', 'plan': 'Pro', 'session': {'pct': 85, 'resetsAt': (time.time() + 7200) * 1000}}]}), encoding='utf8')
 v1.write_text(json.dumps({'mode': 'light', 'spotifyPins': [{'uri': 'spotify:playlist:71Mkd9dYKJv7Dc25aZnzNc', 'type': 'playlist', 'name': 'Route', 'art': ''}], 'notesDir': str(OUT / 'notes'), 'widgets': ['start', 'apps', 'notes', 'clock'], 'pins': [{'type': 'folder', 'id': 'd1', 'name': 'Outils', 'color': '#3478f6', 'apps': [{'name': 'Regedit', 'path': W + r'\regedit.exe'}]}, {'name': 'Explorateur', 'path': W + r'\explorer.exe'}]}), encoding='utf8')
+# une app épinglée dans la barre de Windows : AyBar 1 la montrait sans l'écrire dans ses réglages
+TB = DATA / 'Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar'; TB.mkdir(parents=True, exist_ok=True)
+subprocess.run(['powershell', '-NoProfile', '-Command', f"$l = (New-Object -ComObject WScript.Shell).CreateShortcut('{TB / 'Caracteres.lnk'}'); $l.TargetPath = '{W}\\System32\\charmap.exe'; $l.Save()"], check=True)
 was = v1.read_bytes(); ZONES.unlink()
 p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(DATA), 'AYBAR_DIR': str(DATA / 'AyBar 2')})
 check('premier lancement : accueil', until(lambda: ZONES.exists() and zone('Close', 'panneau'), 15)); time.sleep(0.8); shot('45-accueil')
@@ -347,8 +350,20 @@ check('limite à 85 % : avis dans la barre', until(lambda: zone('NoticeOff', 'ba
 click(zone('Close', 'panneau')); check('accueil refermé', until(lambda: not panel(), 3)); shot('46-au-dessus')
 new = json.loads((DATA / 'AyBar 2' / 'reglages.json').read_text(encoding='utf8'))
 check('note rapide et playlists reprises', (OUT / 'notes' / "Note d'AyBar 1.md").exists() and new['playlists'] == [{'name': 'Route', 'uri': 'spotify:playlist:71Mkd9dYKJv7Dc25aZnzNc'}], new['playlists'])
-check('apps reprises, original intact', len(new['pins']) == 2 and 'notes' in new['tiles'] and v1.read_bytes() == was, new)
+check('apps reprises, original intact', [x['name'] for x in new['pins']][:2] == ['Outils', 'Explorateur'] and 'Caracteres' in [x['name'] for x in new['pins']] and 'notes' in new['tiles'] and v1.read_bytes() == was, new)
 click(zone('Open(Agenda)', 'barre'), right=True); click(zone('Quit', 'panneau')); check('accueil : quitter', until(lambda: p.poll() is not None, 5)); p.kill() if p.poll() is None else None
+# PC neuf, sans AyBar 1 : la barre se remplit toute seule et prend la place de celle de Windows
+NEUF = OUT / 'pc-neuf'; NEUF.mkdir(exist_ok=True); ZONES.unlink(missing_ok=True); F2 = NEUF / 'AyBar 2' / 'reglages.json'
+p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2')})
+check('PC neuf : accueil', until(lambda: ZONES.exists() and zone('Install', 'panneau'), 20)); mine = lambda: json.loads(F2.read_text(encoding='utf8'))
+check('PC neuf : apps rangées', until(lambda: any(x['type'] == 'folder' for x in mine()['pins']) and mine()['pins'], 25), mine()); time.sleep(1.5); shot('72-pc-neuf')
+names = [x['name'] for x in mine()['pins']]; print('rangement :', [(x['name'], [y['name'] for y in x.get('apps', [])]) for x in mine()['pins']])
+check('PC neuf : navigateur et fichiers en premier', len(names) > 2 and 'Explorateur de fichiers' in names[:2] or 'File Explorer' in names[:2], names)
+check('PC neuf : la barre de Windows laisse sa place', not tray() and mine()['replace'])
+go('Close'); click(zone('Open(Folder(', 'barre')); shot('73-dossier-neuf'); check('PC neuf : un dossier s\'ouvre', zone('Run(', 'panneau') or zone('App(', 'panneau')); close()
+go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(1)'); n = len(mine()['pins'])
+go('ArrangeAsk'); go('Arrange'); check('refaire ma barre', until(lambda: zone('Restore', 'barre'), 15)); time.sleep(3); shot('74-refaite'); go('Restore', 'barre'); time.sleep(1); check('refaire : annulé', len(mine()['pins']) == n, (n, len(mine()['pins'])))
+click(zone('Open(Agenda)', 'barre'), right=True); click(zone('Quit', 'panneau')); check('PC neuf : quitter rend la barre de Windows', until(lambda: p.poll() is not None and tray(), 8)); p.kill() if p.poll() is None else None
 # installer, se mettre à jour (fausse version), redémarrer, désinstaller
 import hashlib, winreg
 HOME = Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'AyBar 2'; INST = HOME / 'AyBar 2.exe'; LNK = DATA / r'Microsoft\Windows\Start Menu\Programs\AyBar 2.lnk'; LNK.parent.mkdir(parents=True, exist_ok=True)

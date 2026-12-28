@@ -75,5 +75,10 @@ n.kill(); w.kill(); subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], cap
 time.sleep(2.5); click(has(A, 'Open(Start)')); q = has(A, 'Open(Settings)', 'panneau'); q and click(q); shot('06-reglages')
 check('réglages ouverts', q and on(A, 'panneau'), q)
 p.kill(); time.sleep(3); check('tué : les barres de Windows reviennent', bars('Shell_TrayWnd') and bars('Shell_SecondaryTrayWnd'))
+# PC neuf : barre complète sur l'écran principal, plus légère sur l'autre, sans rien régler
+NEUF = OUT / 'neuf'; NEUF.mkdir(exist_ok=True); ZONES.unlink()
+q = subprocess.Popen([str(EXE)], env={**os.environ, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2'), 'AYBAR_ZONES': str(ZONES)})
+check('PC neuf : chaque écran a sa barre', until(lambda: has(A, 'Open(Postit)') and has(B, 'Open(Monitor)') and has(B, 'Open(Folder(') and not has(B, 'Open(Postit)'), 30), [z[0] for z in on(B)] if ZONES.exists() else ''); time.sleep(1.5); shot('07-pc-neuf')
+q.kill(); time.sleep(2)
 log = (DIR / 'aybar.log').read_text(encoding='utf8'); check('journal sans erreur', 'ERREUR' not in log, log)
 print(f'{len(bad)} échec(s)'); sys.exit(bool(bad))

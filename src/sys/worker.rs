@@ -9,6 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 type Px = (u32, u32, Vec<u8>);
 pub enum Msg {
+    Arranged(Vec<crate::core::config::Pin>, crate::core::setup::Has),
     Icon(String, Option<Px>), Index(Vec<(String, String)>),
     Audio(Audio), Media(Option<Media>), Art(Option<Px>), Net(Net), Cpu(f32), Ram(f64, f64), Disks(Vec<(String, f64, f64)>), Procs(Vec<Proc>), Battery(Option<(u8, bool)>),
     City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), Files(String, Option<Vec<files::File>>), Tray(Vec<(String, String, Option<Px>)>), Badge(isize, Option<Px>),
@@ -60,6 +61,8 @@ pub fn wake(w: &Work, who: Vec<std::path::PathBuf>, all: Vec<Claude>) { let o = 
 pub fn backup(w: &Work, save: bool) { let o = w.out.clone(); let _ = std::thread::Builder::new().spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); } if let Some(e) = if save { super::backup::save() } else { super::backup::load() } { o.send(Msg::Backup(e)); } }); }
 /// Cherche une nouvelle version et la met en place.
 pub fn update(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Update(super::install::update()))); }
+/// Range les apps du PC pour la barre toute prête.
+pub fn arrange(w: &Work) { let o = w.out.clone(); thread(move || { let (l, has) = super::setup::ready(); o.send(Msg::Arranged(l, has)); }); }
 /// Test de débit.
 pub fn speed(w: &Work) { let o = w.out.clone(); thread(move || super::speed::run(|e| o.send(Msg::Speed(e)))); }
 pub fn play(p: Playlist) { thread(move || super::spotify::play(&p)); }

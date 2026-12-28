@@ -1,5 +1,15 @@
 # AyBar 2
 
+## 2.0.0-alpha.8 · 28 décembre 2026
+
+- Plug and play : sur un PC neuf, AyBar range tes apps tout seul. Ton navigateur et tes fichiers d'abord, puis des dossiers Jeux, Musique et vidéo, Discussions, Documents, Création, Code et Outils, selon ce que tu as.
+- Tes jeux Steam et Epic arrivent dans le dossier Jeux, avec leur icône.
+- Chaque écran a sa barre : complète sur le principal, plus légère sur les autres.
+- L'accueil installe AyBar en un clic.
+- Tu viens d'AyBar 1 ? Les apps épinglées dans la barre de Windows sont reprises aussi. Elles manquaient.
+- Tu veux repartir de zéro : Réglages → Tuiles → « Refaire ma barre ». Tu peux annuler juste après.
+- Une app épinglée depuis Démarrer n'apparaît plus en double quand elle est ouverte.
+
 ## 2.0.0-alpha.7 · 28 décembre 2026
 
 - Tu viens d'AyBar 1 ? Depuis la 1.0.66, il s'occupe du passage : il installe AyBar 2, se ferme et lui laisse la place.

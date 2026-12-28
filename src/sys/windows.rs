@@ -26,6 +26,17 @@ pub fn exe_of(pid: u32) -> String {
 fn aumid(h: HWND) -> String {
     unsafe { SHGetPropertyStoreForWindow::<IPropertyStore>(h).and_then(|s| s.GetValue(&PKEY_AppUserModel_ID)).map(|v| v.to_string()).unwrap_or_default() }
 }
+/// Identifiant d'une app du Store dont la fenêtre ne le dit pas (Terminal).
+fn package(pid: u32) -> String {
+    unsafe {
+        let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return String::new() };
+        let mut b = [0u16; 256];
+        let mut n = 256;
+        let r = windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId(p, &mut n, Some(PWSTR(b.as_mut_ptr())));
+        let _ = CloseHandle(p);
+        if r.is_ok() { text(&b) } else { String::new() }
+    }
+}
 unsafe fn real(h: HWND) -> bool {
     if !IsWindowVisible(h).as_bool() { return false; }
     let ex = WINDOW_EX_STYLE(GetWindowLongW(h, GWL_EXSTYLE) as u32);
@@ -52,7 +63,7 @@ pub fn list() -> Vec<Win> {
             let low = exe.to_lowercase();
             // app du Store : son identifiant ; sinon son programme
             if low.ends_with("applicationframehost.exe") || low.contains("\\windowsapps\\") || low.contains("\\systemapps\\") || low.contains("immersivecontrolpanel") {
-                let a = aumid(h);
+                let a = Some(aumid(h)).filter(|a| a.contains('!')).unwrap_or_else(|| package(pid));
                 if a.contains('!') { return (a.to_lowercase(), format!("shell:AppsFolder\\{a}")); }
             }
             (norm(&exe), exe)

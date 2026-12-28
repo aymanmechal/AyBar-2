@@ -53,3 +53,11 @@ L'ampoule de Lueur prend les couleurs des LED, le pense-bête devient jaune quan
 - **Démarrage de Windows** : la liste est dans les Paramètres de Windows, ouverts depuis Ressources.
 - **Temps d'écran : catégories et limites** : jamais réglées.
 - **Bouger, Horloges du monde** : un minuteur ou une recherche suffit.
+
+## Barre toute prête
+
+Au premier lancement sans AyBar 1, et par Réglages → Tuiles → « Refaire ma barre » (annulable) :
+
+- **Apps** (`src/core/setup.rs`) : navigateur par défaut, Explorateur, épingles de la barre de Windows, puis un dossier par thème. Une app fournie avec Windows n'a jamais sa place à elle seule.
+- **Ce qui est lu** (`src/sys/setup.rs`) : menu Démarrer, bureau, épingles de Windows, jeux Steam et Epic installés. Les jeux que Windows a reconnus servent seulement à classer une app déjà visible, jamais à en montrer une autre.
+- **Écran principal** : toutes les tuiles utiles à tous. **Autres écrans** : Démarrer, Apps, Musique, Ressources, Son, Horloge.

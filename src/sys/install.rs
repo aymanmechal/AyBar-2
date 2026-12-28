@@ -31,7 +31,7 @@ fn link() -> Result<()> {
     }
 }
 /// Copie AyBar à sa place et le lance ; celui-ci doit ensuite se fermer.
-pub fn install() -> std::result::Result<(), String> { place()?; after(&exe()) }
+pub fn install() -> std::result::Result<(), String> { place()?; super::shell::set_login_as(Some(&exe())); after(&exe()) }
 fn place() -> std::result::Result<(), String> {
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(dir()).and_then(|_| std::fs::copy(me, exe())).map_err(|e| format!("Installation impossible ({e})."))?;

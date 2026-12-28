@@ -115,11 +115,12 @@ pub fn demo(real: bool) -> App {
 struct Shot<'a> { g: std::rc::Rc<Gfx>, dir: &'a Path, scale: f32 }
 impl Shot<'_> {
     fn icons(&self, a: &mut App) { for p in a.want.take() { let i = crate::sys::apps::icon(&p, 64); a.icons.insert(p, i); } }
-    fn bar(&self, name: &str, a: &mut App, full: bool, mouse: Option<(f32, f32)>) {
-        let (w, h) = (1920., bar::window_h(&a.cfg.size));
+    fn bar(&self, name: &str, a: &mut App, full: bool, mouse: Option<(f32, f32)>) { let t = a.cfg.tiles.clone(); self.bar_on(name, a, (1920., &t), full, mouse) }
+    fn bar_on(&self, name: &str, a: &mut App, (w, tiles): (f32, &[String]), full: bool, mouse: Option<(f32, f32)>) {
+        let h = bar::window_h(&a.cfg.size);
         let mut m = Mem::default();
         let mut c = Canvas::new(&self.g, w, h, self.scale).unwrap();
-        for i in 0..60 { c.begin(); let mut u = Ui::new(&mut c, a.theme(), &mut m, mouse.filter(|_| i > 1), false, 0.03, a.fx()); bar::draw(&mut u, a, &a.cfg.tiles, w, full, false); c.end(); self.icons(a); }
+        for i in 0..60 { c.begin(); let mut u = Ui::new(&mut c, a.theme(), &mut m, mouse.filter(|_| i > 1), false, 0.03, a.fx()); bar::draw(&mut u, a, tiles, w, full, false); c.end(); self.icons(a); }
         self.save(name, &c, a.dark());
     }
     fn panel(&self, name: &str, a: &mut App, p: Panel, mouse: Option<(f32, f32)>) {
@@ -136,10 +137,29 @@ impl Shot<'_> {
     }
     fn save(&self, name: &str, c: &Canvas, dark: bool) { png(&self.dir.join(format!("{name}.png")), c.pw as u32, c.ph as u32, &over(c.pixels(), c.pw as usize, dark)).unwrap(); }
 }
+/// `--neuf` : la barre toute prête, avec les apps de ce PC, comme au premier lancement.
+fn first(s: &Shot) {
+    for mode in ["clair", "sombre"] {
+        let mut a = demo(false);
+        a.cfg = Config { mode: mode.into(), replace: true, ..Default::default() };
+        let (pins, has) = crate::sys::setup::ready();
+        a.cfg.pins = pins;
+        crate::core::setup::tiles(&mut a.cfg, has);
+        (a.wins, a.slots, a.media, a.todos, a.alarms) = (vec![], vec![], None, vec![], vec![]);
+        a.rebuild();
+        let (main, second) = (a.cfg.tiles.clone(), a.cfg.second.clone());
+        for (n, w, t, full) in [("neuf-1", 1920., &main, false), ("neuf-1-large", 1920., &main, true), ("neuf-1-portable", 1366., &main, false), ("neuf-2", 1920., &second, false)] { s.bar_on(&format!("{mode}-{n}"), &mut a, (w, t), full, None); }
+        s.panel(&format!("{mode}-neuf-accueil"), &mut a, Panel::Welcome, None);
+        if let Some(Pin::Folder(f)) = a.cfg.pins.iter().find(|p| matches!(p, Pin::Folder(_))).cloned() { s.panel(&format!("{mode}-neuf-dossier"), &mut a, Panel::Folder(f.id), None); }
+        a.tab = 1;
+        s.panel(&format!("{mode}-neuf-tuiles"), &mut a, Panel::Settings, None);
+    }
+}
 pub fn run(dir: &Path, real: bool) -> Result<()> {
     unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
     let _ = std::fs::create_dir_all(dir);
     let s = Shot { g: Gfx::new()?, dir, scale: if site() { 2. } else if std::env::args().any(|a| a == "--net") { 1.5 } else { 1. } };
+    if std::env::args().any(|a| a == "--neuf") { first(&s); return Ok(()); }
     for mode in ["clair", "sombre"] {
         let mut a = demo(real);
         a.cfg.mode = mode.into();

@@ -10,6 +10,7 @@ pub mod paint;
 pub mod pods;
 pub mod quick;
 pub mod search;
+pub mod setup;
 pub mod time;
 pub mod usage;
 pub mod v1;

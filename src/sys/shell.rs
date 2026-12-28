@@ -81,10 +81,12 @@ pub fn set_dark(on: bool) {
     }
 }
 const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-pub fn set_login(on: bool) {
+pub fn set_login(on: bool) { set_login_as(std::env::current_exe().ok().filter(|_| on).as_deref()) }
+/// Programme lancé avec Windows ; `None` : aucun.
+pub fn set_login_as(e: Option<&std::path::Path>) {
     unsafe {
-        if on {
-            let e = wide(&format!("\"{}\"", std::env::current_exe().unwrap_or_default().display()));
+        if let Some(e) = e {
+            let e = wide(&format!("\"{}\"", e.display()));
             let _ = RegSetKeyValueW(HKEY_CURRENT_USER, RUN, w!("AyBar 2"), REG_SZ.0, Some(e.as_ptr() as _), e.len() as u32 * 2);
         } else { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, w!("AyBar 2")); }
     }

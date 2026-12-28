@@ -39,6 +39,13 @@ pub fn run() -> String {
     let c = weather::find("Lyon");
     p("météo", format!("{:?}", c.and_then(|c| weather::load(&c)).map(|w| (w.temp, w.code, w.hours.len(), w.days.len()))));
     p("ia", format!("{:?}", ai::load(&config::load().claude, false).iter().map(|a| (a.plan.clone(), a.limits.len(), a.error.clone())).collect::<Vec<_>>()));
+    let t = std::time::Instant::now();
+    let (l, has) = setup::ready();
+    p("rangement", format!("{has:?} en {:?}", t.elapsed()));
+    for x in &l { p("", match x { config::Pin::App(a) => format!("{} · {}", a.name, apps::key_of(&a.path)), config::Pin::Folder(f) => format!("[{}] {}", f.name, f.apps.iter().map(|a| if let config::Pin::App(a) = a { a.name.as_str() } else { "" }).collect::<Vec<_>>().join(", ")) }); }
+    let t = std::time::Instant::now();
+    for x in setup::taskbar() { p("barre win", format!("{} · {}", x.1.name, x.1.path)); }
+    p("", format!("{:?}", t.elapsed()));
     let _ = sys::log;
     let c = config::load();
     o += &format!("\nréglages : tuiles {:?}, {} raccourcis {:?}\n", c.tiles, c.deck.len(), c.deck.iter().filter_map(|b| b.steps.iter().find_map(deck::problem)).collect::<Vec<_>>());

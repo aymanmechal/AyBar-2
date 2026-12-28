@@ -32,7 +32,7 @@ impl Core {
                 self.a.saved = None;
                 worker::backup(&self.work, act == Act::Export);
             }
-            Act::Install => match crate::sys::install::install() { Ok(_) => self.quit = true, Err(e) => self.a.update = e },
+            Act::Install => { (self.a.cfg.login, self.save_at) = (true, Some(Instant::now())); self.save_now(); match crate::sys::install::install() { Ok(_) => self.quit = true, Err(e) => self.a.update = e } }
             Act::Update => { self.a.update = "Recherche…".into(); worker::update(&self.work); }
             Act::Relaunch => self.quit = crate::sys::install::restart(),
             _ => {}

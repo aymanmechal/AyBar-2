@@ -34,7 +34,8 @@ pub enum Act {
     Pin(String, String), Unpin(String), MoveTo(String, Option<String>), NewFolder(String), Color(String, String), Hue(String), DeleteFolder(String), Rename(String),
     CloseApp(String), KillApp(String), KillAsk(String), Window(isize), CloseWindow(isize),
     Result(usize), Tab(usize), Tour(bool), /// Nouveautés : déplier une version ; `OldNews` : celles d'AyBar 1.
-    News(usize), OldNews,
+    News(usize), OldNews, /// Barre conseillée : demander, puis refaire.
+    ArrangeAsk, Arrange,
     Media(i32), Mute, MicMute, MixMute(usize),
     Timer(u32), Chrono, TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), AlarmSure(usize), AlarmWake(usize), Focus25, Bt(String, bool), Ai(PathBuf), AiFirst(PathBuf), AiHide(PathBuf), AiShow, AiLogin(PathBuf), AiAdd, ChatStop, ChatNew, ChatCopy(usize), Score(String), Export, Import, Install, Update, Relaunch, Restore, NoticeOff, Playlist(usize), PlaylistAdd, SpeedTest, PlaylistDel(usize),
     Todo(u64), TodoDel(u64),
@@ -68,7 +69,7 @@ impl Todo {
     }
 }
 /// Ce qu'il y avait avant la dernière suppression, le temps de changer d'avis.
-pub struct Removed { pub what: &'static str, pub until: f32, pub pins: Vec<Pin>, pub deck: Vec<crate::core::deck::Button>, pub teams: Vec<Team>, pub feeds: Vec<Feed>, pub todos: Vec<Todo>, pub alarms: Vec<crate::core::alarm::Alarm>, pub postit: String }
+pub struct Removed { pub what: &'static str, pub until: f32, pub pins: Vec<Pin>, pub bars: (Vec<String>, Vec<String>, std::collections::BTreeMap<String, Vec<String>>), pub deck: Vec<crate::core::deck::Button>, pub teams: Vec<Team>, pub feeds: Vec<Feed>, pub todos: Vec<Todo>, pub alarms: Vec<crate::core::alarm::Alarm>, pub postit: String }
 #[derive(Clone, Default, PartialEq)]
 pub struct Media { pub title: String, pub artist: String, pub app: String, pub playing: bool, pub pos: f32, pub dur: f32, pub prev: bool, pub next: bool, /// Ce que le lecteur accepte : avancer, aléatoire, répéter (0 non, 1 liste, 2 morceau).
     pub seek: bool, pub shuffle: Option<bool>, pub repeat: Option<u8> }
@@ -127,7 +128,8 @@ pub struct App {
     pub audio: Audio, pub vol_until: f32,     /// Test de débit en cours, son résultat raté, et les derniers réussis.
     pub speed: Option<crate::sys::speed::Step>, pub speed_bad: bool, /// Chiffres du test en cours, par étape.
     pub speed_got: [f64; 3], pub speeds: Vec<crate::sys::speed::Test>,
-    pub undo: Option<Removed>, /// Avis passager : titre, détail, jusqu'à quand.
+    pub undo: Option<Removed>, /// AyBar range les apps du PC.
+    pub arranging: bool, /// Avis passager : titre, détail, jusqu'à quand.
     pub notice: Option<(String, String, f32)>,
     pub net: Net, pub battery: Option<(u8, bool)>,
     pub stats: Stats,
@@ -193,7 +195,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, tint: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
+            focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, arranging: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }

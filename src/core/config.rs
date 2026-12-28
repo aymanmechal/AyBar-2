@@ -54,6 +54,8 @@ pub struct Config {
     /// La touche Windows ouvre AyBar, quand il remplace la barre.
     pub winkey: bool,
     pub tiles: Vec<String>,
+    /// Barre des autres écrans, tant qu'ils n'ont pas la leur. Vide : la même que l'écran principal.
+    pub second: Vec<String>,
     /// Écrans qui ont leur propre barre : position (« -1920,0 ») et tuiles.
     pub bars: BTreeMap<String, Vec<String>>,
     /// Noms choisis pour les apps, par clé.
@@ -90,6 +92,8 @@ pub struct Config {
     /// Plan d'alimentation à rendre après « Performances élevées ».
     pub plan: Option<String>,
     pub from_v1: bool,
+    /// Épingles de la barre de Windows reprises : AyBar 1 les montrait sans les noter dans ses réglages.
+    pub bar_pins: bool,
     /// Tout premier lancement.
     #[serde(skip)] pub fresh: bool,
 }
@@ -105,13 +109,13 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            playlists: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            playlists: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
 impl Config {
     pub fn clean(mut self) -> Self {
-        for l in std::iter::once(&mut self.tiles).chain(self.bars.values_mut()) {
+        for l in [&mut self.tiles, &mut self.second].into_iter().chain(self.bars.values_mut()) {
             // jusqu'à l'alpha.5, une seule tuile montrait tour à tour musique, minuteur, tâches et volume
             if let Some(i) = l.iter().position(|t| t == "now") {
                 l.splice(i..=i, ["media", "timer", "todos"].map(String::from));
@@ -135,18 +139,20 @@ impl Config {
     fn own(&self, at: (i32, i32)) -> Option<&String> {
         self.bars.keys().find(|k| k.split_once(',').and_then(|(x, y)| Some((x.parse::<i32>().ok()?, y.parse::<i32>().ok()?))).is_some_and(|p| p.0.abs_diff(at.0) < 9 && p.1.abs_diff(at.1) < 9))
     }
-    pub fn own_bar(&self, at: (i32, i32)) -> bool { self.own(at).is_some() }
-    pub fn tiles_at(&self, at: (i32, i32)) -> &Vec<String> { self.own(at).map_or(&self.tiles, |k| &self.bars[k]) }
+    /// L'écran principal est toujours en (0, 0).
+    fn apart(&self, at: (i32, i32)) -> bool { at != (0, 0) && !self.second.is_empty() }
+    pub fn own_bar(&self, at: (i32, i32)) -> bool { self.own(at).is_some() || self.apart(at) }
+    pub fn tiles_at(&self, at: (i32, i32)) -> &Vec<String> { self.own(at).map_or(if self.apart(at) { &self.second } else { &self.tiles }, |k| &self.bars[k]) }
     /// Tuiles à modifier. Un écran qui suivait la barre principale prend la sienne.
     pub fn edit_tiles(&mut self, at: Option<(i32, i32)>) -> &mut Vec<String> {
         let Some(at) = at else { return &mut self.tiles };
         let k = self.own(at).cloned().unwrap_or(format!("{},{}", at.0, at.1));
-        let t = self.tiles.clone();
+        let t = self.tiles_at(at).clone();
         self.bars.entry(k).or_insert(t)
     }
-    pub fn follow_main(&mut self, at: (i32, i32)) { if let Some(k) = self.own(at).cloned() { self.bars.remove(&k); } }
+    pub fn follow_main(&mut self, at: (i32, i32)) { if let Some(k) = self.own(at).cloned() { self.bars.remove(&k); } self.second.clear(); }
     /// Tuile présente sur au moins un écran.
-    pub fn uses(&self, t: &str) -> bool { self.tiles.iter().chain(self.bars.values().flatten()).any(|x| x == t) }
+    pub fn uses(&self, t: &str) -> bool { self.tiles.iter().chain(&self.second).chain(self.bars.values().flatten()).any(|x| x == t) }
     pub fn notes_dir(&self) -> PathBuf { self.notes.clone().unwrap_or_else(|| PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Documents").join("Notes")) }
     pub fn draw_dir(&self) -> PathBuf { self.drawings.clone().unwrap_or_else(|| self.notes_dir()) }
     pub fn folder(&mut self, id: &str) -> Option<&mut Folder> { find(&mut self.pins, id) }
@@ -171,14 +177,44 @@ pub fn write<T: Serialize>(p: &Path, v: &T) {
 }
 pub fn load() -> Config {
     let p = dir().join("reglages.json");
-    if let Some(c) = read::<Config>(&p) { return c.clean(); }
-    if p.exists() { let _ = std::fs::copy(&p, p.with_extension("illisible.json")); } // jamais écrasé sans copie
     let v1 = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar").join("config.json");
-    let c = Config { fresh: true, ..read::<Value>(&v1).map(|v| import(&v)).unwrap_or_default() };
+    if let Some(c) = read::<Config>(&p) {
+        let mut c = c.clean();
+        if c.from_v1 && !c.bar_pins { bar_pins(&mut c, &Value::Null, &read(&v1).unwrap_or_default()); write(&p, &c); }
+        return c;
+    }
+    if p.exists() { let _ = std::fs::copy(&p, p.with_extension("illisible.json")); } // jamais écrasé sans copie
+    let c = match read::<Value>(&v1) {
+        Some(v) => { let mut c = import(&v); bar_pins(&mut c, &v["pinOrder"], &v); c }
+        // rien à régler : AyBar prend la place de la barre de Windows, qui revient dès qu'il se ferme
+        None => Config { replace: true, ..Default::default() },
+    };
+    let c = Config { fresh: true, ..c };
     write(&p, &c);
     // la note en cours dans AyBar 1 devient un fichier à part ; l'original ne bouge pas
     if let Ok(t) = std::fs::read_to_string(v1.with_file_name("notes.md")) { let f = c.notes_dir().join("Note d'AyBar 1.md"); if !t.trim().is_empty() && !f.exists() { let _ = std::fs::create_dir_all(c.notes_dir()).and_then(|_| std::fs::write(f, t)); } }
     c
+}
+/// Ajoute les apps de la barre de Windows, à la place qu'elles avaient dans AyBar 1 (`order`), sinon à la fin.
+fn bar_pins(c: &mut Config, order: &Value, v1: &Value) {
+    use crate::sys::apps::key_of;
+    let low = |v: &Value| -> Vec<String> { v.as_array().into_iter().flatten().filter_map(|x| Some(x.as_str()?.to_lowercase())).collect() };
+    let (order, hidden) = (low(order), low(&v1["hiddenPins"]));
+    let mut have = vec![];
+    crate::bar::flat(&c.pins, &mut have);
+    let mut have: Vec<String> = have.iter().map(|a| key_of(&a.path)).collect();
+    // AyBar 1 montrait d'abord les places choisies, puis ces apps, puis le reste
+    let known = |p: &Pin| { let k = match p { Pin::App(a) => a.path.to_lowercase(), Pin::Folder(f) => format!("folder:{}", f.id) }; order.contains(&k) };
+    let mut at = if order.is_empty() { c.pins.len() } else { c.pins.iter().filter(|p| known(p)).count() };
+    for (from, app) in crate::sys::setup::taskbar() {
+        let k = key_of(&app.path);
+        if hidden.contains(&from) || have.contains(&k) { continue; }
+        have.push(k);
+        let i = order.iter().position(|o| *o == from).unwrap_or(at).min(c.pins.len());
+        c.pins.insert(i, Pin::App(app));
+        at += 1;
+    }
+    c.bar_pins = true;
 }
 /// Tuile qui remplace un widget d'AyBar 1.
 fn tile(w: &str) -> Option<&'static str> {

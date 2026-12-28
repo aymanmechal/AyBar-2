@@ -21,6 +21,7 @@ pub mod net;
 pub mod notes;
 pub mod recent;
 pub mod secret;
+pub mod setup;
 pub mod shell;
 pub mod speed;
 pub mod spotify;

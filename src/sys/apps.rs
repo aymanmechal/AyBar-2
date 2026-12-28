@@ -5,6 +5,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::Storage::EnhancedStorage::{PKEY_Link_Arguments, PKEY_Link_TargetParsingPath};
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -32,9 +33,13 @@ fn resolve(p: &str) -> String {
                 }
             }
         }
+        if id == "microsoft.windows.explorer" { return norm(&format!("{}\\explorer.exe", std::env::var("WINDIR").unwrap_or_default())); }
+        // programme classique avec un nom à lui (« Chrome ») : la clé est celle de ses fenêtres
+        if !id.contains('!') { if let Some(k) = store_link(p).and_then(|(t, a)| aim(&t, &a)) { return k; } }
         return id.into();
     }
-    if low.ends_with(".lnk") { if let Some(t) = target(p) { return norm(&t); } }
+    if low.ends_with(".url") { if let Some((_, i)) = super::setup::url_file(p).filter(|u| u.1.to_lowercase().ends_with(".exe")) { return norm(&i); } }
+    if low.ends_with(".lnk") { if let Some((t, a)) = link(p).filter(|l| !l.0.is_empty()) { return aim(&t, &a).unwrap_or_else(|| low.clone()); } }
     norm(p)
 }
 /// « …\app-1.0.9271\Discord.exe » → « …\app\discord.exe » : l'app garde sa clé après une mise à jour.
@@ -43,6 +48,36 @@ pub fn norm(p: &str) -> String {
         let v = s.strip_prefix("app-").unwrap_or(s);
         if v.contains('.') && v.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '-') { "app" } else { s }
     }).collect::<Vec<_>>().join("\\")
+}
+/// Clé d'un programme lancé par un raccourci. Avec des options, seul « Update.exe --processStart X.exe » se devine.
+fn aim(exe: &str, args: &str) -> Option<String> {
+    if let Some(x) = args.split_once("--processStart ").map(|x| x.1.trim_start().trim_matches('"').split(['"', ' ']).next().unwrap_or("")) { return Some(norm(&format!("{}\\app\\{x}", exe.rsplit_once('\\')?.0))); }
+    let file = exe.rsplit('\\').next().unwrap_or("").to_lowercase();
+    // app web, ou programme qui en lance un autre : ses fenêtres ne sont pas les siennes
+    let other = !args.trim().is_empty() && (args.contains("--app") || ["cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "rundll32.exe", "mmc.exe", "explorer.exe", "java.exe", "javaw.exe", "steam.exe", "riotclientservices.exe", "update.exe", "launcher.exe"].contains(&file.as_str()));
+    (file.ends_with(".exe") && !other).then(|| norm(exe))
+}
+/// Programme et options derrière une app du menu Démarrer.
+fn store_link(p: &str) -> Option<(String, String)> {
+    unsafe {
+        let it: IShellItem2 = SHCreateItemFromParsingName(&HSTRING::from(p), None).ok()?;
+        let get = |k| it.GetString(k).ok().map(|s| { let v = s.to_string().unwrap_or_default(); CoTaskMemFree(Some(s.0 as _)); v });
+        Some((get(&PKEY_Link_TargetParsingPath)?, get(&PKEY_Link_Arguments).unwrap_or_default()))
+    }
+}
+/// Nom affiché d'une app du menu Démarrer ; `None` si elle n'est plus là.
+pub fn title(p: &str) -> Option<String> {
+    unsafe { let it: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(p), None).ok()?; let s = it.GetDisplayName(SIGDN_NORMALDISPLAY).ok()?; let v = s.to_string().ok(); CoTaskMemFree(Some(s.0 as _)); v }
+}
+/// Programme et options d'un raccourci.
+pub fn link(lnk: &str) -> Option<(String, String)> {
+    unsafe {
+        let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        l.cast::<IPersistFile>().ok()?.Load(&HSTRING::from(lnk), STGM_READ).ok()?;
+        let mut a = [0u16; 1024];
+        let _ = l.GetArguments(&mut a);
+        Some((target(lnk).unwrap_or_default(), text(&a)))
+    }
 }
 pub fn target(lnk: &str) -> Option<String> {
     unsafe {
@@ -58,7 +93,9 @@ pub fn target(lnk: &str) -> Option<String> {
 pub fn pixels(p: &str, s: i32) -> Option<(u32, u32, Vec<u8>)> {
     if p.is_empty() { return None; }
     unsafe {
-        let src = if p.to_lowercase().ends_with(".lnk") { target(p).filter(|t| std::path::Path::new(t).exists()).unwrap_or(p.into()) } else { p.into() };
+        // raccourci de jeu : l'icône de son programme
+        let game = p.to_lowercase().ends_with(".url").then(|| super::setup::url_file(p)).flatten().map(|u| u.1).filter(|i| i.to_lowercase().ends_with(".exe") && std::path::Path::new(i).exists());
+        let src = if let Some(g) = game { g } else if p.to_lowercase().ends_with(".lnk") { target(p).filter(|t| std::path::Path::new(t).exists()).unwrap_or(p.into()) } else { p.into() };
         let it: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(&src), None).ok()?;
         let bmp = it.GetImage(SIZE { cx: s, cy: s }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
         let r = bitmap(bmp);
@@ -164,6 +201,9 @@ mod tests {
         assert_eq!(k, "c:\\users\\a\\appdata\\local\\discord\\app\\discord.exe");
         assert_eq!(k, super::norm("c:\\users\\a\\appdata\\local\\discord\\app-1.0.9300\\discord.exe"));
         assert_eq!(super::norm("C:\\X\\7-Zip\\7zFM.exe"), "c:\\x\\7-zip\\7zfm.exe");
+        assert_eq!(super::aim("C:\\D\\Update.exe", "--processStart Discord.exe").as_deref(), Some("c:\\d\\app\\discord.exe"));
+        assert_eq!(super::aim("C:\\C\\chrome.exe", "--profile-directory=Default").as_deref(), Some("c:\\c\\chrome.exe"));
+        assert_eq!(super::aim("C:\\C\\chrome_proxy.exe", "--app-id=x"), None);
         assert_eq!(super::key_of("shell:AppsFolder\\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"), "spotifyab.spotifymusic_zpdnekdrzrea0!spotify");
     }
 }

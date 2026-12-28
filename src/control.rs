@@ -63,6 +63,8 @@ impl Core {
         if !todos_file().exists() { c.save(); }
         if !more::alarms_file().exists() { config::write(&more::alarms_file(), &c.a.alarms); }
         let _ = c.work.icons.send(None);
+        // tout premier lancement, sans AyBar 1 : la barre se remplit toute seule
+        if c.a.cfg.fresh && !c.a.cfg.from_v1 && c.a.cfg.pins.is_empty() { c.a.arranging = true; crate::sys::worker::arrange(&c.work); }
         c.taskbar();
         c.desk_start();
         c.screens();
@@ -277,6 +279,15 @@ impl Core {
             Msg::Ear(e) => { let on = a.media.as_ref().is_some_and(|m| m.playing); if self.more.ears.step(e, on).is_some() { self.act(Act::Media(0), 0, 0); } else { return; } }
             Msg::Key(k) => self.win_key(k),
             Msg::Icon(p, i) => { a.icons.insert(p, img(i)); }
+            Msg::Arranged(pins, has) => {
+                a.arranging = false;
+                if let Some(u) = &mut a.undo { u.until = a.clock + 20.; }
+                if pins.is_empty() { return; }
+                a.cfg.pins = pins;
+                crate::core::setup::tiles(&mut a.cfg, has);
+                self.pins_changed();
+                return;
+            }
             Msg::Index(l) => { a.index = l; a.rebuild(); }
             Msg::Audio(x) => { if !a.audio.name.is_empty() && a.audio.name == x.name && (a.audio.vol != x.vol || a.audio.mute != x.mute) { a.vol_until = a.clock + 2.2; self.next = self.next.min(Instant::now() + Duration::from_millis(5)); }
                 if self.grab.is_none() { a.audio = x; } }
@@ -788,8 +799,8 @@ impl Core {
     // ---------- actions ----------
     pub fn act(&mut self, act: Act, x: i32, bar: usize) {
         let ask = |s: &Core, a| { let _ = s.work.ask.send(a); };
-        let gone = match &act { Act::Unpin(_) => "App retirée", Act::DeleteFolder(_) => "Dossier supprimé", Act::TodoDel(_) => "Tâche supprimée", Act::AlarmDel(_) => "Réveil supprimé", Act::FeedDel(_) => "Calendrier retiré", Act::TeamDel(_) => "Équipe retirée", Act::DeckDel(_) => "Raccourci supprimé", Act::PostitClear => "Pense-bête effacé", _ => "" };
-        if !gone.is_empty() { let a = &mut self.a; a.undo = Some(Removed { what: gone, until: a.clock + 8., pins: a.cfg.pins.clone(), deck: a.cfg.deck.clone(), teams: a.cfg.teams.clone(), feeds: a.cfg.feeds.clone(), todos: a.todos.clone(), alarms: a.alarms.clone(), postit: a.postit.text.clone() }); }
+        let gone = match &act { Act::Unpin(_) => "App retirée", Act::Arrange => "Barre refaite", Act::DeleteFolder(_) => "Dossier supprimé", Act::TodoDel(_) => "Tâche supprimée", Act::AlarmDel(_) => "Réveil supprimé", Act::FeedDel(_) => "Calendrier retiré", Act::TeamDel(_) => "Équipe retirée", Act::DeckDel(_) => "Raccourci supprimé", Act::PostitClear => "Pense-bête effacé", _ => "" };
+        if !gone.is_empty() { let a = &mut self.a; a.undo = Some(Removed { what: gone, until: a.clock + 8., pins: a.cfg.pins.clone(), bars: (a.cfg.tiles.clone(), a.cfg.second.clone(), a.cfg.bars.clone()), deck: a.cfg.deck.clone(), teams: a.cfg.teams.clone(), feeds: a.cfg.feeds.clone(), todos: a.todos.clone(), alarms: a.alarms.clone(), postit: a.postit.text.clone() }); }
         match act {
             Act::None | Act::Scroll(_) | Act::Slide(_) => {}
             Act::Close => self.close(),
@@ -849,6 +860,12 @@ impl Core {
             }
             Act::CloseApp(k) => { for w in self.a.wins_of(&k) { wins::close(w.hwnd); } self.close(); }
             Act::KillApp(k) => { for w in self.a.wins_of(&k) { wins::kill(wins::pid(w.hwnd)); } self.close(); }
+            Act::ArrangeAsk => {
+                let l = vec![Item { icon: ' ', label: "Remplace tes apps et tes tuiles".into(), act: Act::None, danger: false }, Item { icon: ic::SPARKLE, label: "Refaire ma barre".into(), act: Act::Arrange, danger: false }, Item { icon: ic::X, label: "Garder la mienne".into(), act: Act::Close, danger: false }];
+                let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x);
+                self.open(Panel::Menu(l), from, bar);
+            }
+            Act::Arrange => { self.close(); self.a.arranging = true; crate::sys::worker::arrange(&self.work); }
             Act::KillAsk(k) => {
                 let l = vec![Item { icon: ' ', label: "Ce qui n'est pas enregistré sera perdu".into(), act: Act::None, danger: false }, Item { icon: ic::POWER, label: "Forcer l'arrêt".into(), act: Act::KillApp(k), danger: true }];
                 let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x);

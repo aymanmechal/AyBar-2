@@ -23,10 +23,22 @@ pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.text(if n > 1 { more } else { one }, r(b.x + S3, b.y + 38., b.w - 2. * S3, 18.), Font::Text, 12.5, t.muted);
         }
         y += 2. * (66. + S2) + S2;
+    } else {
+        y = ui.section(c.x, y, c.w, if a.arranging { "Je range tes apps…" } else { "Ta barre est prête, avec tes apps" });
+        let mut l: Vec<String> = g.pins.iter().filter_map(|p| if let crate::core::config::Pin::Folder(f) = p { Some(f.name.clone()) } else { None }).collect();
+        let b = r(c.x, y, c.w, 66.);
+        ui.card(b);
+        let mut apps = vec![];
+        crate::bar::flat(&g.pins, &mut apps);
+        ui.text(&if l.is_empty() { format!("{} apps", apps.len()) } else { format!("{} apps, {} dossiers", apps.len(), l.len()) }, r(b.x + S4, b.y + 12., b.w - 2. * S4, 22.), Font::Strong, 14., t.ink);
+        if l.is_empty() { l.push("Clic droit sur une app pour la garder dans la barre".into()); }
+        ui.text(&l.join(", "), r(b.x + S4, b.y + 34., b.w - 2. * S4, 20.), Font::Text, 12.5, t.muted);
+        y += 66. + S4;
     }
     y = ui.section(c.x, y, c.w, "À toi de voir");
     let discord = g.uses("discord");
-    let b = r(c.x, y, c.w, if discord { 180. } else { 120. });
+    let keep = !a.installed;
+    let b = r(c.x, y, c.w, 60. * (2 + discord as usize + keep as usize) as f32);
     ui.card(b);
     let row = |i: usize| r(b.x, b.y + i as f32 * 60., b.w, 60.);
     let k = ui.setting(row(0), "Remplacer la barre de Windows", if a.v1 { "Quitte d'abord AyBar 1" } else { "Elle revient dès que tu quittes AyBar" }, 40.);
@@ -37,11 +49,17 @@ pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
         if ok { ui.c.text("Relié", r(k.x, k.y, k.w, k.h), Font::Strong, 13., t.mint, Al::R); } else { ui.button(r(k.x, k.cy() - 17., k.w, 34.), "Relier", None, Kind::Soft, Act::Open(to)); }
     };
     link(1, "Calendrier iCloud", "Tes rendez-vous dans l'horloge", !a.cal.user.is_empty(), Panel::Calendars);
-    if discord { link(2, "Vocal Discord", "Micro, casque et personnes du salon", !matches!(a.voice.status, crate::sys::discord::Status::Off), Panel::Discord); }
+    let mut last = 2;
+    if discord { last += 1; link(2, "Vocal Discord", "Micro, casque et personnes du salon", !matches!(a.voice.status, crate::sys::discord::Status::Off), Panel::Discord); }
+    if keep {
+        ui.filet(b.x + S4, row(last).y, b.w - 2. * S4);
+        let k = ui.setting(row(last), "Garder AyBar", if a.update.is_empty() { "Installé, à jour et lancé avec Windows" } else { &a.update }, 100.);
+        ui.button(r(k.x, k.cy() - 17., k.w, 34.), "Installer", None, Kind::Main, Act::Install);
+    }
     y += b.h + S4;
     let w = (c.w - S2) / 2.;
     ui.button(r(c.x, y, w, 40.), "Fermer", None, Kind::Ghost, Act::Close);
-    ui.button(r(c.x + w + S2, y, w, 40.), "Prise en main", Some(ic::ARROW_RIGHT), Kind::Main, Act::Tour(true));
+    ui.button(r(c.x + w + S2, y, w, 40.), "Prise en main", Some(ic::ARROW_RIGHT), if keep { Kind::Soft } else { Kind::Main }, Act::Tour(true));
     y + 40. + P
 }
 /// Accueil, seconde page : les gestes qui ne se devinent pas.
@@ -205,7 +223,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             let shown = l.len();
             l.extend((0..TILES.len()).filter(|i| !tiles.iter().any(|x| x == TILES[*i].0)));
             let rh = 52.;
-            let vh = rh * if several { 8.5 } else { 9.5 };
+            let vh = rh * if several { 7.5 } else { 8.5 };
             ui.card(r(c.x, y, c.w, vh));
             ui.scroll("tiles", r(c.x, y, c.w, vh), l.len() as f32 * rh, |ui, y0| for (n, i) in l.iter().enumerate() {
                 let b = r(c.x, y0, c.w - 6., 0.);
@@ -218,7 +236,10 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
                 if on && n + 1 < shown { ui.icon_btn(r(e.x + 34., k.cy() - 16., 32., 32.), ic::CARET_DOWN, "Reculer", Act::TileMove(*i, 1)); }
                 ui.toggle(e.right(), k.cy(), on, id, Act::Tile(*i));
             });
-            y + vh + P
+            y += vh + S3;
+            ui.text(if a.arranging { "Je range tes apps…" } else { "Barre conseillée : tes apps rangées par thème" }, r(c.x + 2., y, c.w - 170., 36.), Font::Text, 12.5, t.muted);
+            ui.button(r(c.right() - 160., y, 160., 36.), "Refaire ma barre", Some(ic::SPARKLE), Kind::Ghost, Act::ArrangeAsk);
+            y + 36. + P
         }
         _ => {
             let b = card(ui, y, 7);
