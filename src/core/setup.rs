@@ -115,6 +115,7 @@ mod tests {
         tiles(&mut c, Has::default());
         assert!(c.tiles.contains(&"notes".into()) && !c.tiles.contains(&"ai".into()) && !c.tiles.contains(&"foot".into()));
         assert_eq!((c.tiles_at((0, 0)).len(), c.tiles_at((-1920, 0)).len()), (c.tiles.len(), 6));
+        assert_eq!((c.shown_at((-1920, 0), false).len(), c.shown_at((-1920, 0), true)), (6, &c.tiles));
         c.follow_main((-1920, 0));
         assert_eq!(c.tiles_at((-1920, 0)), &c.tiles);
     }

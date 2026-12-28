@@ -147,8 +147,8 @@ fn first(s: &Shot) {
         crate::core::setup::tiles(&mut a.cfg, has);
         (a.wins, a.slots, a.media, a.todos, a.alarms) = (vec![], vec![], None, vec![], vec![]);
         a.rebuild();
-        let (main, second) = (a.cfg.tiles.clone(), a.cfg.second.clone());
-        for (n, w, t, full) in [("neuf-1", 1920., &main, false), ("neuf-1-large", 1920., &main, true), ("neuf-1-portable", 1366., &main, false), ("neuf-2", 1920., &second, false)] { s.bar_on(&format!("{mode}-{n}"), &mut a, (w, t), full, None); }
+        let (main, second, wide) = (a.cfg.tiles.clone(), a.cfg.second.clone(), a.cfg.shown_at((-1920, 0), true).clone());
+        for (n, w, t, full) in [("neuf-1", 1920., &main, false), ("neuf-1-large", 1920., &main, true), ("neuf-1-portable", 1366., &main, false), ("neuf-2", 1920., &second, false), ("neuf-2-large", 1920., &wide, true), ("neuf-2-large-petit", 1280., &wide, true)] { s.bar_on(&format!("{mode}-{n}"), &mut a, (w, t), full, None); }
         s.panel(&format!("{mode}-neuf-accueil"), &mut a, Panel::Welcome, None);
         if let Some(Pin::Folder(f)) = a.cfg.pins.iter().find(|p| matches!(p, Pin::Folder(_))).cloned() { s.panel(&format!("{mode}-neuf-dossier"), &mut a, Panel::Folder(f.id), None); }
         a.tab = 1;

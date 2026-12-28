@@ -214,7 +214,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
                 y += 36. + S3;
             }
             let own = cur.is_some_and(|s| g.own_bar(s.at));
-            ui.text(if cur.is_none() || own { "Les flèches changent l'ordre dans la barre." } else { "La même barre que l'écran principal, tant que tu ne changes rien." }, r(c.x + 2., y, c.w - 180., 20.), Font::Text, 13., t.muted);
+            ui.text(if cur.is_some_and(|s| g.stretch && g.light_bar(s.at)) { "Avec une fenêtre agrandie : la barre complète." } else if cur.is_none() || own { "Les flèches changent l'ordre dans la barre." } else { "La même barre que l'écran principal, tant que tu ne changes rien." }, r(c.x + 2., y, c.w - 180., 20.), Font::Text, 13., t.muted);
             if own { ui.button(r(c.right() - 170., y - 6., 170., 30.), "Comme le principal", None, Kind::Ghost, Act::TileSame); }
             y += 28.;
             let tiles = cur.map_or(&g.tiles, |s| g.tiles_at(s.at));

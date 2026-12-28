@@ -179,7 +179,7 @@ impl Core {
             let Some(c) = v.c.as_mut() else { continue };
             c.begin();
             let mut u = Ui::new(c, th, &mut v.m, v.mouse, v.down, dt, fx);
-            b.r = bar::draw(&mut u, &self.a, self.a.cfg.tiles_at((b.screen.left, b.screen.top)), w, b.full, b.away);
+            b.r = bar::draw(&mut u, &self.a, self.a.cfg.shown_at((b.screen.left, b.screen.top), b.full), w, b.full, b.away);
             let (hits, bz) = (std::mem::take(&mut u.hits), u.busy);
             c.end();
             (v.hits, v.busy, v.dirty) = (hits, bz, false);

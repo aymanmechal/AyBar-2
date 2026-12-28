@@ -63,7 +63,7 @@ pub fn read() -> State {
         l.push((format!("dir:{n}"), n[..n.len() - 4].into(), p, on(&ok, &n)));
     }
     for (id, name, path, on) in l {
-        if name.to_lowercase().contains("aybar") || path.to_lowercase().contains("aybar") || !std::path::Path::new(&path).is_file() { continue; }
+        if name.to_lowercase().starts_with("aybar") || path.to_lowercase().rsplit('\\').next().is_some_and(|f| f.starts_with("aybar")) || !std::path::Path::new(&path).is_file() { continue; }
         let own = stats::nice(&path);
         let about = format!("{name} {own} {path}");
         if keep(&about, &path, &win) { s.kept += on as usize; continue; }

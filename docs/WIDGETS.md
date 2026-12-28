@@ -59,7 +59,7 @@ Au premier lancement sans AyBar 1, et par Réglages → Tuiles → « Refaire ma
 
 - **Apps** (`src/core/setup.rs`) : navigateur par défaut, Explorateur, épingles de la barre de Windows, puis un dossier par thème. Une app fournie avec Windows n'a jamais sa place à elle seule.
 - **Ce qui est lu** (`src/sys/setup.rs`) : menu Démarrer, bureau, épingles de Windows, jeux Steam et Epic installés. Les jeux que Windows a reconnus servent seulement à classer une app déjà visible, jamais à en montrer une autre.
-- **Écran principal** : toutes les tuiles utiles à tous. **Autres écrans** : Démarrer, Apps, Musique, Ressources, Son, Horloge.
+- **Écran principal** : toutes les tuiles utiles à tous. **Autres écrans** : Démarrer, Apps, Musique, Ressources, Son, Horloge. En pleine largeur (fenêtre agrandie), la barre complète, sauf si l'écran a été réglé à la main.
 
 ## Alléger ce PC
 

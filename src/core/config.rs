@@ -145,7 +145,11 @@ impl Config {
     }
     /// L'écran principal est toujours en (0, 0).
     fn apart(&self, at: (i32, i32)) -> bool { at != (0, 0) && !self.second.is_empty() }
+    /// Barre allégée d'office, que personne n'a encore réglée.
+    pub fn light_bar(&self, at: (i32, i32)) -> bool { self.own(at).is_none() && self.apart(at) }
     pub fn own_bar(&self, at: (i32, i32)) -> bool { self.own(at).is_some() || self.apart(at) }
+    /// Barre affichée. En pleine largeur (`full`), la place ne manque plus : un écran à la barre allégée reçoit la complète.
+    pub fn shown_at(&self, at: (i32, i32), full: bool) -> &Vec<String> { if full && self.own(at).is_none() { &self.tiles } else { self.tiles_at(at) } }
     pub fn tiles_at(&self, at: (i32, i32)) -> &Vec<String> { self.own(at).map_or(if self.apart(at) { &self.second } else { &self.tiles }, |k| &self.bars[k]) }
     /// Tuiles à modifier. Un écran qui suivait la barre principale prend la sienne.
     pub fn edit_tiles(&mut self, at: Option<(i32, i32)>) -> &mut Vec<String> {
@@ -184,12 +188,12 @@ pub fn load() -> Config {
     let v1 = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar").join("config.json");
     if let Some(c) = read::<Config>(&p) {
         let mut c = c.clean();
-        if c.from_v1 && !c.bar_pins { bar_pins(&mut c, &Value::Null, &read(&v1).unwrap_or_default()); write(&p, &c); }
+        if c.from_v1 && !c.bar_pins { bar_pins(&mut c, None, &read(&v1).unwrap_or_default()); write(&p, &c); }
         return c;
     }
     if p.exists() { let _ = std::fs::copy(&p, p.with_extension("illisible.json")); } // jamais écrasé sans copie
     let c = match read::<Value>(&v1) {
-        Some(v) => { let mut c = import(&v); bar_pins(&mut c, &v["pinOrder"], &v); c }
+        Some(v) => { let mut c = import(&v); bar_pins(&mut c, Some(&v["pinOrder"]), &v); c }
         // rien à régler : AyBar prend la place de la barre de Windows, qui revient dès qu'il se ferme
         None => Config { replace: true, ..Default::default() },
     };
@@ -199,26 +203,30 @@ pub fn load() -> Config {
     if let Ok(t) = std::fs::read_to_string(v1.with_file_name("notes.md")) { let f = c.notes_dir().join("Note d'AyBar 1.md"); if !t.trim().is_empty() && !f.exists() { let _ = std::fs::create_dir_all(c.notes_dir()).and_then(|_| std::fs::write(f, t)); } }
     c
 }
-/// Ajoute les apps de la barre de Windows, à la place qu'elles avaient dans AyBar 1 (`order`), sinon à la fin.
-fn bar_pins(c: &mut Config, order: &Value, v1: &Value) {
+/// Ajoute les apps de la barre de Windows. `order` : premier passage depuis AyBar 1, tout reprend la place qu'il montrait ; sinon elles vont à la fin.
+fn bar_pins(c: &mut Config, order: Option<&Value>, v1: &Value) { join(c, crate::sys::setup::taskbar(), order, v1); c.bar_pins = true; }
+fn join(c: &mut Config, bar: Vec<(String, PinApp)>, order: Option<&Value>, v1: &Value) {
     use crate::sys::apps::key_of;
     let low = |v: &Value| -> Vec<String> { v.as_array().into_iter().flatten().filter_map(|x| Some(x.as_str()?.to_lowercase())).collect() };
-    let (order, hidden) = (low(order), low(&v1["hiddenPins"]));
+    let hidden = low(&v1["hiddenPins"]);
     let mut have = vec![];
     crate::bar::flat(&c.pins, &mut have);
     let mut have: Vec<String> = have.iter().map(|a| key_of(&a.path)).collect();
-    // AyBar 1 montrait d'abord les places choisies, puis ces apps, puis le reste
-    let known = |p: &Pin| { let k = match p { Pin::App(a) => a.path.to_lowercase(), Pin::Folder(f) => format!("folder:{}", f.id) }; order.contains(&k) };
-    let mut at = if order.is_empty() { c.pins.len() } else { c.pins.iter().filter(|p| known(p)).count() };
-    for (from, app) in crate::sys::setup::taskbar() {
+    // (repère d'AyBar 1, rang quand rien n'est choisi : apps de Windows, d'AyBar, dossiers)
+    let mut l: Vec<(String, u8, Pin)> = c.pins.drain(..).map(|p| match &p { Pin::App(a) => (a.path.to_lowercase(), 1, p), Pin::Folder(f) => (format!("folder:{}", f.id).to_lowercase(), 2, p) }).collect();
+    for (from, app) in bar {
+        if hidden.contains(&from) { continue; }
         let k = key_of(&app.path);
-        if hidden.contains(&from) || have.contains(&k) { continue; }
+        // déjà là : AyBar 1 la montrait à la place de celle de Windows
+        if have.contains(&k) {
+            if let Some(i) = l.iter().position(|x| order.is_some() && matches!(&x.2, Pin::App(a) if key_of(&a.path) == k)) { let p = l.remove(i).2; l.push((from, 0, p)); }
+            continue;
+        }
         have.push(k);
-        let i = order.iter().position(|o| *o == from).unwrap_or(at).min(c.pins.len());
-        c.pins.insert(i, Pin::App(app));
-        at += 1;
+        l.push((from, 0, Pin::App(app)));
     }
-    c.bar_pins = true;
+    if let Some(o) = order { let o = low(o); l.sort_by_key(|x| (o.iter().position(|k| *k == x.0).unwrap_or(o.len()), x.1)); }
+    c.pins = l.into_iter().map(|x| x.2).collect();
 }
 /// Tuile qui remplace un widget d'AyBar 1.
 fn tile(w: &str) -> Option<&'static str> {
@@ -286,6 +294,20 @@ fn claude(v: &Value) -> Vec<Claude> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn same_order_as_v1() {
+        let app = |n: &str| Pin::App(PinApp { path: format!("C:\\{n}.exe"), name: n.into() });
+        let folder = |n: &str| Pin::Folder(Folder { id: n.into(), name: n.into(), color: String::new(), apps: vec![] });
+        let bar = || vec![("w\\edge.lnk".to_string(), PinApp { path: "C:\\edge.exe".into(), name: "edge".into() }), ("w\\b.lnk".to_string(), PinApp { path: "C:\\b.exe".into(), name: "b".into() })];
+        let go = |order: Option<Value>| {
+            let mut c = Config { pins: vec![folder("d"), app("a"), app("b")], ..Default::default() };
+            join(&mut c, bar(), order.as_ref(), &serde_json::json!({}));
+            c.pins.iter().map(|p| match p { Pin::App(a) => a.name.clone(), Pin::Folder(f) => f.name.clone() }).collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(go(Some(Value::Null)), "edge b a d");
+        assert_eq!(go(Some(serde_json::json!(["folder:d", "w\\edge.lnk", "C:\\a.exe"]))), "d edge a b");
+        assert_eq!(go(None), "d a b edge");
+    }
     #[test]
     fn reprise_v1() {
         let v = serde_json::json!({ "mode": "light", "size": "medium", "expandOnMax": true, "pinOrder": ["folder:b", "folder:a"], "widgets": ["apps", "foot", "lueur"], "clockSeconds": true, "appNames": { "aumid:x.y!app": "WhatsApp" }, "widgetsScreens": { "-1920,0": ["start", "taskview", "apps", "space", "cpu", "ram", "screentime", "status", "clock", "settings"] }, "footTeams": [{ "id": "83", "name": "Barcelona", "remind": 15, "agenda": false }], "deckButtons": [{ "id": "x", "label": "Clip", "icon": "lib:dkRec", "steps": [{ "type": "app", "value": "C:\\a.vbs", "wait": 0 }] }, 3], "pins": [

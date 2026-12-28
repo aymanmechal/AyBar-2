@@ -5,6 +5,8 @@
 - Alléger ce PC (Ressources → « Alléger ce PC ») : coupe en un clic les apps qui se lancent avec Windows pour rien, et montre la mémoire gagnée au prochain démarrage.
 - Rien n'est supprimé : tes apps s'ouvrent toujours, et « Tout rendre » remet tout. L'antivirus, les pilotes et l'anti-triche ne sont jamais proposés.
 - Pendant un jeu en plein écran, le PC passe tout seul en performances élevées, sauf sur batterie, et les apps de fond connues tournent au ralenti. Tout revient comme avant quand tu quittes le jeu.
+- Tu viens d'AyBar 1 ? Tes apps et tes dossiers gardent exactement le même ordre.
+- Écran 2 : avec une fenêtre agrandie, la barre prend toute la largeur et devient complète. Elle redevient légère ensuite.
 - Transparence et animations de Windows se coupent au même endroit, pour un vieux PC.
 
 ## 2.0.0-alpha.8 · 28 décembre 2026
