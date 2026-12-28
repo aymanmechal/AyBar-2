@@ -30,6 +30,7 @@ pub fn start(ui: &mut Ui, a: &App, c: R) -> f32 {
                     Found::App { name, .. } => (ic::APP_WINDOW, name.clone(), "App".to_string()),
                     Found::File { name, dir, folder } => (if *folder { ic::FOLDER_SIMPLE } else { file_icon(name) }, name.clone(), dir.clone()),
                     Found::Calc(v) => (ic::CALCULATOR, v.clone(), "Entrée : copier le résultat".into()),
+                    Found::Chrono => (ic::TIMER, "Chronomètre".into(), "Entrée : lancer".into()),
                     Found::Timer(m) => (ic::TIMER, format!("Minuteur de {m} min"), "Entrée : lancer".into()),
                     Found::Todo(s) => (ic::LIST_CHECKS, format!("Ajouter « {s} »"), "Tâche".into()),
                     Found::Web(q) => (ic::GLOBE, format!("Chercher « {q} » sur le web"), "Ouvre ton navigateur".into()),

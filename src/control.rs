@@ -70,22 +70,37 @@ impl Core {
         if !want { self.a.cfg.replace = self.a.cfg.replace && (self.a.v1 || self.try_only); }
     }
     fn screens(&mut self) {
-        for b in &self.bars { if b.reserved { shell::release(b.v.h.0 as isize); } }
+        for b in &self.bars { if b.reserved > 0 { shell::release(b.v.h.0 as isize); } }
         self.bars.clear();
         self.tip = None;
         for (mon, screen, work, _, scale) in screens(self.a.cfg.all_screens) {
             let Some(h) = create(w!("AyBar2"), WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_ACCEPTFILES) else { continue };
-            let mut b = Bar { v: View::new(h, scale), mon, screen, work, full: false, peek: false, hidden: false, away: false, reserved: false, r: R::default() };
+            let mut b = Bar { v: View::new(h, scale), mon, screen, work, full: false, peek: false, hidden: false, away: false, reserved: 0, tries: 0, r: R::default() };
             if self.taskbar.is_some() && !self.a.cfg.autohide {
                 let px = (bar::height(&self.a.cfg.size) + if self.a.cfg.stretch { 0. } else { bar::GAP }) * scale;
                 shell::reserve(h.0 as isize, screen, self.a.cfg.top, px as i32);
-                b.reserved = true;
+                b.reserved = px as i32;
             }
             unsafe { let _ = ShowWindow(h, SW_SHOWNOACTIVATE); }
             self.bars.push(b);
         }
         self.desk_screens();
         self.cover();
+    }
+    /// Windows recalcule la place des fenêtres quand il range sa barre, et oublie parfois la nôtre : on la redemande.
+    fn keep_room(&mut self) {
+        let top = self.a.cfg.top;
+        for b in self.bars.iter_mut().filter(|b| b.reserved > 0) {
+            let Some(w) = work_of(b.mon) else { continue };
+            let room = if top { w.top - b.screen.top } else { b.screen.bottom - w.bottom };
+            if room >= b.reserved { b.tries = 0; continue; }
+            if b.tries == 5 { continue; }
+            b.tries += 1;
+            crate::sys::log(&format!("place perdue sur l'écran {},{} : redemandée", b.screen.left, b.screen.top));
+            let h = b.v.h.0 as isize;
+            shell::release(h);
+            shell::reserve(h, b.screen, top, b.reserved);
+        }
     }
     fn dirty(&mut self) { for b in &mut self.bars { b.v.dirty = true; } if let Some(p) = &mut self.pop { p.v.dirty = true; } }
     fn cover(&mut self) {
@@ -193,16 +208,16 @@ impl Core {
         self.a.now = shell::now();
         if was.day != self.a.now.day && self.a.day == was.day { self.a.day = self.a.now.day; self.a.month = self.a.now.day; }
         if let Some(e) = self.timer_end {
-            let l = e.saturating_duration_since(now).as_secs_f32();
+            let l = if self.a.timer.up { now.saturating_duration_since(e) } else { e.saturating_duration_since(now) }.as_secs_f32();
             self.a.timer.left = l;
-            if l <= 0. { self.timer_end = None; self.a.timer = Default::default(); self.ring("Minuteur terminé".into()); }
+            if l <= 0. && !self.a.timer.up { self.timer_end = None; self.a.timer = Default::default(); self.ring("Minuteur terminé".into()); }
         }
         let n = self.a.now;
         if let Some(t) = self.a.todos.iter_mut().find(|t| !t.done && !t.rung && t.due == Some(n.day) && t.min.is_some_and(|m| m <= n.min && n.min < m + 5)) { t.rung = true; let s = t.text.clone(); self.ring(s); self.save(); }
         if let Some(m) = &mut self.a.media { if m.playing && m.dur > 0. { m.pos = (m.pos + 1.).min(m.dur); } }
         self.alarms(now);
         if self.bars.iter().all(|b| b.hidden) { self.cover(); return; }
-        if self.taskbar.is_some() { shell::hide_again(); }
+        if self.taskbar.is_some() { shell::hide_again(); self.keep_room(); }
         if self.ai_at <= now { self.ai_at = now + Duration::from_secs(300); let _ = self.work.slow.send(Slow::Ai); }
         if self.wx_at <= now { self.wx_at = now + Duration::from_secs(1200); let _ = self.work.slow.send(Slow::Weather(self.a.cfg.city.clone(), self.a.cfg.city.as_ref().map(|c| c.name.clone()).unwrap_or_default())); }
         if self.wall_at <= now && self.a.cfg.accent == "fond" {
@@ -222,7 +237,7 @@ impl Core {
         // la barre n'est redessinée que si quelque chose de visible a changé
         let a = &self.a;
         let pc = |v: f32| (v * 50.) as i32;
-        let s = format!("{}|{}|{}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}", if a.cfg.seconds { format!("{}{}", a.now.hm(), a.now.sec) } else { a.now.hm() }, pc(a.stats.cpu), pc(a.stats.ram), pc(a.audio.vol), a.topic(), a.battery, a.timer.left.ceil(), a.media.as_ref().map(|m| (m.title.clone(), m.playing, if m.dur > 0. { (m.pos / m.dur * 100.) as i32 } else { 0 })), a.next().map(|n| n.1), a.ring, a.net.on) + &a.foot.iter().filter_map(|f| f.main(a.unix)).map(|m| format!("{:?}{}{}", m.score, m.clock, (m.start - a.unix) / 60)).collect::<String>();
+        let s = format!("{}|{}|{}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}", if a.cfg.seconds { format!("{}{}", a.now.hm(), a.now.sec) } else { a.now.hm() }, pc(a.stats.cpu), pc(a.stats.ram), pc(a.audio.vol), a.topic(), a.battery, a.timer.shown(), a.media.as_ref().map(|m| (m.title.clone(), m.playing, if m.dur > 0. { (m.pos / m.dur * 100.) as i32 } else { 0 })), a.next().map(|n| n.1), a.ring, a.net.on) + &a.foot.iter().filter_map(|f| f.main(a.unix)).map(|m| format!("{:?}{}{}", m.score, m.clock, (m.start - a.unix) / 60)).collect::<String>();
         if s != self.sig { self.sig = s; for b in &mut self.bars { b.v.dirty = true; } }
         if let Some(p) = &mut self.pop { if matches!(p.p, Panel::Now | Panel::Monitor | Panel::System | Panel::Time) { p.v.dirty = true; } }
     }
@@ -693,6 +708,7 @@ impl Core {
         if let Some(v) = calc::answer(&q) { o.push(Found::Calc(v)); }
         let low = q.to_lowercase();
         if let Some(m) = ["minuteur ", "timer "].iter().find_map(|p| low.strip_prefix(p)).and_then(|m| m.trim_end_matches("min").trim().parse::<u32>().ok()).filter(|m| (1..=600).contains(m)) { o.push(Found::Timer(m)); }
+        if q.chars().count() > 3 && "chronomètre".starts_with(&low.replace("metre", "mètre")) { o.push(Found::Chrono); }
         let mut pins = vec![];
         bar::flat(&self.a.cfg.pins, &mut pins);
         let mut l: Vec<(u32, String, String)> = pins.into_iter().map(|p| (p.name, p.path)).chain(self.a.index.iter().cloned()).map(|(n, p)| (score(&n, &q), n, p)).filter(|x| x.0 > 0).collect();
@@ -784,6 +800,7 @@ impl Core {
                     Found::File { name, dir, .. } => { apps::run(&format!("{}\\{name}", dir.trim_end_matches('\\')), false); }
                     Found::Calc(v) => shell::copy(&v.replace('\u{202f}', "")),
                     Found::Timer(m) => self.act(Act::Timer(m), x, bar),
+                    Found::Chrono => self.act(Act::Chrono, x, bar),
                     Found::Todo(s) => if !self.add_alarm(&s) { let q = quick(&s, self.a.now); self.add(q.text, q.due, q.min); }
                     Found::Web(q) => { apps::run(&format!("https://www.google.com/search?q={}", crate::sys::http::enc(&q)), false); }
                 }
@@ -793,8 +810,9 @@ impl Core {
             Act::Mute => { self.a.audio.mute = !self.a.audio.mute; ask(self, Ask::Mute(false)); }
             Act::MicMute => { self.a.audio.mic_mute = !self.a.audio.mic_mute; ask(self, Ask::Mute(true)); }
             Act::MixMute(i) => { if let Some(m) = self.a.audio.mix.get_mut(i) { m.mute = !m.mute; let p = m.path.clone(); ask(self, Ask::AppMute(p)); } }
-            Act::Timer(m) => { self.a.timer = Timer { total: m * 60, left: m as f32 * 60., on: true }; self.timer_end = Some(Instant::now() + Duration::from_secs(m as u64 * 60)); }
-            Act::TimerToggle => { let t = &mut self.a.timer; t.on = !t.on; self.timer_end = t.on.then(|| Instant::now() + Duration::from_secs_f32(t.left)); }
+            Act::Timer(m) => { self.a.timer = Timer { total: m * 60, left: m as f32 * 60., on: true, up: false }; self.timer_end = Some(Instant::now() + Duration::from_secs(m as u64 * 60)); }
+            Act::Chrono => { self.a.timer = Timer { on: true, up: true, ..Default::default() }; self.timer_end = Some(Instant::now()); }
+            Act::TimerToggle => { let t = &mut self.a.timer; t.on = !t.on; let d = Duration::from_secs_f32(t.left); self.timer_end = if t.on { if t.up { Instant::now().checked_sub(d) } else { Some(Instant::now() + d) } } else { None }; }
             Act::TimerStop => { self.a.timer = Default::default(); self.timer_end = None; }
             Act::RingStop => self.stop_ring(),
             Act::Todo(id) => { if let Some(t) = self.a.todos.iter_mut().find(|t| t.id == id) { t.done = !t.done; } let n = self.a.todos.len(); if n > 200 { if let Some(i) = self.a.todos.iter().position(|t| t.done) { self.a.todos.remove(i); } } self.save(); }
@@ -867,7 +885,7 @@ impl Core {
         self.end_note();
         self.desk_end();
         self.end_dawn();
-        for b in &self.bars { if b.reserved { shell::release(b.v.h.0 as isize); } }
+        for b in &self.bars { if b.reserved > 0 { shell::release(b.v.h.0 as isize); } }
         if let Some(s) = self.taskbar.take() { shell::show_taskbar(s); }
         self.bars.clear();
         unsafe { let _ = DestroyWindow(self.hub); }

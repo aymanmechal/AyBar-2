@@ -117,7 +117,8 @@ impl View {
 impl Drop for View { fn drop(&mut self) { unsafe { let _ = DestroyWindow(self.h); } } }
 
 pub struct Bar { pub v: View, pub mon: isize, pub screen: RECT, pub work: RECT, pub full: bool, /// Montrée par-dessus un plein écran.
-    pub peek: bool, pub hidden: bool, pub away: bool, pub reserved: bool, pub r: R }
+    pub peek: bool, pub hidden: bool, pub away: bool, /// Place réservée au bord, en pixels (0 : aucune), et essais pour la reprendre.
+    pub reserved: i32, pub tries: u8, pub r: R }
 /// Panneau ouvert. `x` : centre de la tuile, en pixels de l'écran.
 pub struct Pop { pub v: View, pub p: Panel, pub x: i32, pub bar: usize, pub height: f32, pub closing: bool, pub since: Instant }
 /// Bulle au-dessus d'une tuile : son nom, ou les aperçus des fenêtres d'une app.
@@ -125,6 +126,11 @@ pub struct Tip { pub v: View, pub text: String, pub thumbs: Vec<isize>, pub x: i
 /// Marge transparente autour des panneaux, pour l'ombre.
 pub const M: f32 = 26.;
 
+/// Zone de l'écran laissée aux fenêtres agrandies.
+pub fn work_of(mon: isize) -> Option<RECT> {
+    let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    unsafe { GetMonitorInfoW(HMONITOR(mon as _), &mut i) }.as_bool().then_some(i.rcWork)
+}
 pub fn screens(all: bool) -> Vec<(isize, RECT, RECT, bool, f32)> {
     unsafe extern "system" fn each(m: HMONITOR, _: HDC, _: *mut RECT, l: LPARAM) -> BOOL { (*(l.0 as *mut Vec<HMONITOR>)).push(m); TRUE }
     let mut l: Vec<HMONITOR> = vec![];

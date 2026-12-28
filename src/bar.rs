@@ -323,10 +323,10 @@ impl Bar<'_, '_> {
             Topic::Undo => (ic::TRASH, a.undo.as_ref().map_or("", |u| u.what).into(), "Clique pour annuler".into(), String::new(), 0., Some((ic::ARROW_U_UP_LEFT, Act::Restore, "Annuler"))),
             Topic::Volume => (vol_icon(&a.audio), if a.audio.mute { "Son coupé".into() } else { "Volume".into() }, a.audio.name.clone(), format!("{:.0} %", a.audio.vol * 100.), if a.audio.mute { 0. } else { a.audio.vol }, None),
             Topic::Timer => {
-                let l = a.timer.left.ceil() as u32;
+                let (tm, l) = (&a.timer, a.timer.shown());
                 let end = (a.now.min * 60 + a.now.sec + l) / 60 % 1440;
-                (ic::TIMER, "Minuteur".into(), if a.timer.on { format!("Fini à {:02}:{:02}", end / 60, end % 60) } else { "En pause".into() }, clock(l), a.timer.left / a.timer.total.max(1) as f32,
-                    Some(if a.timer.on { (ic::PAUSE, Act::TimerToggle, "Pause") } else { (ic::PLAY, Act::TimerToggle, "Reprendre") }))
+                (ic::TIMER, if tm.up { "Chronomètre" } else { "Minuteur" }.into(), if !tm.on { "En pause".into() } else if tm.up { "En marche".into() } else { format!("Fini à {:02}:{:02}", end / 60, end % 60) }, clock(l), if tm.up { 0. } else { tm.left / tm.total.max(1) as f32 },
+                    Some(if tm.on { (ic::PAUSE, Act::TimerToggle, "Pause") } else { (ic::PLAY, Act::TimerToggle, "Reprendre") }))
             }
             Topic::Next => { let (n, m) = a.next().map(|(t, m)| (t.to_string(), m)).unwrap_or_default(); (ic::CALENDAR_CHECK, n, if m <= 0 { "C'est maintenant".into() } else { format!("Dans {m} min") }, String::new(), 0., None) }
             Topic::Media => {

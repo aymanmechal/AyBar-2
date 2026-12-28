@@ -45,17 +45,16 @@ pub fn now(ui: &mut Ui, a: &App, c: R) -> f32 {
     let b = r(c.x, y, c.w, 60.);
     ui.card(b);
     ui.c.icon(ic::TIMER, b.x + 26., b.cy(), 21., t.accent_ink);
-    if a.timer.total > 0 {
-        let l = a.timer.left.ceil() as u32;
-        ui.text(&clock(l), r(b.x + 48., b.y + 8., 120., 26.), Font::Title, 21., t.ink);
-        ui.text(if a.timer.on { "Minuteur en marche" } else { "En pause" }, r(b.x + 48., b.y + 34., 140., 16.), Font::Text, 12., t.muted);
+    if a.timer.set() {
+        ui.text(&clock(a.timer.shown()), r(b.x + 48., b.y + 8., 120., 26.), Font::Title, 21., t.ink);
+        ui.text(if !a.timer.on { "En pause" } else if a.timer.up { "Chronomètre" } else { "Minuteur en marche" }, r(b.x + 48., b.y + 34., 140., 16.), Font::Text, 12., t.muted);
         ui.button(r(b.right() - 92., b.y + 12., 82., 36.), "Arrêter", None, Kind::Soft, Act::TimerStop);
         ui.icon_btn_c(r(b.right() - 134., b.y + 12., 36., 36.), if a.timer.on { ic::PAUSE } else { ic::PLAY }, if a.timer.on { "Pause" } else { "Reprendre" }, t.ink, Font::Fill, Act::TimerToggle);
     } else {
-        ui.text("Minuteur", r(b.x + 48., b.y, 90., b.h), Font::Strong, 14., t.ink);
-        let mut x = b.right() - 10.;
-        for m in [45, 25, 10, 5] { x -= 46.; ui.button(r(x, b.y + 13., 42., 34.), &format!("{m}"), None, Kind::Soft, Act::Timer(m)); }
-        ui.c.text("min", r(x - 40., b.y, 34., b.h), Font::Text, 12., t.muted, Al::R);
+        ui.button(r(b.right() - 78., b.y + 13., 68., 34.), "Chrono", None, Kind::Soft, Act::Chrono);
+        let w = (b.w - 48. - 78. - 44.) / 4.;
+        for (i, m) in [5, 10, 25, 45].into_iter().enumerate() { ui.button(r(b.x + 48. + i as f32 * w, b.y + 13., w - 4., 34.), &format!("{m}"), None, Kind::Soft, Act::Timer(m)); }
+        ui.text("min", r(b.x + 52. + 4. * w, b.y, 34., b.h), Font::Text, 12., t.muted);
     }
     y += 60. + S2;
     if !a.alarms.is_empty() {

@@ -32,7 +32,7 @@ pub enum Act {
     CloseApp(String), KillApp(String), KillAsk(String), Window(isize), CloseWindow(isize),
     Result(usize), Tab(usize),
     Media(i32), Mute, MicMute, MixMute(usize),
-    Timer(u32), TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), Restore,
+    Timer(u32), Chrono, TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), Restore,
     Todo(u64), TodoDel(u64),
     Month(i32), Day(Day),
     Clip(usize), ClipClear, Kill(u32),
@@ -85,10 +85,16 @@ pub struct Limit { pub label: String, pub used: f32, pub reset: i64, pub span: i
 pub enum Clip { Text(String), Image(Rc<Img>) }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Found { App { name: String, path: String }, File { name: String, dir: String, folder: bool }, Calc(String), Timer(u32), Web(String), Todo(String) }
+pub enum Found { App { name: String, path: String }, File { name: String, dir: String, folder: bool }, Calc(String), Timer(u32), Chrono, Web(String), Todo(String) }
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
-pub struct Timer { pub total: u32, pub left: f32, pub on: bool }
+pub struct Timer { pub total: u32, pub left: f32, pub on: bool, /// Chronomètre : `left` monte depuis zéro.
+    pub up: bool }
+impl Timer {
+    pub fn set(&self) -> bool { self.up || self.total > 0 }
+    /// Secondes affichées.
+    pub fn shown(&self) -> u32 { if self.up { self.left as u32 } else { self.left.ceil() as u32 } }
+}
 
 pub struct App {
     pub cfg: Config,
@@ -209,7 +215,7 @@ impl App {
     pub fn topics(&self) -> Vec<Topic> {
         rank(&Facts {
             ringing: self.ring.is_some(), volume: self.clock < self.vol_until, undo: self.undo.as_ref().is_some_and(|u| self.clock < u.until),
-            timer: (self.timer.total > 0).then_some((self.timer.left.ceil() as u32, self.timer.on)),
+            timer: self.timer.set().then_some((if self.timer.up { u32::MAX } else { self.timer.shown() }, self.timer.on)),
             next: self.next().map(|n| n.1), playing: self.media.as_ref().is_some_and(|m| m.playing), late: self.todos.iter().any(|t| self.late(t)),
         })
     }

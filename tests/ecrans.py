@@ -56,6 +56,12 @@ pan = zones('panneau'); check('panneau sur le second écran', pan and all(inside
 # encore ouvert sur le second : le même bouton du premier doit l'y amener, pas le fermer
 click(has(A, 'Open(Agenda)')); pan = zones('panneau'); check('panneau sur le premier écran', pan and all(inside(z, A) for z in pan), pan[:4]); shot('03-panneau-ecran-1')
 click((0, (A[0] + A[2]) // 2, (A[1] + A[3]) // 3))
+# Windows oublie parfois la place réservée : on l'efface exprès, AyBar doit la reprendre
+class MI(ctypes.Structure): _fields_ = [('n', wintypes.DWORD), ('mon', wintypes.RECT), ('work', wintypes.RECT), ('f', wintypes.DWORD)]
+u.MonitorFromPoint.restype = wintypes.HANDLE; u.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+def room(s): m = MI(); m.n = ctypes.sizeof(m); u.GetMonitorInfoW(u.MonitorFromPoint(wintypes.POINT(s[0] + 5, s[1] + 5), 2), ctypes.byref(m)); return s[3] - m.work.bottom
+check('place réservée sur les deux écrans', until(lambda: room(A) > 30 and room(B) > 30, 4), (room(A), room(B)))
+u.SystemParametersInfoW(47, 0, ctypes.byref(wintypes.RECT(*B)), 2); print('place effacée :', room(B)); check('place reprise toute seule', until(lambda: room(B) > 30, 5), room(B))
 # réglages : le second écran garde sa barre
 u.SetCursorPos((B[0] + B[2]) // 2, (B[1] + B[3]) // 2); u.keybd_event(91, 0, 0, 0); u.keybd_event(91, 0, 2, 0); time.sleep(1.2); shot('04-touche-windows')
 pan = zones('panneau'); check('touche Windows : sur l\'écran de la souris', pan and all(inside(z, B) for z in pan), pan[:4])

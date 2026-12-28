@@ -6,6 +6,7 @@ AyBar 1 reste ta barre : rien ne change tant que tu ne le demandes pas.
 
 - Réveils : repris de la 1.0, avec l'aube sur les LED de Lueur. Écris « réveil 7h en semaine » dans le champ des tâches pour en ajouter un.
 - Une sonnerie douce, avec « 5 min » pour la repousser.
+- Un chronomètre, à côté du minuteur.
 - Musique : avancer dans le morceau, aléatoire, répéter.
 - Une barre différente par écran, reprise de la 1.0.
 - La touche Windows ouvre AyBar quand il remplace la barre.

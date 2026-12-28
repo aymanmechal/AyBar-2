@@ -120,6 +120,8 @@ key(91, 66); check('Win+B : Système', until(lambda: zone('Open(Screens)', 'pann
 click(zone('Open(Now)', 'barre')); click(zone('Focus(Todo)')); text('Dentiste demain 15h'); time.sleep(0.4); shot('11-tache'); key(13); time.sleep(0.9); close()
 todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
 check('tâche datée enregistrée', len(todo) == 1 and todo[0]['text'] == 'Dentiste' and todo[0]['min'] == 900, todo)
+# chronomètre : lancé, il compte, puis arrêté
+click(zone('Open(Now)', 'barre')); click(zone('Chrono', 'panneau')); time.sleep(1.2); shot('52-chrono'); ok = zone('TimerToggle', 'panneau'); click(zone('TimerStop', 'panneau')); check('chronomètre', ok and zone('Chrono', 'panneau')); close()
 # réveil : même champ, puis il sonne à la minute suivante
 soon = time.localtime(time.time() + 75); click(zone('Open(Now)', 'barre')); click(zone('Focus(Todo)')); text(f'alarme {soon.tm_hour}h{soon.tm_min:02}'); key(13); time.sleep(0.8); shot('49-reveil'); close()
 al = json.loads((DIR / 'reveils.json').read_text(encoding='utf8')); check('réveil ajouté', len(al) == 1 and al[0]['min'] == soon.tm_hour * 60 + soon.tm_min, al)
