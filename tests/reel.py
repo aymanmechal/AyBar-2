@@ -264,7 +264,7 @@ def exe(h):
     try: return psutil.Process(d.value).exe().lower()
     except Exception: return ''
 click(app())
-check('une app se lance', until(charmap, 8)); time.sleep(1.2)
+check('une app se lance', until(charmap, 20)); until(lambda: u.GetForegroundWindow() == charmap() and u.GetWindowTextLengthW(charmap()), 15); time.sleep(2)  # machine lente : la fenêtre s'affiche après coup
 h = charmap(); move(*app()); time.sleep(1.0); shot('13-apercu')
 check('aperçu de la fenêtre', until(lambda: any(z[0] == 'bulle' for z in zones()), 4))
 click(app()); check('un clic la réduit', until(lambda: u.IsIconic(h), 3))
