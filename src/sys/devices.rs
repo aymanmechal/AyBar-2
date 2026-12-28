@@ -42,38 +42,46 @@ pub fn lights(rx: Receiver<Light>, out: impl Fn(Vec<(isize, f32)>)) {
     }
 }
 
-// ---------- AirPods : écoute de quelques secondes, à la demande ----------
-pub fn pods(out: impl FnOnce(Option<Pods>) + Send + 'static) {
+// ---------- AirPods : leurs annonces radio ----------
+/// Écoute jusqu'à la fin de `wait`. `f` reçoit la force du signal et ce qui est annoncé.
+fn listen(f: impl Fn(i16, Pods) + Send + Sync + 'static, wait: impl FnOnce()) -> Result<()> {
     use windows::Devices::Bluetooth::Advertisement::*;
-    use windows::Foundation::TypedEventHandler;
+    let w = BluetoothLEAdvertisementWatcher::new()?;
+    w.SetScanningMode(BluetoothLEScanningMode::Active)?;
+    w.Received(&windows::Foundation::TypedEventHandler::new(move |_, e: Ref<BluetoothLEAdvertisementReceivedEventArgs>| {
+        let e = e.ok()?;
+        let rssi = e.RawSignalStrengthInDBm()?;
+        for d in e.Advertisement()?.ManufacturerData()? {
+            if d.CompanyId()? != 0x4c { continue; }
+            let r = windows::Storage::Streams::DataReader::FromBuffer(&d.Data()?)?;
+            let mut v = vec![0u8; r.UnconsumedBufferLength()? as usize];
+            r.ReadBytes(&mut v)?;
+            if let Some(p) = decode(&v) { f(rssi, p); }
+        }
+        Ok(())
+    }))?;
+    w.Start()?;
+    wait();
+    w.Stop()
+}
+/// Batterie : quelques secondes d'écoute, à la demande.
+pub fn pods(out: impl FnOnce(Option<Pods>) + Send + 'static) {
     static ON: AtomicBool = AtomicBool::new(false);
     if ON.swap(true, Ordering::SeqCst) { return; }
     let _ = std::thread::Builder::new().stack_size(256 << 10).spawn(move || {
         let best: Arc<Mutex<Option<(i16, Pods)>>> = Default::default();
         let b = best.clone();
-        let _ = (|| -> Result<()> {
-            let w = BluetoothLEAdvertisementWatcher::new()?;
-            w.SetScanningMode(BluetoothLEScanningMode::Active)?;
-            w.Received(&TypedEventHandler::new(move |_, e: Ref<BluetoothLEAdvertisementReceivedEventArgs>| {
-                let e = e.ok()?;
-                let rssi = e.RawSignalStrengthInDBm()?;
-                for d in e.Advertisement()?.ManufacturerData()? {
-                    if d.CompanyId()? != 0x4c { continue; }
-                    let r = windows::Storage::Streams::DataReader::FromBuffer(&d.Data()?)?;
-                    let mut v = vec![0u8; r.UnconsumedBufferLength()? as usize];
-                    r.ReadBytes(&mut v)?;
-                    // plusieurs paires autour : la plus proche ; le boîtier n'est annoncé que par moments
-                    if let Some(p) = decode(&v) { if let Ok(mut b) = b.lock() { if b.as_ref().is_none_or(|x| rssi >= x.0 || (x.1.name == p.name && x.1.level[2].is_none() && p.level[2].is_some() && rssi > x.0 - 8)) { *b = Some((rssi, p)); } } }
-                }
-                Ok(())
-            }))?;
-            w.Start()?;
-            std::thread::sleep(Duration::from_secs(4));
-            w.Stop()
-        })();
+        // plusieurs paires autour : la plus proche ; le boîtier n'est annoncé que par moments
+        let _ = listen(move |rssi, p| if let Ok(mut b) = b.lock() { if b.as_ref().is_none_or(|x| rssi >= x.0 || (x.1.name == p.name && x.1.level[2].is_none() && p.level[2].is_some() && rssi > x.0 - 8)) { *b = Some((rssi, p)); } }, || std::thread::sleep(Duration::from_secs(4)));
         let p = best.lock().ok().and_then(|mut b| b.take()).filter(|p| p.0 > -75).map(|p| p.1);
         ON.store(false, Ordering::SeqCst);
         out(p);
+    });
+}
+/// Écouteurs à l'oreille, tant que `keep` reste vrai. Seulement les tiens : ceux qui sont tout près.
+pub fn ears(keep: Arc<AtomicBool>, out: impl Fn([bool; 2]) + Send + Sync + 'static) {
+    let _ = std::thread::Builder::new().stack_size(256 << 10).spawn(move || {
+        let _ = listen(move |rssi, p| if rssi > -60 { out(p.ear) }, || while keep.load(Ordering::Relaxed) { std::thread::sleep(Duration::from_millis(500)); });
     });
 }
 

@@ -11,9 +11,10 @@ pub fn now(ui: &mut Ui, a: &App, c: R) -> f32 {
         let b = r(c.x, y, c.w, 56.);
         ui.c.rect(b, R_CARD, t.warn.a(0.16));
         ui.c.glyph(ic::BELL, b.x + 26., b.cy(), 22., t.warn, Font::Fill);
-        ui.text(l, r(b.x + 48., b.y, b.w - 216., b.h), Font::Strong, 14., t.ink);
-        ui.button(r(b.right() - 164., b.y + 10., 62., 36.), "5 min", None, Kind::Soft, Act::Snooze);
-        ui.button(r(b.right() - 96., b.y + 10., 86., 36.), "Arrêter", None, Kind::Main, Act::RingStop);
+        let w = if a.sure { 118. } else { 86. };
+        ui.text(if a.sure { "Tu es bien levé ?" } else { l }, r(b.x + 48., b.y, b.w - 130. - w, b.h), Font::Strong, 14., t.ink);
+        ui.button(r(b.right() - w - 78., b.y + 10., 62., 36.), "5 min", None, Kind::Soft, Act::Snooze);
+        ui.button(r(b.right() - w - 10., b.y + 10., w, 36.), if a.sure { "Je suis levé" } else { "Arrêter" }, None, Kind::Main, Act::RingStop);
         y += 56. + S2;
     }
     if let Some(m) = &a.media {
@@ -57,21 +58,23 @@ pub fn now(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.icon_btn(r(b.right() - 44., b.y + 9., 34., 34.), ic::PLUS, "Épingler le lien Spotify copié", Act::PlaylistAdd);
         y += 52. + S2;
     }
-    let b = r(c.x, y, c.w, 60.);
+    let b = r(c.x, y, c.w, if a.timer.set() { 60. } else { 96. });
     ui.card(b);
-    ui.c.icon(ic::TIMER, b.x + 26., b.cy(), 21., t.accent_ink);
+    ui.c.icon(ic::TIMER, b.x + 26., b.y + 30., 21., t.accent_ink);
     if a.timer.set() {
         ui.text(&clock(a.timer.shown()), r(b.x + 48., b.y + 8., 120., 26.), Font::Title, 21., t.ink);
-        ui.text(if !a.timer.on { "En pause" } else if a.timer.up { "Chronomètre" } else { "Minuteur en marche" }, r(b.x + 48., b.y + 34., 140., 16.), Font::Text, 12., t.muted);
+        ui.text(if !a.timer.on { "En pause" } else if a.timer.focus > 0 { if a.timer.focus % 2 == 0 { "Focus : pause" } else { "Focus : travail" } } else if a.timer.up { "Chronomètre" } else { "Minuteur en marche" }, r(b.x + 48., b.y + 34., 140., 16.), Font::Text, 12., t.muted);
         ui.button(r(b.right() - 92., b.y + 12., 82., 36.), "Arrêter", None, Kind::Soft, Act::TimerStop);
         ui.icon_btn_c(r(b.right() - 134., b.y + 12., 36., 36.), if a.timer.on { ic::PAUSE } else { ic::PLAY }, if a.timer.on { "Pause" } else { "Reprendre" }, t.ink, Font::Fill, Act::TimerToggle);
     } else {
-        ui.button(r(b.right() - 78., b.y + 13., 68., 34.), "Chrono", None, Kind::Soft, Act::Chrono);
-        let w = (b.w - 48. - 78. - 44.) / 4.;
+        let w = (b.w - 48. - 40.) / 4.;
         for (i, m) in [5, 10, 25, 45].into_iter().enumerate() { ui.button(r(b.x + 48. + i as f32 * w, b.y + 13., w - 4., 34.), &format!("{m}"), None, Kind::Soft, Act::Timer(m)); }
-        ui.text("min", r(b.x + 52. + 4. * w, b.y, 34., b.h), Font::Text, 12., t.muted);
+        ui.text("min", r(b.x + 50. + 4. * w, b.y, 34., 60.), Font::Text, 12., t.muted);
+        let w = (b.w - 48. - 10. - 4.) / 2.;
+        ui.button(r(b.x + 48., b.y + 53., w, 34.), "Chronomètre", None, Kind::Ghost, Act::Chrono);
+        ui.button(r(b.x + 52. + w, b.y + 53., w, 34.), "Focus 25 / 5", None, Kind::Ghost, Act::Focus25);
     }
-    y += 60. + S2;
+    y += b.h + S2;
     if !a.alarms.is_empty() {
         let b = r(c.x, y, c.w, a.alarms.len().min(4) as f32 * 52.);
         ui.card(b);
@@ -209,7 +212,7 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.button(r(c.right() - 88., y, 88., 28.), "Annuler", None, Kind::Ghost, Act::CalEdit(None));
         y += 32.;
     }
-    let hint = if a.cal.cals.iter().any(|c| c.on) { "Ajouter à iCloud : « Yoga tous les lundis 19h »" } else { "Ajouter : « Yoga tous les lundis 19h »" };
+    let hint = if a.cal.cals.iter().any(|c| c.on) { "iCloud : « Yoga chaque lundi 19h »" } else { "« Yoga chaque lundi 19h »" };
     ui.field(r(c.x, y, c.w, 38.), Some(if a.cal_edit.is_some() { ic::PENCIL_SIMPLE } else { ic::PLUS }), &a.plan, a.focus == Some(Field::Plan), hint, Field::Plan);
     y += 38.;
     if !a.cal.error.is_empty() { ui.text(&a.cal.error, r(c.x + 4., y + 5., c.w - 8., 18.), Font::Text, 12., t.danger); y += 22.; }

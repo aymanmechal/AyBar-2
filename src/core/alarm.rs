@@ -13,11 +13,14 @@ pub struct Alarm {
     pub from: u32, pub to: u32, /// Luminosité du début et de la fin, en %.
     pub low: u32, pub high: u32, /// Minutes d'éclairage après l'arrêt.
     pub hold: u32,
+    /// Arrêt en deux temps : il sonne jusqu'à « Je suis levé ».
+    #[serde(default)] pub sure: bool, /// Sort le PC de veille.
+    #[serde(default)] pub wake: bool,
     /// Dernier jour où il a sonné.
     #[serde(default)] pub rung: Option<Day>,
 }
 impl Alarm {
-    pub fn new(min: u32, repeat: Repeat) -> Alarm { Alarm { min, repeat, on: true, dawn: 0, from: 0xFF4500, to: 0xFFD4C2, low: 5, high: 100, hold: 15, rung: None } }
+    pub fn new(min: u32, repeat: Repeat) -> Alarm { Alarm { min, repeat, on: true, dawn: 0, from: 0xFF4500, to: 0xFFD4C2, low: 5, high: 100, hold: 15, sure: false, wake: false, rung: None } }
     fn day(&self, d: Day) -> bool { self.repeat != Repeat::Week || d.weekday() < 5 }
     /// Minutes avant la prochaine sonnerie.
     pub fn left(&self, n: Now) -> Option<i64> {
@@ -59,6 +62,7 @@ pub fn from_v1(v: &serde_json::Value) -> Vec<Alarm> {
         let w = &a["wake"];
         let n = |k: &str, d: u32| w[k].as_u64().map_or(d, |v| v as u32);
         let c = |k: &str, d: u32| w[k].as_str().and_then(parse).and_then(|c| u32::from_str_radix(&c.to_hex()[1..], 16).ok()).unwrap_or(d);
+        x.sure = w["challenge"] == true;
         if w["light"] == true { (x.dawn, x.from, x.to, x.low, x.high, x.hold) = (n("minutes", 20), c("from", x.from), c("to", x.to), n("low", 5), n("high", 100), n("hold", 15)); }
         Some(x)
     }).collect()

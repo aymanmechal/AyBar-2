@@ -212,7 +212,8 @@ impl Core {
         if let Some(e) = self.timer_end {
             let l = if self.a.timer.up { now.saturating_duration_since(e) } else { e.saturating_duration_since(now) }.as_secs_f32();
             self.a.timer.left = l;
-            if l <= 0. && !self.a.timer.up { self.timer_end = None; self.a.timer = Default::default(); self.ring("Minuteur terminé".into()); }
+            if l <= 0. && self.a.timer.focus > 0 { self.next_focus(); }
+            else if l <= 0. && !self.a.timer.up { self.timer_end = None; self.a.timer = Default::default(); self.ring("Minuteur terminé".into()); }
         }
         let n = self.a.now;
         if let Some(t) = self.a.todos.iter_mut().find(|t| !t.done && !t.rung && t.due == Some(n.day) && t.min.is_some_and(|m| m <= n.min && n.min < m + 5)) { t.rung = true; let s = t.text.clone(); self.ring(s); self.save(); }
@@ -251,6 +252,8 @@ impl Core {
         match m {
             Msg::Recents(l) => a.recents = l,
             Msg::Speed(e) => self.speed(e),
+            Msg::Bt(l) => { (a.bts, a.bt_busy) = (Some(l), None); }
+            Msg::Ear(e) => { let on = a.media.as_ref().is_some_and(|m| m.playing); if self.more.ears.step(e, on).is_some() { self.act(Act::Media(0), 0, 0); } else { return; } }
             Msg::Key(k) => self.win_key(k),
             Msg::Icon(p, i) => { a.icons.insert(p, img(i)); }
             Msg::Index(l) => { a.index = l; a.rebuild(); }
@@ -553,6 +556,11 @@ impl Core {
                 l.push(bad(ic::TRASH, if e.repeats { "Supprimer toute la série" } else { "Supprimer" }, Act::CalDelete(e.href.clone())));
                 Some(l)
             }
+            Act::Alarm(i) => {
+                let a = self.a.alarms.get(*i)?;
+                let tick = |on: bool| if on { ic::CHECK } else { ' ' };
+                Some(vec![it(' ', &format!("Réveil de {:02}:{:02}", a.min / 60, a.min % 60), Act::None), it(tick(a.sure), "Confirmer que je suis levé", Act::AlarmSure(*i)), it(tick(a.wake), "Sortir le PC de veille", Act::AlarmWake(*i)), bad(ic::TRASH, "Supprimer", Act::AlarmDel(*i))])
+            }
             Act::Deck(id) => Some(vec![it(ic::PENCIL_SIMPLE, "Modifier", Act::Open(Panel::DeckEdit(id.clone()))), bad(ic::TRASH, "Supprimer", Act::DeckDel(id.clone()))]),
             _ if on_bar => Some(vec![it(ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)), it(ic::SQUARES_FOUR, "Choisir les tuiles", Act::Tab(1)), it(ic::CHART_BAR, "Gestionnaire des tâches", Act::Run("taskmgr.exe".into())), it(ic::STACK, "Vue des tâches", Act::TaskView), it(ic::DESKTOP, "Afficher le bureau", Act::Desktop), line(), it(ic::X, "Quitter AyBar", Act::Quit)]),
             _ => None,
@@ -831,7 +839,8 @@ impl Core {
             Act::Mute => { self.a.audio.mute = !self.a.audio.mute; ask(self, Ask::Mute(false)); }
             Act::MicMute => { self.a.audio.mic_mute = !self.a.audio.mic_mute; ask(self, Ask::Mute(true)); }
             Act::MixMute(i) => { if let Some(m) = self.a.audio.mix.get_mut(i) { m.mute = !m.mute; let p = m.path.clone(); ask(self, Ask::AppMute(p)); } }
-            Act::Timer(m) => { self.a.timer = Timer { total: m * 60, left: m as f32 * 60., on: true, up: false }; self.timer_end = Some(Instant::now() + Duration::from_secs(m as u64 * 60)); }
+            Act::Timer(m) => { self.a.timer = Timer { total: m * 60, left: m as f32 * 60., on: true, up: false, focus: 0 }; self.timer_end = Some(Instant::now() + Duration::from_secs(m as u64 * 60)); }
+            Act::Focus25 => { self.a.timer = Timer { total: 1500, left: 1500., on: true, up: false, focus: 1 }; self.timer_end = Some(Instant::now() + Duration::from_secs(1500)); }
             Act::Chrono => { self.a.timer = Timer { on: true, up: true, ..Default::default() }; self.timer_end = Some(Instant::now()); }
             Act::TimerToggle => { let t = &mut self.a.timer; t.on = !t.on; let d = Duration::from_secs_f32(t.left); self.timer_end = if t.on { if t.up { Instant::now().checked_sub(d) } else { Some(Instant::now() + d) } } else { None }; }
             Act::TimerStop => { self.a.timer = Default::default(); self.timer_end = None; }
@@ -864,7 +873,7 @@ impl Core {
             Act::Notifs => { self.close(); shell::keys(&[VK_LWIN.0, VK_N.0]); }
             Act::ThemeWin => { let d = !self.a.dark(); shell::set_dark(d); self.a.dark_win = d; if self.a.cfg.mode != "auto" { self.a.cfg.mode = "auto".into(); self.save(); } }
             Act::Tray(k) => { self.close(); crate::sys::tray::click(&k, false); }
-            Act::Awake => { self.a.awake = !self.a.awake; shell::awake(self.a.awake); }
+            Act::Awake => { self.a.awake = !self.a.awake; shell::awake(self.a.awake, self.more.stay); }
             Act::Lock => { self.close(); shell::lock(); }
             Act::Sleep => { self.close(); shell::sleep(); }
             Act::Restart | Act::Shutdown => {
@@ -890,7 +899,7 @@ impl Core {
         match k {
             "mode" => c.mode = v, "accent" => { c.accent = v; self.wall_at = Instant::now(); self.next = Instant::now(); } "fx" => c.fx = v,
             "size" => { c.size = v; again = true; } "top" => { c.top = on; again = true; } "stretch" => { c.stretch = on; again = true; } "screens" => { c.all_screens = on; again = true; } "autohide" => { c.autohide = on; again = true; }
-            "winkey" => c.winkey = on, "seconds" => c.seconds = on, "ai_alert" => c.ai_alert = if on { 80 } else { 0 },
+            "winkey" => c.winkey = on, "seconds" => c.seconds = on, "pods_pause" => c.pods_pause = on, "ai_alert" => c.ai_alert = if on { 80 } else { 0 },
             "login" => { c.login = on; shell::set_login(on); }
             "replace" => { if on && self.a.v1 { return; } c.replace = on; self.taskbar(); again = true; }
             "cinema" => c.cinema = on, "film" => { c.film = v; }

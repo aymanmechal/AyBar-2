@@ -319,14 +319,14 @@ impl Bar<'_, '_> {
         let (t, a) = (self.ui.t, self.a);
         let topic = a.topic();
         let (icon, title, sub, right, fill, act): (char, String, String, String, f32, Option<(char, Act, &str)>) = match topic {
-            Topic::Ring => (ic::BELL, a.ring.clone().unwrap_or_default(), "Ça sonne".into(), String::new(), 1., Some((ic::STOP, Act::RingStop, "Arrêter"))),
+            Topic::Ring => (ic::BELL, a.ring.clone().unwrap_or_default(), if a.sure { "Tu es bien levé ?" } else { "Ça sonne" }.into(), String::new(), 1., Some((ic::STOP, Act::RingStop, if a.sure { "Je suis levé" } else { "Arrêter" }))),
             Topic::Undo => (ic::TRASH, a.undo.as_ref().map_or("", |u| u.what).into(), "Clique pour annuler".into(), String::new(), 0., Some((ic::ARROW_U_UP_LEFT, Act::Restore, "Annuler"))),
             Topic::Notice => { let (n, s, _) = a.notice.clone().unwrap_or_default(); (ic::SPARKLE, n, s, String::new(), 0., None) }
             Topic::Volume => (vol_icon(&a.audio), if a.audio.mute { "Son coupé".into() } else { "Volume".into() }, a.audio.name.clone(), format!("{:.0} %", a.audio.vol * 100.), if a.audio.mute { 0. } else { a.audio.vol }, None),
             Topic::Timer => {
                 let (tm, l) = (&a.timer, a.timer.shown());
                 let end = (a.now.min * 60 + a.now.sec + l) / 60 % 1440;
-                (ic::TIMER, if tm.up { "Chronomètre" } else { "Minuteur" }.into(), if !tm.on { "En pause".into() } else if tm.up { "En marche".into() } else { format!("Fini à {:02}:{:02}", end / 60, end % 60) }, clock(l), if tm.up { 0. } else { tm.left / tm.total.max(1) as f32 },
+                (ic::TIMER, if tm.focus > 0 { if tm.focus % 2 == 0 { "Pause" } else { "Focus" } } else if tm.up { "Chronomètre" } else { "Minuteur" }.into(), if !tm.on { "En pause".into() } else if tm.up { "En marche".into() } else { format!("Fini à {:02}:{:02}", end / 60, end % 60) }, clock(l), if tm.up { 0. } else { tm.left / tm.total.max(1) as f32 },
                     Some(if tm.on { (ic::PAUSE, Act::TimerToggle, "Pause") } else { (ic::PLAY, Act::TimerToggle, "Reprendre") }))
             }
             Topic::Next => { let (n, m) = a.next().map(|(t, m)| (t.to_string(), m)).unwrap_or_default(); (ic::CALENDAR_CHECK, n, if m <= 0 { "C'est maintenant".into() } else { format!("Dans {m} min") }, String::new(), 0., None) }

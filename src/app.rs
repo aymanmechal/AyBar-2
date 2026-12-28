@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Deck, DeckEdit(String), Calendars, Discord, Notes, Sound, Net, Screens, Time, Settings, Welcome, /// Renommer une app : clé et nom d'origine.
+pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Deck, DeckEdit(String), Calendars, Discord, Notes, Sound, Net, Bluetooth, Screens, Time, Settings, Welcome, /// Renommer une app : clé et nom d'origine.
     Name(String, String), Menu(Vec<Item>) }
 /// Ligne de menu : icône, texte, action. `Act::None` : titre.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,7 +32,7 @@ pub enum Act {
     CloseApp(String), KillApp(String), KillAsk(String), Window(isize), CloseWindow(isize),
     Result(usize), Tab(usize),
     Media(i32), Mute, MicMute, MixMute(usize),
-    Timer(u32), Chrono, TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), Restore, Playlist(usize), PlaylistAdd, SpeedTest, PlaylistDel(usize),
+    Timer(u32), Chrono, TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), AlarmSure(usize), AlarmWake(usize), Focus25, Bt(String, bool), Restore, Playlist(usize), PlaylistAdd, SpeedTest, PlaylistDel(usize),
     Todo(u64), TodoDel(u64),
     Month(i32), Day(Day),
     Clip(usize), ClipClear, Kill(u32),
@@ -90,7 +90,8 @@ pub enum Found { App { name: String, path: String }, File { name: String, dir: S
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Timer { pub total: u32, pub left: f32, pub on: bool, /// Chronomètre : `left` monte depuis zéro.
-    pub up: bool }
+    pub up: bool, /// Focus : 25 min de travail, puis 5 de pause, en boucle. Numéro du tour ; pair : pause.
+    pub focus: u32 }
 impl Timer {
     pub fn set(&self) -> bool { self.up || self.total > 0 }
     /// Secondes affichées.
@@ -128,6 +129,9 @@ pub struct App {
     pub search: Edit, pub found: Vec<Found>, pub sel: usize, pub no_everything: bool,
     pub todo: Edit, pub city: Edit, pub rename: Edit, pub focus: Option<Field>,
     pub month: Day, pub day: Day,
+    /// Appareils Bluetooth ; `bt_busy` : celui qui change.
+    pub bts: Option<Vec<crate::sys::bt::Device>>, pub bt_busy: Option<String>, /// Le réveil attend « Je suis levé ».
+    pub sure: bool,
     /// Événement en cours de modification.
     pub cal_edit: Option<Box<Event>>, pub alarms: Vec<crate::core::alarm::Alarm>, pub recents: Vec<crate::sys::recent::Recent>, pub tab: usize, /// Écran choisi dans Réglages → Tuiles.
     pub tile_screen: usize,
@@ -168,7 +172,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, pick: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            focus: None, month: Default::default(), day: Default::default(), cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
+            focus: None, month: Default::default(), day: Default::default(), bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }

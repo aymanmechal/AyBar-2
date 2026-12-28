@@ -12,7 +12,7 @@ pub enum Msg {
     Icon(String, Option<Px>), Index(Vec<(String, String)>),
     Audio(Audio), Media(Option<Media>), Art(Option<Px>), Net(Net), Cpu(f32), Ram(f64, f64), Disks(Vec<(String, f64, f64)>), Procs(Vec<Proc>), Battery(Option<(u8, bool)>),
     City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), Files(String, Option<Vec<files::File>>), Tray(Vec<(String, String, Option<Px>)>), Badge(isize, Option<Px>),
-    Cal(cal::State), Voice(discord::State), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Playlist(Playlist), Speed(super::speed::Event), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
+    Cal(cal::State), Voice(discord::State), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Playlist(Playlist), Speed(super::speed::Event), Bt(Vec<super::bt::Device>), Ear([bool; 2]), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
 }
 /// Demandes au fil « système ».
 pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), Device(String), Media(i32), Seek(f32), Watch(Watch), ClipPut(String), ClipClear }
@@ -41,6 +41,16 @@ pub fn tray(w: &Work) {
 
 /// Fichiers récents, pour le prochain clic droit.
 pub fn recents(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Recents(super::recent::list()))); }
+/// Appareils Bluetooth ; avec `link`, relie ou coupe d'abord, puis relit deux fois : la réponse prend quelques secondes.
+pub fn bluetooth(w: &Work, link: Option<(String, bool)>) {
+    let o = w.out.clone();
+    thread(move || {
+        let n = if let Some((id, on)) = link { super::bt::link(&id, on); 2 } else { 0 };
+        for _ in 0..n { std::thread::sleep(Duration::from_secs(3)); o.send(Msg::Bt(super::bt::list())); }
+        if n == 0 { o.send(Msg::Bt(super::bt::list())); }
+    });
+}
+pub fn ears(w: &Work, keep: std::sync::Arc<std::sync::atomic::AtomicBool>) { let o = w.out.clone(); devices::ears(keep, move |e| o.send(Msg::Ear(e))); }
 /// Test de débit.
 pub fn speed(w: &Work) { let o = w.out.clone(); thread(move || super::speed::run(|e| o.send(Msg::Speed(e)))); }
 pub fn play(p: Playlist) { thread(move || super::spotify::play(&p)); }

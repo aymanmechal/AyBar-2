@@ -106,8 +106,22 @@ pub fn command(c: &str) -> bool {
     use std::os::windows::process::CommandExt;
     std::process::Command::new("cmd").raw_arg(format!("/d /s /c \"{c}\"")).creation_flags(0x0800_0000).spawn().is_ok()
 }
-/// Empêche l'écran et le PC de se mettre en veille.
-pub fn awake(on: bool) { unsafe { SetThreadExecutionState(if on { ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS }); } }
+/// Empêche l'écran et le PC de se mettre en veille ; `pc` : le PC seulement, l'écran peut s'éteindre.
+pub fn awake(on: bool, pc: bool) { unsafe { SetThreadExecutionState(if on { ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED } else if pc { ES_CONTINUOUS | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS }); } }
+/// Minuterie qui sort le PC de veille, si les réglages d'alimentation de Windows l'acceptent.
+pub struct Waker(windows::Win32::Foundation::HANDLE);
+impl Waker {
+    /// `at` : secondes Unix.
+    pub fn set(at: i64) -> Option<Waker> {
+        unsafe {
+            let w = Waker(CreateWaitableTimerW(None, true, None).ok()?);
+            let due = (at + 11_644_473_600) * 10_000_000;
+            SetWaitableTimer(w.0, &due, 0, None, None, true).ok()?;
+            Some(w)
+        }
+    }
+}
+impl Drop for Waker { fn drop(&mut self) { unsafe { let _ = CancelWaitableTimer(self.0); let _ = windows::Win32::Foundation::CloseHandle(self.0); } } }
 pub fn lock() { unsafe { let _ = windows::Win32::System::Shutdown::LockWorkStation(); } }
 pub fn sleep() { unsafe { let _ = SetSuspendState(false, false, false); } }
 /// Passe par `shutdown.exe` : pas de droit spécial à demander, et les apps peuvent retenir l'arrêt pour enregistrer.

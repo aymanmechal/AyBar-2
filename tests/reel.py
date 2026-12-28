@@ -157,8 +157,11 @@ click(zone('Open(System)', 'barre')); click(zone('Open(Net)', 'panneau')); click
 tests = lambda: json.loads((DIR / 'debits.json').read_text(encoding='utf8')); check('test de débit', until(lambda: (DIR / 'debits.json').exists() and tests()[-1]['down'] > 1e6 and tests()[-1]['up'] > 1e6, 25), tests() if (DIR / 'debits.json').exists() else 'rien'); time.sleep(0.5); shot('55-debit-fini'); close()
 print('MESURE débit :', tests()[-1] if (DIR / 'debits.json').exists() else '')
 # réveil : même champ, puis il sonne à la minute suivante
-soon = time.localtime(time.time() + 75); click(zone('Open(Now)', 'barre')); click(zone('Focus(Todo)')); text(f'alarme {soon.tm_hour}h{soon.tm_min:02}'); key(13); time.sleep(0.8); shot('49-reveil'); close()
-al = json.loads((DIR / 'reveils.json').read_text(encoding='utf8')); check('réveil ajouté', len(al) == 1 and al[0]['min'] == soon.tm_hour * 60 + soon.tm_min, al)
+soon = time.localtime(time.time() + 90); click(zone('Open(Now)', 'barre')); click(zone('Focus(Todo)')); text(f'alarme {soon.tm_hour}h{soon.tm_min:02}'); key(13); time.sleep(0.8); shot('49-reveil')
+click(zone('Alarm(0)', 'panneau'), right=True); shot('60-menu-reveil'); click(zone('AlarmWake(0)', 'panneau')); click(zone('Open(Now)', 'barre')); click(zone('Alarm(0)', 'panneau'), right=True); click(zone('AlarmSure(0)', 'panneau'))
+click(zone('Open(Now)', 'barre')); click(zone('Focus25', 'panneau')); time.sleep(1.2); shot('61-focus'); ok = zone('TimerToggle', 'panneau'); click(zone('TimerStop', 'panneau')); check('Focus', ok); close()
+click(zone('Open(System)', 'barre')); click(zone('Open(Bluetooth)', 'panneau')); time.sleep(1); shot('62-bluetooth'); check('panneau Bluetooth', zone('Set("pods_pause"', 'panneau')); close()
+al = json.loads((DIR / 'reveils.json').read_text(encoding='utf8')); check('réveil ajouté', len(al) == 1 and al[0]['min'] == soon.tm_hour * 60 + soon.tm_min and al[0]['sure'] and al[0]['wake'], al)
 # agenda : sans iCloud, l'ajout devient une tâche du jour dit
 click(zone('Open(Agenda)', 'barre')); click(zone('Focus(Plan)', 'panneau')); text('Piscine demain 18h'); key(13); time.sleep(0.8); shot('32-agenda')
 todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
@@ -200,7 +203,7 @@ png = next(iter(NOTES.glob('Dessin du*.png')), None); mid = lambda: Image.open(p
 check('dessin enregistré tout seul', png and mid() == (20, 20, 20), png and mid())
 key(17, 90); time.sleep(1.2); check('Ctrl+Z efface le trait', png and mid() == (255, 255, 255), png and mid()); close()
 # le réveil ajouté plus haut a sonné : on l'arrête
-check('le réveil sonne', until(lambda: zone('RingStop', 'barre'), 80)); shot('50-sonne'); click(zone('RingStop', 'barre')); check('réveil arrêté', until(lambda: not zone('RingStop', 'barre'), 3))
+check('le réveil sonne', until(lambda: zone('RingStop', 'barre'), 80)); shot('50-sonne'); click(zone('RingStop', 'barre')); time.sleep(0.5); check('un premier clic ne suffit pas', zone('RingStop', 'barre')); click(zone('RingStop', 'barre')); check('réveil arrêté', until(lambda: not zone('RingStop', 'barre'), 3))
 # mode cinéma : écran noir, un clic le rallume
 black = lambda: ImageGrab.grab().resize((8, 8)).convert('L').getextrema()[1] < 8
 click(zone('Open(System)', 'barre')); click(zone('Open(Screens)', 'panneau')); time.sleep(0.8); shot('37-ecrans')

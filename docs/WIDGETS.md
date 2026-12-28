@@ -6,13 +6,13 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 |---|---|
 | **Démarrer** | Démarrer, Recherche, Everything, Calculatrice, questions à l'IA de Google, Corbeille, bouton Réglages, alimentation |
 | **Apps** | Apps, dossiers, aperçus |
-| **En ce moment** | En ce moment, Musique, playlists Spotify, Minuteur, Chronomètre, Réveils (aube sur les LED de Lueur), Tâches, Notes rapides (une tâche sans date) |
+| **En ce moment** | En ce moment, Musique, playlists Spotify, Minuteur, Chronomètre, Focus, Réveils (aube sur les LED de Lueur, arrêt en deux temps, sortie de veille), Tâches, Notes rapides (une tâche sans date) |
 | **Limites d'IA** | Claude |
 | **Ressources** | Processeur, Mémoire, Carte graphique, Disques, Apps gourmandes, Boost |
 | **Presse-papiers** | Presse-papiers, Extraits |
 | **Temps d'écran** | Temps d'écran |
-| **Système** | Système, Icônes cachées, Son, Micro, Réseau (et test de débit), Batterie, Thème, Notifications, Rester éveillé, Capture d'écran, AirPods, Luminosité, Mode cinéma, Langue du clavier |
-| **Horloge** | Horloge, Agenda (iCloud et liens .ics), Météo |
+| **Système** | Système, Icônes cachées, Son, Micro, Réseau (et test de débit), Batterie, Thème, Notifications, Rester éveillé, Capture d'écran, Bluetooth, AirPods, Luminosité, Mode cinéma, Langue du clavier |
+| **Horloge** | Horloge, Agenda (iCloud avec les anniversaires des contacts, liens .ics), Météo |
 | **Foot** | Foot |
 | **Raccourcis** | Raccourcis (deck) |
 | **Notes** | Notes : chaque note est un fichier .md du dossier choisi, chaque dessin un .png du leur |
@@ -36,9 +36,6 @@ Clic droit sur une app : fenêtre privée (navigateurs), fichiers récents, reno
 |---|---|
 | ChatGPT, Cursor | dans Limites d'IA, si l'un des deux est installé |
 | Claude : compte affiché seul, relance de la session, mini chat | dans Limites d'IA |
-| Focus ; réveil : arrêt en deux temps, réveiller le PC en veille | dans En ce moment |
-| Agenda : modifier un événement, répétitions, anniversaires des contacts | dans Horloge |
-| Bluetooth : relier un appareil ; AirPods : pause en retirant un écouteur | dans Système |
 | Foot : sans spoiler | dans Foot |
 | Sauvegarde : exporter et importer | dans Réglages |
 

@@ -2,6 +2,7 @@
 pub mod ai;
 pub mod apps;
 pub mod audio;
+pub mod bt;
 pub mod cal;
 pub mod chime;
 pub mod clip;

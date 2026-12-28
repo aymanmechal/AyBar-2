@@ -15,7 +15,7 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
     let cells = [
         (net_icon(n), if n.on { n.name.clone() } else { "Pas de connexion".into() }, if n.on { format!("↓ {}", speed(n.down)) } else { "Voir le réseau".into() }, n.on, Act::Open(Panel::Net)),
         (if dark { ic::MOON } else { ic::SUN }, if dark { "Sombre".into() } else { "Clair".to_string() }, "Tout Windows".into(), dark, Act::ThemeWin),
-        (if pods.is_some() { ic::HEADPHONES } else { ic::BLUETOOTH }, pods.map_or("Bluetooth".into(), |p| p.name.into()), pods.and_then(|p| p.low()).map_or("Ouvrir les réglages".into(), |l| format!("{l} % de batterie")), pods.is_some(), if pods.is_some() { Act::Open(Panel::Sound) } else { Act::OpenUrl("ms-settings:bluetooth".into()) }),
+        (if pods.is_some() { ic::HEADPHONES } else { ic::BLUETOOTH }, pods.map_or("Bluetooth".into(), |p| p.name.into()), pods.and_then(|p| p.low()).map_or("Casques, enceintes".into(), |l| format!("{l} % de batterie")), pods.is_some(), Act::Open(Panel::Bluetooth)),
         (ic::MONITOR, "Écrans".into(), match a.screens.iter().filter(|s| s.veil > 0).count() { 0 => if a.cfg.cinema { "Cinéma automatique".into() } else { "Luminosité, cinéma".into() }, n => format!("{n} écran{} au repos", if n > 1 { "s" } else { "" }) }, a.screens.iter().any(|s| s.veil > 0), Act::Open(Panel::Screens)),
         (ic::KEYBOARD, if a.lang.0.is_empty() { "Clavier".into() } else { a.lang.0.clone() }, if a.lang.1 > 1 { "Changer de langue" } else { "Une seule langue" }.into(), false, if a.lang.1 > 1 { Act::Lang } else { Act::OpenUrl("ms-settings:regionlanguage".into()) }),
         (ic::BELL, "Notifications".into(), "Voir le centre".into(), false, Act::Notifs),
@@ -300,6 +300,36 @@ pub fn monitor(ui: &mut Ui, a: &App, c: R) -> f32 {
     b.bottom() + P
 }
 
+pub fn bluetooth(ui: &mut Ui, a: &App, c: R) -> f32 {
+    let t = ui.t;
+    let mut y = ui.head(c, "Bluetooth", "");
+    ui.button(r(c.right() - 150., c.y, 150., 34.), "Ajouter un appareil", None, Kind::Ghost, Act::OpenUrl("ms-settings:bluetooth".into()));
+    match &a.bts {
+        None => { ui.text("Lecture…", r(c.x + 2., y, c.w, 40.), Font::Text, 13.5, t.muted); y += 44.; }
+        Some(l) if l.is_empty() => { ui.empty(r(c.x, y, c.w, 130.), ic::BLUETOOTH, "Aucun casque ni enceinte", "Ceux que tu appaires dans Windows s'affichent ici"); y += 130. + S2; }
+        Some(l) => {
+            let b = r(c.x, y, c.w, l.len().min(6) as f32 * 52.);
+            ui.card(b);
+            for (i, d) in l.iter().take(6).enumerate() {
+                let k = r(b.x, b.y + i as f32 * 52., b.w, 52.);
+                if i > 0 { ui.filet(k.x + 48., k.y, k.w - 48. - S4); }
+                let busy = a.bt_busy.as_ref() == Some(&d.id);
+                ui.c.icon(ic::HEADPHONES, k.x + 26., k.cy(), 21., if d.on { t.accent_ink } else { t.muted });
+                ui.text(&d.name, r(k.x + 48., k.y + 8., k.w - 160., 20.), Font::Strong, 14., t.ink);
+                ui.text(if busy { "Un instant…" } else if d.on { "Relié" } else { "Pas relié" }, r(k.x + 48., k.y + 28., k.w - 160., 16.), Font::Text, 12., t.muted);
+                ui.button(r(k.right() - 98., k.y + 9., 88., 34.), if d.on { "Couper" } else { "Relier" }, None, if d.on { Kind::Soft } else { Kind::Main }, if busy { Act::None } else { Act::Bt(d.id.clone(), !d.on) });
+            }
+            y = b.bottom() + S2;
+        }
+    }
+    let b = r(c.x, y, c.w, 56.);
+    ui.card(b);
+    ui.text("AirPods : pause automatique", r(b.x + S4, b.y + 9., b.w - 90., 20.), Font::Strong, 14., t.ink);
+    ui.text("Quand tu retires un écouteur", r(b.x + S4, b.y + 30., b.w - 90., 16.), Font::Text, 12., t.muted);
+    let on = a.cfg.pods_pause;
+    ui.toggle(b.right() - S3, b.cy(), on, "pods_pause", Act::Set("pods_pause", if on { "non" } else { "oui" }.into()));
+    b.bottom() + P
+}
 pub fn net(ui: &mut Ui, a: &App, c: R) -> f32 {
     use crate::sys::speed::mbps;
     let t = ui.t;

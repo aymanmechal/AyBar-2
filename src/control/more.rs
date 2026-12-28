@@ -10,17 +10,19 @@ pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: 
     note_at: Option<Instant>, busy: bool, told: Vec<String>, /// Aube : ce que Lueur montre, et jusqu'à quand la garder après l'arrêt (secondes Unix).
     dawn: Option<(u32, f32)>, hold: i64, /// Réveil qui sonne, et rappel « dans 5 min ».
     awake: Option<Alarm>, later: Option<(String, Instant)>, /// Limites d'IA déjà signalées : compte, limite, heure de remise à zéro.
-    warned: Vec<(String, String, i64)> }
+    warned: Vec<(String, String, i64)>, /// PC gardé éveillé pour un réveil ; minuterie qui l'en sort, et son heure.
+    pub(super) stay: bool, waker: Option<(i64, shell::Waker)>, pub(super) ears: crate::core::pods::Ears, listen: Option<Arc<std::sync::atomic::AtomicBool>> }
 pub(super) fn speeds_file() -> std::path::PathBuf { config::dir().join("debits.json") }
 pub(super) fn alarms_file() -> std::path::PathBuf { config::dir().join("reveils.json") }
 fn shot(p: &Paint) -> Rc<Img> { Img::new(p.w as u32, p.h as u32, p.bgra()) }
-impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), note_at: None, busy: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![] } } }
+impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), note_at: None, busy: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![], stay: false, waker: None, ears: Default::default(), listen: None } } }
 
 impl Core {
     fn has(&self, t: &str) -> bool { self.a.cfg.uses(t) }
     pub(super) fn more_at(&self) -> Option<Instant> { [self.more.run.as_ref().map(|r| r.at), self.more.note_at.filter(|_| !self.more.busy)].into_iter().flatten().min() }
     pub(super) fn more_second(&mut self, now: Instant) {
         self.a.unix = unix();
+        self.hear();
         if self.has("lueur") && self.more.glow_at <= now {
             let open = self.pop.as_ref().is_some_and(|p| p.p == Panel::Lueur);
             self.more.glow_at = now + Duration::from_secs(if open { 1 } else if self.a.lueur.lit() { 3 } else if self.a.lueur.up { 6 } else { 30 });
@@ -46,6 +48,25 @@ impl Core {
             }
         }
     }
+    /// Focus : la phase suivante part toute seule, avec un seul carillon.
+    pub(super) fn next_focus(&mut self) {
+        let n = self.a.timer.focus + 1;
+        let min = if n % 2 == 0 { 5 } else { 25 };
+        self.a.timer = Timer { total: min * 60, left: min as f32 * 60., on: true, up: false, focus: n };
+        self.timer_end = Some(Instant::now() + Duration::from_secs(min as u64 * 60));
+        crate::sys::chime::play();
+        self.a.notice = Some((if n % 2 == 0 { "Pause de 5 min" } else { "Au travail, 25 min" }.into(), format!("Focus, tour {}", n.div_ceil(2)), self.a.clock + 10.));
+        self.dirty();
+    }
+    /// Écoute les AirPods seulement s'ils servent de sortie et si l'option est cochée.
+    fn hear(&mut self) {
+        let want = self.a.cfg.pods_pause && self.a.audio.name.contains("AirPods");
+        if want == self.more.listen.is_some() { return; }
+        if let Some(k) = self.more.listen.take() { k.store(false, std::sync::atomic::Ordering::Relaxed); return; }
+        let k = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        crate::sys::worker::ears(&self.work, k.clone());
+        (self.more.ears, self.more.listen) = (Default::default(), Some(k));
+    }
     // ---------- réveils ----------
     fn save_alarms(&self) { config::write(&alarms_file(), &self.a.alarms); }
     pub(super) fn alarms(&mut self, now: Instant) {
@@ -57,6 +78,12 @@ impl Core {
             self.ring(format!("Réveil, il est {}", n.hm()));
             self.save_alarms();
         }
+        // PC en veille : une minuterie de Windows l'en sort une minute avant l'aube, puis il reste éveillé jusqu'à l'arrêt
+        let first = self.a.alarms.iter().filter(|a| a.wake).filter_map(|a| Some((a.left(n)? - a.dawn as i64) * 60 - n.sec as i64)).min();
+        let at = first.filter(|s| *s > 90).map(|s| (unix() + s - 60) / 30 * 30);
+        if at.is_none_or(|t| self.more.waker.as_ref().is_none_or(|w| (w.0 - t).abs() > 60)) { self.more.waker = at.and_then(|t| Some((t, shell::Waker::set(t)?))); }
+        let stay = first.is_some_and(|s| s <= 90) || (self.a.ring.is_some() && self.more.awake.is_some());
+        if stay != self.more.stay { self.more.stay = stay; shell::awake(self.a.awake, stay); }
         // l'aube change doucement : un envoi toutes les cinq secondes suffit
         if n.sec % 5 != 0 { return; }
         let end = self.more.awake.as_ref().filter(|a| a.dawn > 0 && (self.a.ring.is_some() || unix() < self.more.hold)).map(|a| a.glow(1.));
@@ -72,9 +99,14 @@ impl Core {
         true
     }
     pub(super) fn stop_ring(&mut self) {
+        // premier clic : il demande si tu es levé, et continue de sonner
+        if self.more.awake.as_ref().is_some_and(|a| a.sure) && !self.a.sure { self.a.sure = true; self.dirty(); return; }
+        self.end_ring();
+    }
+    fn end_ring(&mut self) {
         crate::sys::chime::stop();
-        if let Some(a) = &self.more.awake { self.more.hold = unix() + a.hold as i64 * 60; }
-        (self.a.ring, self.ring_at) = (None, None);
+        if let Some(a) = &mut self.more.awake { self.more.hold = unix() + a.hold as i64 * 60; a.sure = false; }
+        (self.a.ring, self.ring_at, self.a.sure) = (None, None, false);
     }
     /// Lueur rend l'ambiance si AyBar se ferme pendant l'aube.
     pub(super) fn end_dawn(&self) { if self.more.dawn.is_some() { lueur::send(&lueur::Cmd::Dawn(None)); } }
@@ -139,6 +171,7 @@ impl Core {
     pub(super) fn opened(&mut self, p: &Panel) {
         match p {
             Panel::Notes => { self.a.note_error.clear(); let a = match &self.a.note { Some(n) if !self.a.note_dirty => notes::Ask::Read(n.path.clone()), _ => self.all_notes() }; self.note(a); if self.a.note.as_ref().is_some_and(|n| n.art.is_none()) { self.a.focus = Some(Field::Note); } }
+            Panel::Bluetooth => crate::sys::worker::bluetooth(&self.work, None),
             Panel::Welcome => self.note(self.all_notes()),
             Panel::Lueur => self.more.glow_at = Instant::now(),
             Panel::Foot => { self.a.team.clear(); self.a.teams = None; }
@@ -316,9 +349,12 @@ impl Core {
             Act::NoteNew => self.note(notes::Ask::New(self.a.cfg.notes_dir())),
             Act::NoteBack => { self.flush_note(); (self.a.note, self.a.paint, self.a.paint_img) = (None, None, None); self.a.focus = None; self.note(self.all_notes()); }
             Act::NoteDel(p) => { (self.a.note, self.a.paint, self.a.paint_img) = (None, None, None); self.a.note_dirty = false; self.more.note_at = None; self.a.focus = None; self.note(notes::Ask::Delete(p)); self.note(self.all_notes()); }
-            Act::Snooze => { if let Some(s) = self.a.ring.clone() { self.more.later = Some((s, Instant::now() + Duration::from_secs(300))); } self.stop_ring(); }
+            Act::Snooze => { if let Some(s) = self.a.ring.clone() { self.more.later = Some((s, Instant::now() + Duration::from_secs(300))); } let sure = self.more.awake.as_ref().is_some_and(|a| a.sure); self.end_ring(); if let Some(a) = &mut self.more.awake { a.sure = sure; } }
             Act::Alarm(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.on = !a.on; a.rung = None; } self.save_alarms(); }
             Act::AlarmDawn(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.dawn = match a.dawn { 0 => 20, 20 => 40, _ => 0 }; } self.save_alarms(); }
+            Act::AlarmSure(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.sure = !a.sure; } self.save_alarms(); self.close(); }
+            Act::AlarmWake(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.wake = !a.wake; } self.save_alarms(); self.close(); }
+            Act::Bt(id, on) => { self.a.bt_busy = Some(id.clone()); crate::sys::worker::bluetooth(&self.work, Some((id, on))); }
             Act::AlarmDel(i) => { if i < self.a.alarms.len() { self.a.alarms.remove(i); } self.save_alarms(); }
             Act::Restore => if let Some(u) = self.a.undo.take() {
                 let c = &mut self.a.cfg;
