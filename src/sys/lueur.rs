@@ -36,7 +36,8 @@ pub fn load() -> Lueur {
     Lueur { up: true, installed: true, mode, profile: t("profile"), auto: s["auto_cine"] == true, bright: (s["brightness"].as_f64().unwrap_or(0.) / 100.) as f32, color: t("static_color"), linked: s["connected"] == true, leds, devices }
 }
 #[derive(Clone, Debug, PartialEq)]
-pub enum Cmd { Toggle, Mode(&'static str), Profile(&'static str), Auto(bool), Color(u32), Bright(f32), Device(String, bool) }
+pub enum Cmd { Toggle, Mode(&'static str), Profile(&'static str), Auto(bool), Color(u32), Bright(f32), Device(String, bool), /// Aube du réveil, par-dessus l'ambiance : couleur et luminosité ; rien : fin en fondu.
+    Dawn(Option<(u32, f32)>) }
 pub fn send(c: &Cmd) {
     let (p, b) = match c {
         Cmd::Toggle => ("/toggle".into(), None),
@@ -45,6 +46,8 @@ pub fn send(c: &Cmd) {
         Cmd::Auto(on) => (format!("/auto?on={}", *on as u8), None),
         Cmd::Color(c) => (format!("/color?hex={c:06x}"), None),
         Cmd::Bright(v) => (format!("/brightness?v={:.0}", v * 100.), None),
+        Cmd::Dawn(None) => ("/stop?channel=aybar-aube".into(), None),
+        Cmd::Dawn(Some((c, v))) => ("/play?channel=aybar-aube&force=1".into(), Some(json!({ "effect": { "name": "aybar-aube", "label": "Réveil AyBar", "base": "black", "priority": 4, "fade_in": 0, "fade_out": 3000, "steps": [{ "ms": 0, "type": "solid", "color": format!("{c:06x}"), "opacity": v }] } }))),
         Cmd::Device(k, on) => ("/device/set".into(), Some(json!({ "key": k, "on": on }))),
     };
     call(&p, b);

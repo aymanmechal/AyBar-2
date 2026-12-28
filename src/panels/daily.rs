@@ -11,7 +11,8 @@ pub fn now(ui: &mut Ui, a: &App, c: R) -> f32 {
         let b = r(c.x, y, c.w, 56.);
         ui.c.rect(b, R_CARD, t.warn.a(0.16));
         ui.c.glyph(ic::BELL, b.x + 26., b.cy(), 22., t.warn, Font::Fill);
-        ui.text(l, r(b.x + 48., b.y, b.w - 150., b.h), Font::Strong, 14., t.ink);
+        ui.text(l, r(b.x + 48., b.y, b.w - 216., b.h), Font::Strong, 14., t.ink);
+        ui.button(r(b.right() - 164., b.y + 10., 62., 36.), "5 min", None, Kind::Soft, Act::Snooze);
         ui.button(r(b.right() - 96., b.y + 10., 86., 36.), "Arrêter", None, Kind::Main, Act::RingStop);
         y += 56. + S2;
     }
@@ -30,8 +31,14 @@ pub fn now(ui: &mut Ui, a: &App, c: R) -> f32 {
             bx += 34.;
         }
         if m.dur > 1. {
-            ui.bar(r(x, b.y + 58., b.right() - 12. - x - 84., 4.), m.pos / m.dur, t.accent);
-            ui.c.text(&format!("{} / {}", clock(m.pos as u32), clock(m.dur as u32)), r(b.right() - 96., b.y + 51., 84., 18.), Font::Text, 11.5, t.muted, Al::R);
+            let mut end = b.right() - 10.;
+            if let Some(k) = m.repeat { end -= 26.; ui.icon_btn_c(r(end, b.y + 47., 26., 26.), if k == 2 { ic::REPEAT_ONCE } else { ic::REPEAT }, ["Répéter la liste", "Répéter ce morceau", "Ne plus répéter"][k as usize % 3], if k > 0 { t.accent_ink } else { t.muted }, Font::Icon, Act::Media(4 + (k as i32 + 1) % 3)); }
+            if let Some(on) = m.shuffle { end -= 26.; ui.icon_btn_c(r(end, b.y + 47., 26., 26.), ic::SHUFFLE, if on { "Remettre dans l'ordre" } else { "Lecture aléatoire" }, if on { t.accent_ink } else { t.muted }, Font::Icon, Act::Media(if on { 2 } else { 3 })); }
+            let s = format!("{} / {}", clock(m.pos as u32), clock(m.dur as u32));
+            let tw = ui.c.g.measure(&s, Font::Text, 11.5) + 8.;
+            ui.c.text(&s, r(end - tw, b.y + 51., tw - 4., 18.), Font::Text, 11.5, t.muted, Al::R);
+            let k = r(x, b.y + 50., end - tw - 6. - x, 20.);
+            if m.seek { ui.slider(k, (m.pos / m.dur).clamp(0., 1.), Sl::Seek); } else { ui.bar(r(k.x, k.cy() - 2., k.w, 4.), m.pos / m.dur, t.accent); }
         }
         y += 84. + S2;
     }
@@ -50,11 +57,28 @@ pub fn now(ui: &mut Ui, a: &App, c: R) -> f32 {
         for m in [45, 25, 10, 5] { x -= 46.; ui.button(r(x, b.y + 13., 42., 34.), &format!("{m}"), None, Kind::Soft, Act::Timer(m)); }
         ui.c.text("min", r(x - 40., b.y, 34., b.h), Font::Text, 12., t.muted, Al::R);
     }
-    y += 60. + S4;
+    y += 60. + S2;
+    if !a.alarms.is_empty() {
+        let b = r(c.x, y, c.w, a.alarms.len().min(4) as f32 * 52.);
+        ui.card(b);
+        for (i, x) in a.alarms.iter().take(4).enumerate() {
+            let k = r(b.x, b.y + i as f32 * 52., b.w, 52.);
+            if i > 0 { ui.filet(k.x + 48., k.y, k.w - 48. - S4); }
+            let col = if x.on { t.ink } else { t.muted };
+            ui.c.icon(ic::ALARM, k.x + 26., k.cy(), 21., if x.on { t.accent_ink } else { t.muted });
+            ui.text(&format!("{:02}:{:02}", x.min / 60, x.min % 60), r(k.x + 48., k.y + 7., 70., 22.), Font::Title, 17., col);
+            ui.text(&x.label(), r(k.x + 48., k.y + 29., k.w - 170., 16.), Font::Text, 12., t.muted);
+            if ui.hot(k) { ui.icon_btn(r(k.right() - 92., k.cy() - 15., 30., 30.), ic::TRASH, "Supprimer le réveil", Act::AlarmDel(i)); }
+            if a.lueur.installed { ui.icon_btn_c(r(k.right() - 122., k.cy() - 15., 30., 30.), ic::SUN, "Aube sur tes LED : 20 min, 40 min ou aucune", if x.dawn > 0 { t.accent_ink } else { t.muted }, if x.dawn > 0 { Font::Fill } else { Font::Icon }, Act::AlarmDawn(i)); }
+            ui.toggle(k.right() - S3, k.cy(), x.on, &format!("al{i}"), Act::Alarm(i));
+        }
+        y += b.h + S2;
+    }
+    y += S2;
     y = ui.section(c.x, y, c.w, "Tâches");
     let l = a.open_todos();
     let rh = 38.;
-    let h = (l.len() as f32 * rh).min(rh * 6.);
+    let h = (l.len() as f32 * rh).min(rh * if a.alarms.len() > 1 { 4. } else { 6. });
     if l.is_empty() { ui.text("Rien à faire pour l'instant.", r(c.x, y, c.w, 30.), Font::Text, 13.5, t.muted); y += 34.; }
     else {
         ui.scroll("todos", r(c.x, y, c.w, h), l.len() as f32 * rh, |ui, y0| {
@@ -72,11 +96,12 @@ pub fn now(ui: &mut Ui, a: &App, c: R) -> f32 {
         });
         y += h + S2;
     }
-    ui.field(r(c.x, y, c.w, 40.), Some(ic::PLUS), &a.todo, a.focus == Some(Field::Todo), "Dentiste demain 15h", Field::Todo);
+    ui.field(r(c.x, y, c.w, 40.), Some(ic::PLUS), &a.todo, a.focus == Some(Field::Todo), "Dentiste demain 15h, réveil 7h en semaine", Field::Todo);
     y += 40.;
     if !a.todo.text.trim().is_empty() {
         let q = crate::core::quick::quick(&a.todo.text, a.now);
-        if let Some(d) = q.due {
+        if let Some(x) = crate::core::alarm::parse_alarm(&a.todo.text, a.now) { ui.text(&format!("Réveil à {:02}:{:02} · {}", x.min / 60, x.min % 60, x.label().to_lowercase()), r(c.x + 4., y + 6., c.w, 18.), Font::Text, 12.5, t.accent_ink); y += 24.; }
+        else if let Some(d) = q.due {
             ui.text(&format!("{}{}", cap(&d.near(a.now.day)), q.min.map(|m| format!(" à {:02}:{:02}, avec un rappel", m / 60, m % 60)).unwrap_or_default()), r(c.x + 4., y + 6., c.w, 18.), Font::Text, 12.5, t.accent_ink);
             y += 24.;
         }

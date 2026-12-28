@@ -1,7 +1,7 @@
 //! Lecture en cours : ce que les lecteurs annoncent à Windows (Spotify, navigateurs…).
 use crate::app::Media;
 use windows::core::*;
-use windows::Media::Control::*;
+use windows::Media::{Control::*, MediaPlaybackAutoRepeatMode};
 use windows::Storage::Streams::*;
 
 pub struct Player { m: GlobalSystemMediaTransportControlsSessionManager, last: String }
@@ -33,10 +33,16 @@ impl Player {
         let app = id.rsplit(['!', '\\']).next().unwrap_or("").trim_end_matches(".exe").to_string();
         let title = p.Title()?.to_string();
         if title.is_empty() { return Err(Error::empty()); }
-        Ok((Media { title, artist: p.Artist()?.to_string(), app: crate::core::time::cap(&app), playing, pos: (pos + since).min(dur.max(0.)), dur, prev: c.IsPreviousEnabled()?, next: c.IsNextEnabled()? }, p.Thumbnail().ok()))
+        Ok((Media { title, artist: p.Artist()?.to_string(), app: crate::core::time::cap(&app), playing, pos: (pos + since).min(dur.max(0.)), dur, prev: c.IsPreviousEnabled()?, next: c.IsNextEnabled()?, seek: c.IsPlaybackPositionEnabled().unwrap_or(false),
+            shuffle: c.IsShuffleEnabled().unwrap_or(false).then(|| i.IsShuffleActive().and_then(|v| v.Value()).unwrap_or(false)),
+            repeat: c.IsRepeatEnabled().unwrap_or(false).then(|| i.AutoRepeatMode().and_then(|v| v.Value()).map_or(0, |v| match v { MediaPlaybackAutoRepeatMode::List => 1, MediaPlaybackAutoRepeatMode::Track => 2, _ => 0 })) }, p.Thumbnail().ok()))
     }
+    /// Va à cette seconde du morceau.
+    pub fn seek(&self, s: f32) { let _ = (|| self.m.GetCurrentSession()?.TryChangePlaybackPositionAsync((s as f64 * 1e7) as i64)?.join())(); }
+    /// -1 précédent, 0 lecture ou pause, 1 suivant, 2 et 3 aléatoire (non, oui), 4 à 6 répéter (non, liste, morceau).
     pub fn act(&self, d: i32) {
-        let _ = (|| -> Result<()> { let s = self.m.GetCurrentSession()?; match d { -1 => s.TrySkipPreviousAsync()?.join()?, 1 => s.TrySkipNextAsync()?.join()?, _ => s.TryTogglePlayPauseAsync()?.join()? }; Ok(()) })();
+        let _ = (|| -> Result<()> { let s = self.m.GetCurrentSession()?; match d { -1 => s.TrySkipPreviousAsync()?.join()?, 1 => s.TrySkipNextAsync()?.join()?, 2 | 3 => s.TryChangeShuffleActiveAsync(d == 3)?.join()?,
+            4..=6 => s.TryChangeAutoRepeatModeAsync([MediaPlaybackAutoRepeatMode::None, MediaPlaybackAutoRepeatMode::List, MediaPlaybackAutoRepeatMode::Track][d as usize - 4])?.join()?, _ => s.TryTogglePlayPauseAsync()?.join()? }; Ok(()) })();
     }
 }
 pub fn bytes(s: &IRandomAccessStreamReference) -> Result<Vec<u8>> { thumb(s) }

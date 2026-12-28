@@ -3,6 +3,7 @@ pub mod ai;
 pub mod apps;
 pub mod audio;
 pub mod cal;
+pub mod chime;
 pub mod clip;
 pub mod devices;
 pub mod discord;

@@ -51,3 +51,38 @@ jobs:
         run: |
           cp target/release/aybar.exe AyBar-2.exe
           gh release create "$GITHUB_REF_NAME" AyBar-2.exe --title "AyBar ${GITHUB_REF_NAME#v}" --notes-file docs/VERSION.md --prerelease
+  ecrans:
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # un pilote d'écran virtuel tourne ici : rien à publier
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: AyBar-2
+          path: exe
+      - name: Second écran virtuel
+        shell: powershell
+        run: |
+          Invoke-WebRequest https://www.amyuni.com/downloads/usbmmidd_v2.zip -OutFile ecran.zip
+          if ((Get-FileHash ecran.zip).Hash -ne '629B51E9944762BAE73948171C65D09A79595CF4C771A82EBC003FBBA5B24F51') { throw 'pilote différent de celui vérifié' }
+          Expand-Archive ecran.zip .
+          cd usbmmidd_v2
+          ./deviceinstaller64 install usbmmidd.inf usbmmidd
+          ./deviceinstaller64 enableidd 1
+          Start-Sleep 4
+          DisplaySwitch.exe /extend
+          Start-Sleep 4
+      - name: Essai à deux écrans
+        run: pip install pillow; python tests/ecrans.py exe/aybar.exe deux-ecrans
+        env:
+          PYTHONUTF8: 1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: deux-ecrans
+          path: deux-ecrans

@@ -1,15 +1,18 @@
 //! Tuiles à part : Lueur, foot, raccourcis.
 use super::*;
-use crate::core::{deck, foot::State, paint::{Paint, Tool}};
+use crate::core::{alarm::{parse_alarm, Alarm}, deck, foot::State, paint::{Paint, Tool}};
 use std::sync::Arc;
 use crate::sys::{ai::unix, cal, discord, lueur, notes};
 
 /// Raccourci en cours : bouton, étape à faire et quand.
 pub struct Run { id: String, step: usize, at: Instant }
 pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: Instant, /// Prochain enregistrement de la note ; `busy` : un enregistrement est en cours.
-    note_at: Option<Instant>, busy: bool, told: Vec<String> }
+    note_at: Option<Instant>, busy: bool, told: Vec<String>, /// Aube : ce que Lueur montre, et jusqu'à quand la garder après l'arrêt (secondes Unix).
+    dawn: Option<(u32, f32)>, hold: i64, /// Réveil qui sonne, et rappel « dans 5 min ».
+    awake: Option<Alarm>, later: Option<(String, Instant)> }
+pub(super) fn alarms_file() -> std::path::PathBuf { config::dir().join("reveils.json") }
 fn shot(p: &Paint) -> Rc<Img> { Img::new(p.w as u32, p.h as u32, p.bgra()) }
-impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), note_at: None, busy: false, told: vec![] } } }
+impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), note_at: None, busy: false, told: vec![], dawn: None, hold: 0, awake: None, later: None } } }
 
 impl Core {
     fn has(&self, t: &str) -> bool { self.a.cfg.uses(t) }
@@ -41,6 +44,38 @@ impl Core {
             }
         }
     }
+    // ---------- réveils ----------
+    fn save_alarms(&self) { config::write(&alarms_file(), &self.a.alarms); }
+    pub(super) fn alarms(&mut self, now: Instant) {
+        if let Some((s, _)) = self.more.later.take_if(|l| l.1 <= now) { self.ring(s); }
+        let n = self.a.now;
+        if let Some(a) = self.a.alarms.iter_mut().find(|a| a.due(n)) {
+            a.ring(n.day);
+            self.more.awake = Some(a.clone());
+            self.ring(format!("Réveil, il est {}", n.hm()));
+            self.save_alarms();
+        }
+        // l'aube change doucement : un envoi toutes les cinq secondes suffit
+        if n.sec % 5 != 0 { return; }
+        let end = self.more.awake.as_ref().filter(|a| a.dawn > 0 && (self.a.ring.is_some() || unix() < self.more.hold)).map(|a| a.glow(1.));
+        let want = self.a.alarms.iter().filter_map(|a| a.light(n)).next().or(end);
+        if want != self.more.dawn { self.more.dawn = want; let _ = self.work.lueur.send(Some(lueur::Cmd::Dawn(want))); }
+    }
+    /// « réveil 6h50 en semaine » : ajouté comme réveil, pas comme tâche.
+    pub(super) fn add_alarm(&mut self, s: &str) -> bool {
+        let Some(a) = parse_alarm(s, self.a.now) else { return false };
+        self.a.alarms.push(a);
+        self.a.alarms.sort_by_key(|a| a.min);
+        self.save_alarms();
+        true
+    }
+    pub(super) fn stop_ring(&mut self) {
+        crate::sys::chime::stop();
+        if let Some(a) = &self.more.awake { self.more.hold = unix() + a.hold as i64 * 60; }
+        (self.a.ring, self.ring_at) = (None, None);
+    }
+    /// Lueur rend l'ambiance si AyBar se ferme pendant l'aube.
+    pub(super) fn end_dawn(&self) { if self.more.dawn.is_some() { lueur::send(&lueur::Cmd::Dawn(None)); } }
     fn foot_soon(&mut self, next: u64) { self.more.foot_at = Instant::now() + Duration::from_secs(next); let _ = self.work.foot.send(Match::Follow(self.a.cfg.teams.clone())); }
     fn cal_soon(&mut self, next: u64) { self.more.cal_at = Instant::now() + Duration::from_secs(next); self.cal(cal::Ask::Read(self.a.cfg.feeds.clone())); }
     fn cal(&self, a: cal::Ask) { let _ = self.work.cal.send(a); }
@@ -243,6 +278,10 @@ impl Core {
             Act::NoteNew => self.note(notes::Ask::New(self.a.cfg.notes_dir())),
             Act::NoteBack => { self.flush_note(); (self.a.note, self.a.paint, self.a.paint_img) = (None, None, None); self.a.focus = None; self.note(self.all_notes()); }
             Act::NoteDel(p) => { (self.a.note, self.a.paint, self.a.paint_img) = (None, None, None); self.a.note_dirty = false; self.more.note_at = None; self.a.focus = None; self.note(notes::Ask::Delete(p)); self.note(self.all_notes()); }
+            Act::Snooze => { if let Some(s) = self.a.ring.clone() { self.more.later = Some((s, Instant::now() + Duration::from_secs(300))); } self.stop_ring(); }
+            Act::Alarm(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.on = !a.on; a.rung = None; } self.save_alarms(); }
+            Act::AlarmDawn(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.dawn = match a.dawn { 0 => 20, 20 => 40, _ => 0 }; } self.save_alarms(); }
+            Act::AlarmDel(i) => { if i < self.a.alarms.len() { self.a.alarms.remove(i); } self.save_alarms(); }
             Act::NoteClear => { if let Some(n) = self.a.note.as_ref().filter(|_| !self.a.note_busy && !self.a.note_text.text.trim().is_empty()) { let a = notes::Ask::Clear(n.path.clone(), self.a.note_text.text.clone()); self.a.note_error.clear(); self.a.note_busy = true; self.flush_note(); self.note(a); } }
             Act::NoteDraw => { let n = format!("Dessin du {}", self.a.now.day.long()); self.note(notes::Ask::Draw(self.a.cfg.draw_dir(), n)); }
             Act::Tool(t) => self.a.pen.tool = t,

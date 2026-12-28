@@ -23,7 +23,7 @@ pub struct Core {
     edge: Option<(Instant, i32, i32, u8)>, hover: Option<Hover>, tip_out: Option<Instant>, press: Option<(isize, Act, f32)>, grab: Option<(Sl, R)>, /// Sélection en cours dans une note.
     text: Option<R>, /// Feuille de dessin, pendant un trait.
     brush: Option<R>, left: Option<Instant>,
-    timer_end: Option<Instant>, ring_at: Option<Instant>, save_at: Option<Instant>, ai_at: Instant, wx_at: Instant, wall_at: Instant, wall_seen: Option<std::time::SystemTime>,
+    timer_end: Option<Instant>, ringing: Instant, ring_at: Option<Instant>, save_at: Option<Instant>, ai_at: Instant, wx_at: Instant, wall_at: Instant, wall_seen: Option<std::time::SystemTime>,
     taskbar: Option<u32>, try_only: bool, files: Vec<Found>, quit: bool, more: more::More, desk: desk::Desk,
 }
 fn todos_file() -> std::path::PathBuf { config::dir().join("taches.json") }
@@ -32,9 +32,9 @@ impl Core {
     pub fn new(hub: HWND, try_only: bool) -> Result<Core> {
         let mut a = App::new(config::load());
         a.todos = config::read(&todos_file()).unwrap_or_else(|| {
-            let d = std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar").join("Local Storage").join("leveldb");
-            crate::core::v1::todos(&d).into_iter().enumerate().map(|(i, (text, due, min))| Todo { id: i as u64 + 1, text, due, min, done: false, rung: false }).collect()
+            crate::core::v1::stored("todos").map(|v| crate::core::v1::todos(&v)).unwrap_or_default().into_iter().enumerate().map(|(i, (text, due, min))| Todo { id: i as u64 + 1, text, due, min, done: false, rung: false }).collect()
         });
+        a.alarms = config::read(&more::alarms_file()).unwrap_or_else(|| crate::core::v1::stored("reveils").map(|v| crate::core::alarm::from_v1(&v)).unwrap_or_default());
         a.cfg.names = std::mem::take(&mut a.cfg.names).into_iter().map(|(k, n)| (apps::norm(&k), n)).collect();
         a.dark_win = shell::dark();
         a.now = shell::now();
@@ -46,9 +46,10 @@ impl Core {
         let now = Instant::now();
         let mut c = Core {
             a, g: Gfx::new()?, bars: vec![], pop: None, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
-            edge: None, hover: None, tip_out: None, press: None, grab: None, text: None, brush: None, left: None, timer_end: None, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(),
+            edge: None, hover: None, tip_out: None, press: None, grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(),
         };
         if !todos_file().exists() { c.save(); }
+        if !more::alarms_file().exists() { config::write(&more::alarms_file(), &c.a.alarms); }
         let _ = c.work.icons.send(None);
         c.taskbar();
         c.desk_start();
@@ -136,13 +137,13 @@ impl Core {
         unsafe { let _ = GetCursorPos(&mut m); }
         let still = if (m.x, m.y) == (was.1, was.2) { was.3 + 1 } else { 0 };
         self.edge = Some((now + Duration::from_millis(350), m.x, m.y, still));
-        let (top, open) = (self.a.cfg.top, self.pop.is_some());
+        let (top, open) = (self.a.cfg.top, self.pop.is_some() || self.a.ring.is_some());
         let mut changed = false;
         for b in &mut self.bars {
             let s = b.screen;
             let from = if top { m.y - s.top } else { s.bottom - 1 - m.y };
             let on = m.x >= s.left && m.x < s.right && (0..s.bottom - s.top).contains(&from);
-            let want = if b.peek { open || (on && from as f32 <= (bar::height(&self.a.cfg.size) + 24.) * b.v.scale) } else { b.hidden && on && from == 0 && still >= 2 };
+            let want = if b.peek { open || (on && from as f32 <= (bar::height(&self.a.cfg.size) + 24.) * b.v.scale) } else { b.hidden && (self.a.ring.is_some() || (on && from == 0 && still >= 2)) };
             if want != b.peek { b.peek = want; changed = true; }
         }
         if changed { self.cover(); }
@@ -176,7 +177,7 @@ impl Core {
         }
         if self.save_at.is_some_and(|t| t <= now) { self.save_now(); }
         if due(&mut self.tip_out) { self.tip = None; self.hover = None; }
-        if due(&mut self.ring_at) && self.a.ring.is_some() { unsafe { let _ = windows::Win32::System::Diagnostics::Debug::MessageBeep(MB_ICONASTERISK); } self.ring_at = Some(now + Duration::from_secs(3)); }
+        if due(&mut self.ring_at) && self.a.ring.is_some() { crate::sys::chime::play(); self.ring_at = Some(now + Duration::from_secs(if self.ringing.elapsed().as_secs() < 600 { 5 } else { 120 })); }
         self.step(now);
         self.save_note(now);
         self.show_tip(now);
@@ -199,6 +200,7 @@ impl Core {
         let n = self.a.now;
         if let Some(t) = self.a.todos.iter_mut().find(|t| !t.done && !t.rung && t.due == Some(n.day) && t.min.is_some_and(|m| m <= n.min && n.min < m + 5)) { t.rung = true; let s = t.text.clone(); self.ring(s); self.save(); }
         if let Some(m) = &mut self.a.media { if m.playing && m.dur > 0. { m.pos = (m.pos + 1.).min(m.dur); } }
+        self.alarms(now);
         if self.bars.iter().all(|b| b.hidden) { self.cover(); return; }
         if self.taskbar.is_some() { shell::hide_again(); }
         if self.ai_at <= now { self.ai_at = now + Duration::from_secs(300); let _ = self.work.slow.send(Slow::Ai); }
@@ -224,7 +226,7 @@ impl Core {
         if s != self.sig { self.sig = s; for b in &mut self.bars { b.v.dirty = true; } }
         if let Some(p) = &mut self.pop { if matches!(p.p, Panel::Now | Panel::Monitor | Panel::System | Panel::Time) { p.v.dirty = true; } }
     }
-    fn ring(&mut self, s: String) { self.a.ring = Some(s); self.ring_at = Some(Instant::now()); self.dirty(); }
+    fn ring(&mut self, s: String) { self.a.ring = Some(s); (self.ring_at, self.ringing) = (Some(Instant::now()), Instant::now()); self.dirty(); }
 
     fn msg(&mut self, m: Msg) {
         let a = &mut self.a;
@@ -236,7 +238,7 @@ impl Core {
             Msg::Index(l) => { a.index = l; a.rebuild(); }
             Msg::Audio(x) => { if !a.audio.name.is_empty() && a.audio.name == x.name && (a.audio.vol != x.vol || a.audio.mute != x.mute) { a.vol_until = a.clock + 2.2; self.next = self.next.min(Instant::now() + Duration::from_millis(5)); }
                 if self.grab.is_none() { a.audio = x; } }
-            Msg::Media(x) => a.media = x,
+            Msg::Media(x) => if !matches!(self.grab, Some((Sl::Seek, _))) { a.media = x; },
             Msg::Art(x) => a.art = img(x),
             Msg::Net(x) => a.net = x,
             Msg::Cpu(x) => { a.stats.cpu = x; let h = &mut a.stats.cpu_hist; h.push(x); if h.len() > 90 { h.remove(0); } return; }
@@ -390,7 +392,10 @@ impl Core {
         let press = self.press.take();
         if self.text.take().is_some() { return; }
         if self.brush.take().is_some() { self.pen_up(); return; }
-        if self.grab.take().is_some() { self.save(); return; }
+        if let Some((s, _)) = self.grab.take() {
+            if let (Sl::Seek, Some(m)) = (s, &self.a.media) { let _ = self.work.ask.send(Ask::Seek(m.pos)); } else { self.save(); }
+            return;
+        }
         if let Some((id, _)) = self.a.drag.take() { self.dropped(h, &id, p); return; }
         let Some(act) = hit else { return };
         let on = self.bars.iter().position(|b| b.v.h.0 as isize == h);
@@ -448,6 +453,7 @@ impl Core {
             Sl::Voice(i) => { if let Some(m) = self.a.voice.members.get_mut(i) { m.volume = f * 200.; let _ = self.work.voice.send(crate::sys::discord::Ask::Volume(m.id.clone(), m.volume)); } }
             Sl::Dim => { self.a.cfg.dim = 0.1 + 0.85 * f; self.redim(); }
             Sl::Light(i) => { if let Some(s) = self.a.screens.get_mut(i) { s.light = Some(f); let _ = self.work.light.send(crate::sys::devices::Light::Set(s.mon, f)); } }
+            Sl::Seek => if let Some(m) = &mut self.a.media { m.pos = f * m.dur; },
             Sl::Ink => { let c = hsl(f, 0.78, 0.52); self.ink(u32::from_str_radix(&c.to_hex()[1..], 16).unwrap_or(0)); }
             Sl::Hue => { if let Some(id) = self.a.hue.clone() { if let Some(p) = self.a.cfg.folder(&id) { p.color = hsl(f, 0.78, 0.62).to_hex(); } self.a.rebuild(); } }
         }
@@ -647,7 +653,7 @@ impl Core {
         let (x, b) = self.pop.as_ref().map(|p| (p.x, p.bar)).unwrap_or_default();
         match self.a.focus {
             Some(Field::Search) => self.act(Act::Result(self.a.sel), x, b),
-            Some(Field::Todo) => { let q = quick(&self.a.todo.text, self.a.now); if !q.text.is_empty() { self.add(q.text, q.due, q.min); self.a.todo.clear(); } }
+            Some(Field::Todo) => if self.add_alarm(&self.a.todo.text.clone()) { self.a.todo.clear(); } else { let q = quick(&self.a.todo.text, self.a.now); if !q.text.is_empty() { self.add(q.text, q.due, q.min); self.a.todo.clear(); } }
             Some(Field::City) => { let s = self.a.city.text.trim().to_string(); if !s.is_empty() { self.a.cfg.city = Some(config::City { name: s, lat: 0., lon: 0. }); self.a.city.clear(); self.a.weather = None; self.wx_at = Instant::now(); self.save(); } self.a.focus = None; }
             Some(Field::Name) => {
                 let s = self.a.rename.text.trim().to_string();
@@ -771,7 +777,7 @@ impl Core {
                     Found::File { name, dir, .. } => { apps::run(&format!("{}\\{name}", dir.trim_end_matches('\\')), false); }
                     Found::Calc(v) => shell::copy(&v.replace('\u{202f}', "")),
                     Found::Timer(m) => self.act(Act::Timer(m), x, bar),
-                    Found::Todo(s) => { let q = quick(&s, self.a.now); self.add(q.text, q.due, q.min); }
+                    Found::Todo(s) => if !self.add_alarm(&s) { let q = quick(&s, self.a.now); self.add(q.text, q.due, q.min); }
                     Found::Web(q) => { apps::run(&format!("https://www.google.com/search?q={}", crate::sys::http::enc(&q)), false); }
                 }
             }
@@ -783,7 +789,7 @@ impl Core {
             Act::Timer(m) => { self.a.timer = Timer { total: m * 60, left: m as f32 * 60., on: true }; self.timer_end = Some(Instant::now() + Duration::from_secs(m as u64 * 60)); }
             Act::TimerToggle => { let t = &mut self.a.timer; t.on = !t.on; self.timer_end = t.on.then(|| Instant::now() + Duration::from_secs_f32(t.left)); }
             Act::TimerStop => { self.a.timer = Default::default(); self.timer_end = None; }
-            Act::RingStop => { self.a.ring = None; self.ring_at = None; }
+            Act::RingStop => self.stop_ring(),
             Act::Todo(id) => { if let Some(t) = self.a.todos.iter_mut().find(|t| t.id == id) { t.done = !t.done; } let n = self.a.todos.len(); if n > 200 { if let Some(i) = self.a.todos.iter().position(|t| t.done) { self.a.todos.remove(i); } } self.save(); }
             Act::TodoDel(id) => { self.a.todos.retain(|t| t.id != id); self.save(); }
             Act::Month(d) => self.a.month = self.a.month.add_months(d),
@@ -853,6 +859,7 @@ impl Core {
         self.save_now();
         self.end_note();
         self.desk_end();
+        self.end_dawn();
         for b in &self.bars { if b.reserved { shell::release(b.v.h.0 as isize); } }
         if let Some(s) = self.taskbar.take() { shell::show_taskbar(s); }
         self.bars.clear();

@@ -1,0 +1,72 @@
+"""Essai à deux écrans (GitHub Actions, écran virtuel) : une barre par écran, chacune la sienne.
+Ne pas lancer sur un poste utilisé : la souris est prise."""
+import ctypes, json, os, subprocess, sys, time
+from ctypes import wintypes
+from pathlib import Path
+from PIL import ImageGrab
+
+EXE, OUT = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+OUT.mkdir(parents=True, exist_ok=True)
+u = ctypes.windll.user32
+u.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+ZONES, DIR = OUT / 'zones.txt', OUT / 'reglages'; DIR.mkdir(exist_ok=True)
+bad = []
+def check(name, ok, info=''):
+    print(('✓ ' if ok else '✗ ') + name + (f'   {info}' if info and not ok else ''), flush=True)
+    if not ok: bad.append(name)
+def until(f, s=6):
+    end = time.time() + s
+    while time.time() < end:
+        try:
+            if v := f(): return v
+        except Exception: pass
+        time.sleep(0.1)
+def screens():
+    l = []; F = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HANDLE, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM)
+    u.EnumDisplayMonitors(None, None, F(lambda m, d, r, p: l.append((r[0].left, r[0].top, r[0].right, r[0].bottom)) or True), 0)
+    return sorted(l, key=lambda r: (r[0], r[1]) != (0, 0))
+def zones(where): return [(a, int(x), int(y)) for n, a, x, y in (l.split('\t') for l in ZONES.read_text(encoding='utf8').splitlines()) if n == where]
+def inside(z, s): return s[0] <= z[1] < s[2] and s[1] <= z[2] < s[3]
+def on(s, where='barre'): return [z for z in zones(where) if inside(z, s)]
+def has(s, act, where='barre'): return next((z for z in on(s, where) if z[0].startswith(act)), None)
+def click(z):
+    u.SetCursorPos(z[1], z[2]); u.mouse_event(1, 1, 0, 0, 0); time.sleep(0.15); u.mouse_event(2, 0, 0, 0, 0); time.sleep(0.05); u.mouse_event(4, 0, 0, 0, 0); time.sleep(0.8)
+def shot(n): ImageGrab.grab(all_screens=True).save(OUT / f'{n}.png')
+def bars(c):
+    l = []; F = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    def each(h, _):
+        b = ctypes.create_unicode_buffer(64); u.GetClassNameW(h, b, 64)
+        if b.value == c and u.IsWindowVisible(h): r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r)); l.append((r.left, r.top, r.right, r.bottom))
+        return True
+    u.EnumWindows(F(each), 0); return l
+
+S = until(lambda: (s := screens()) and len(s) > 1 and s, 20) or screens()
+print('écrans', S)
+check('deux écrans', len(S) > 1, S)
+if len(S) < 2: sys.exit(1)
+A, B = S[0], S[1]
+(DIR / 'reglages.json').write_text(json.dumps({'mode': 'clair', 'replace': True, 'tiles': ['start', 'apps', 'now', 'notes', 'system', 'clock'], 'bars': {f'{B[0]},{B[1]}': ['start', 'apps', 'monitor', 'time', 'clock']}}), encoding='utf8')
+p = subprocess.Popen([str(EXE)], env={**os.environ, 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)})
+check('une barre par écran', until(lambda: has(A, 'Open(Start)') and has(B, 'Open(Start)'), 15)); time.sleep(3); shot('01-deux-barres')
+check('barres de Windows cachées', not bars('Shell_SecondaryTrayWnd'), bars('Shell_SecondaryTrayWnd'))
+check('chacune ses tuiles', has(A, 'Open(Notes)') and not has(B, 'Open(Notes)') and has(B, 'Open(Monitor)') and not has(A, 'Open(Monitor)'))
+check('barre en bas du second écran', all(z[2] > B[3] - 140 for z in on(B)), on(B))
+click(has(B, 'Open(Agenda)')); shot('02-panneau-ecran-2')
+pan = zones('panneau'); check('panneau sur le second écran', pan and all(inside(z, B) for z in pan), pan[:4])
+click((0, (B[0] + B[2]) // 2, (B[1] + B[3]) // 3))
+click(has(A, 'Open(Agenda)')); pan = zones('panneau'); check('panneau sur le premier écran', pan and all(inside(z, A) for z in pan), pan[:4]); shot('03-panneau-ecran-1')
+click((0, (A[0] + A[2]) // 2, (A[1] + A[3]) // 3))
+# réglages : le second écran garde sa barre
+u.SetCursorPos((B[0] + B[2]) // 2, (B[1] + B[3]) // 2); u.keybd_event(91, 0, 0, 0); u.keybd_event(91, 0, 2, 0); time.sleep(1.2); shot('04-touche-windows')
+pan = zones('panneau'); check('touche Windows : sur l\'écran de la souris', pan and all(inside(z, B) for z in pan), pan[:4])
+u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); time.sleep(0.8)
+# fenêtre agrandie sur le second écran : elle s'arrête à la barre
+n = subprocess.Popen(['charmap.exe']); time.sleep(3); h = u.FindWindowW(None, 'Character Map') or u.GetForegroundWindow()
+w = subprocess.Popen(['mspaint.exe']); time.sleep(5); h = u.GetForegroundWindow()
+u.ShowWindow(h, 9); u.SetWindowPos(h, 0, B[0] + 60, B[1] + 60, 700, 500, 4); time.sleep(0.6); u.ShowWindow(h, 3); time.sleep(1.8); shot('05-agrandie')
+r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r)); check('fenêtre agrandie au-dessus de la barre', B[3] - 70 <= r.bottom <= B[3] - 30, (r.left, r.top, r.right, r.bottom))
+n.kill(); w.kill(); subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], capture_output=True)
+click(has(A, 'Open(Start)')); q = has(A, 'Open(Settings)', 'panneau'); q and click(q); shot('06-reglages')
+p.kill(); time.sleep(3); check('tué : les barres de Windows reviennent', bars('Shell_TrayWnd') and bars('Shell_SecondaryTrayWnd'))
+log = (DIR / 'aybar.log').read_text(encoding='utf8'); check('journal sans erreur', 'ERREUR' not in log, log)
+print(f'{len(bad)} échec(s)'); sys.exit(bool(bad))

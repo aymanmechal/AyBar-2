@@ -64,6 +64,7 @@ features = [
   "Win32_Media_Audio",
   "Win32_Media_Audio_Endpoints",
   "Win32_Devices_FunctionDiscovery",
+  "Media",
   "Media_Control",
   "Foundation",
   "Foundation_Collections",

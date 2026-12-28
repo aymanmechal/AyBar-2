@@ -64,7 +64,8 @@ pub fn demo(real: bool) -> App {
     a.use_day = a.now.day;
     for (back, app, from, to) in [(0, "chrome", 9, 12), (0, "spotify", 12, 14), (0, "discord", 13, 15), (1, "chrome", 10, 17), (2, "discord", 18, 21), (3, "chrome", 9, 14), (5, "steam", 14, 22)] { for h in from..to { a.usage.add(a.now.day.add(-back), h * 60, 4, &format!("x:\\{app}.exe"), 1500 + h * 37); } }
     a.cfg.day_end = 4;
-    a.media = Some(Media { title: "Nuit blanche".into(), artist: "Les Idoles".into(), app: "Spotify".into(), playing: true, pos: 83., dur: 214., prev: true, next: true });
+    a.alarms = vec![crate::core::alarm::Alarm { dawn: 20, ..crate::core::alarm::Alarm::new(410, crate::core::alarm::Repeat::Week) }, crate::core::alarm::Alarm { on: false, ..crate::core::alarm::Alarm::new(1140, crate::core::alarm::Repeat::Once) }];
+    a.media = Some(Media { title: "Nuit blanche".into(), artist: "Les Idoles".into(), app: "Spotify".into(), playing: true, pos: 83., dur: 214., prev: true, next: true, seek: true, shuffle: Some(true), repeat: Some(0) });
     let d = a.now.day;
     let td = |id, text: &str, due, min| Todo { id, text: text.into(), due, min, done: false, rung: false };
     a.todos = vec![td(1, "Rendre le livre à la bibliothèque", Some(d.add(-1)), None), td(2, "Dentiste", Some(d.add(1)), Some(900)), td(3, "Appeler mamie", Some(d), Some(1080)), td(4, "Trier les photos", None, None)];

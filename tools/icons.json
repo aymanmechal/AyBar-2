@@ -201,5 +201,8 @@
 "rectangle": "e3f0",
 "arrow-u-up-left": "e08a",
 "arrow-u-up-right": "e08c",
-"broom": "ec54"
+"broom": "ec54",
+"shuffle": "e422",
+"repeat": "e3f6",
+"repeat-once": "e3f8"
 }

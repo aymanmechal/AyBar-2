@@ -15,7 +15,7 @@ pub enum Msg {
     Cal(cal::State), Voice(discord::State), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
 }
 /// Demandes au fil « système ».
-pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), Device(String), Media(i32), Watch(Watch), ClipPut(String), ClipClear }
+pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), Device(String), Media(i32), Seek(f32), Watch(Watch), ClipPut(String), ClipClear }
 /// Ce que le panneau ouvert a besoin de lire en plus.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Watch { pub mix: bool, pub net: bool, pub procs: bool, pub clips: bool, pub calm: bool }
@@ -141,6 +141,7 @@ fn system(rx: Receiver<Ask>, o: Out) {
                     Ask::AppMute(p) => { if let Some(s) = &snd { s.app(&p, None); } }
                     Ask::Device(i) => { if let Some(s) = &snd { s.choose(&i); } }
                     Ask::Media(d) => { if let Some(p) = &player { p.act(d); } next = Instant::now() + Duration::from_millis(120); }
+                    Ask::Seek(s) => { if let Some(p) = &player { p.seek(s); } next = Instant::now() + Duration::from_millis(250); }
                     Ask::Watch(x) => { if x.clips && !w.clips { ids = clips(&o); } w = x; n = 0; next = Instant::now(); }
                     Ask::ClipPut(i) => { if let Some(i) = i.parse::<usize>().ok().and_then(|i| ids.get(i)) { clip::restore(i); } }
                     Ask::ClipClear => { clip::clear(); ids = clips(&o); }

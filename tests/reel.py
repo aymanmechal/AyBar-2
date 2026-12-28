@@ -120,6 +120,9 @@ key(91, 66); check('Win+B : Système', until(lambda: zone('Open(Screens)', 'pann
 click(zone('Open(Now)', 'barre')); click(zone('Focus(Todo)')); text('Dentiste demain 15h'); time.sleep(0.4); shot('11-tache'); key(13); time.sleep(0.9); close()
 todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
 check('tâche datée enregistrée', len(todo) == 1 and todo[0]['text'] == 'Dentiste' and todo[0]['min'] == 900, todo)
+# réveil : même champ, puis il sonne à la minute suivante
+soon = time.localtime(time.time() + 75); click(zone('Open(Now)', 'barre')); click(zone('Focus(Todo)')); text(f'alarme {soon.tm_hour}h{soon.tm_min:02}'); key(13); time.sleep(0.8); shot('49-reveil'); close()
+al = json.loads((DIR / 'reveils.json').read_text(encoding='utf8')); check('réveil ajouté', len(al) == 1 and al[0]['min'] == soon.tm_hour * 60 + soon.tm_min, al)
 # agenda : sans iCloud, l'ajout devient une tâche du jour dit
 click(zone('Open(Agenda)', 'barre')); click(zone('Focus(Plan)', 'panneau')); text('Piscine demain 18h'); key(13); time.sleep(0.8); shot('32-agenda')
 todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
@@ -146,6 +149,8 @@ u.mouse_event(4, 0, 0, 0, 0); time.sleep(1.4); shot('43-dessin')
 png = next(iter(NOTES.glob('Dessin du*.png')), None); mid = lambda: Image.open(png).convert('RGB').getpixel((372, 260))
 check('dessin enregistré tout seul', png and mid() == (20, 20, 20), png and mid())
 key(17, 90); time.sleep(1.2); check('Ctrl+Z efface le trait', png and mid() == (255, 255, 255), png and mid()); close()
+# le réveil ajouté plus haut a sonné : on l'arrête
+check('le réveil sonne', until(lambda: zone('RingStop', 'barre'), 80)); shot('50-sonne'); click(zone('RingStop', 'barre')); check('réveil arrêté', until(lambda: not zone('RingStop', 'barre'), 3))
 # mode cinéma : écran noir, un clic le rallume
 black = lambda: ImageGrab.grab().resize((8, 8)).convert('L').getextrema()[1] < 8
 click(zone('Open(System)', 'barre')); click(zone('Open(Screens)', 'panneau')); time.sleep(0.8); shot('37-ecrans')
@@ -189,7 +194,7 @@ def exe(h):
 click(app())
 check('une app se lance', until(charmap, 8)); time.sleep(1.2)
 h = charmap(); move(*app()); time.sleep(1.0); shot('13-apercu')
-check('aperçu de la fenêtre', any(z[0] == 'bulle' for z in zones()))
+check('aperçu de la fenêtre', until(lambda: any(z[0] == 'bulle' for z in zones()), 4))
 click(app()); check('un clic la réduit', until(lambda: u.IsIconic(h), 3))
 click(app()); check('un autre la ramène', until(lambda: not u.IsIconic(h) and u.GetForegroundWindow() == h, 3))
 key(91, 0x33); check('Win+3 : la troisième case, réduite', until(lambda: u.IsIconic(h), 3)); key(91, 0x33); check('Win+3 : ramenée', until(lambda: not u.IsIconic(h), 3)); time.sleep(0.5)

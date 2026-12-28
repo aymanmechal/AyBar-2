@@ -15,8 +15,8 @@ pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, 
 pub struct Item { pub icon: char, pub label: String, pub act: Act, pub danger: bool }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Sl { Volume, Mic, Hue, Ink, Glow, Mixer(usize), Voice(usize), Dim, Light(usize) }
-impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Ink => 5, Sl::Glow => 3, Sl::Mixer(i) => 10 + i, Sl::Voice(i) => 100 + i, Sl::Dim => 4, Sl::Light(i) => 200 + i } } }
+pub enum Sl { Volume, Mic, Hue, Ink, Seek, Glow, Mixer(usize), Voice(usize), Dim, Light(usize) }
+impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Ink => 5, Sl::Seek => 6, Sl::Glow => 3, Sl::Mixer(i) => 10 + i, Sl::Voice(i) => 100 + i, Sl::Dim => 4, Sl::Light(i) => 200 + i } } }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Field { Search, Todo, City, Name, Team, DeckName, DeckValue, Plan, User, Pass, Feed, ClientId, ClientSecret, Note, NoteTitle }
 
@@ -32,7 +32,7 @@ pub enum Act {
     CloseApp(String), KillApp(String), Window(isize), CloseWindow(isize),
     Result(usize), Tab(usize),
     Media(i32), Mute, MicMute, MixMute(usize),
-    Timer(u32), TimerToggle, TimerStop, RingStop,
+    Timer(u32), TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize),
     Todo(u64), TodoDel(u64),
     Month(i32), Day(Day),
     Clip(usize), ClipClear, Kill(u32),
@@ -55,7 +55,8 @@ pub enum Slot { App { key: String, path: String, name: String, pinned: bool }, F
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Todo { pub id: u64, pub text: String, pub due: Option<Day>, pub min: Option<u32>, pub done: bool, #[serde(default)] pub rung: bool }
 #[derive(Clone, Default, PartialEq)]
-pub struct Media { pub title: String, pub artist: String, pub app: String, pub playing: bool, pub pos: f32, pub dur: f32, pub prev: bool, pub next: bool }
+pub struct Media { pub title: String, pub artist: String, pub app: String, pub playing: bool, pub pos: f32, pub dur: f32, pub prev: bool, pub next: bool, /// Ce que le lecteur accepte : avancer, aléatoire, répéter (0 non, 1 liste, 2 morceau).
+    pub seek: bool, pub shuffle: Option<bool>, pub repeat: Option<u8> }
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Audio { pub vol: f32, pub mute: bool, pub name: String, pub mic: f32, pub mic_mute: bool, pub mic_name: String, pub mix: Vec<Mix>, /// Sorties et micros : identifiant, nom, choisi.
     pub outs: Vec<(String, String, bool)>, pub mics: Vec<(String, String, bool)> }
@@ -114,7 +115,7 @@ pub struct App {
     pub search: Edit, pub found: Vec<Found>, pub sel: usize, pub no_everything: bool,
     pub todo: Edit, pub city: Edit, pub rename: Edit, pub focus: Option<Field>,
     pub month: Day, pub day: Day,
-    pub recents: Vec<crate::sys::recent::Recent>, pub tab: usize, /// Écran choisi dans Réglages → Tuiles.
+    pub alarms: Vec<crate::core::alarm::Alarm>, pub recents: Vec<crate::sys::recent::Recent>, pub tab: usize, /// Écran choisi dans Réglages → Tuiles.
     pub tile_screen: usize,
     /// Secondes depuis le lancement.
     pub clock: f32,
@@ -153,7 +154,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, pick: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            focus: None, month: Default::default(), day: Default::default(), recents: vec![], tab: 0, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
+            focus: None, month: Default::default(), day: Default::default(), alarms: vec![], recents: vec![], tab: 0, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }

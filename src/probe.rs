@@ -55,8 +55,8 @@ pub fn run() -> String {
     let l = std::cell::RefCell::new(vec![]);
     devices::lights(rx, |v| l.borrow_mut().extend(v));
     p2(&mut o, "luminosité", format!("{:?}", l.borrow().iter().map(|x| x.1).collect::<Vec<_>>()));
-    let d = std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar").join("Local Storage").join("leveldb");
-    let t = crate::core::v1::todos(&d);
+    p2(&mut o, "réveils v1", format!("{:?}", crate::core::v1::stored("reveils").map(|v| crate::core::alarm::from_v1(&v).iter().map(|a| (a.min, a.label(), a.on)).collect::<Vec<_>>())));
+    let t = crate::core::v1::stored("todos").map(|v| crate::core::v1::todos(&v)).unwrap_or_default();
     p2(&mut o, "tâches v1", format!("{} à faire, {} datées", t.len(), t.iter().filter(|t| t.1.is_some()).count()));
     let t = std::time::Instant::now();
     let l: Vec<_> = apps::installed().iter().take(40).filter_map(|a| apps::pixels(&a.1, 64)).collect();
