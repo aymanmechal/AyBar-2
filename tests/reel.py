@@ -315,12 +315,12 @@ def reg(key, name):
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k: return winreg.QueryValueEx(k, name)[0]
     except FileNotFoundError: return None
-start = lambda n='Steam': (reg(CV + r'\Explorer\StartupApproved\Run', n) or b'\2')[0]; clear = lambda: reg(CV + r'\Themes\Personalize', 'EnableTransparency')
+allowed = lambda n='Steam': (reg(CV + r'\Explorer\StartupApproved\Run', n) or b'\2')[0]; clear = lambda: reg(CV + r'\Themes\Personalize', 'EnableTransparency')
 def moves(): v = ctypes.c_int(); u.SystemParametersInfoW(0x1042, 0, ctypes.byref(v), 0); return bool(v.value)
 click(zone('Open(Monitor)', 'barre')); time.sleep(1.2); go('Open(Lighten)'); check('alléger : liste', until(lambda: zone('Lighten("run:Steam"', 'panneau'), 10)); time.sleep(0.6); shot('76-alleger')
 check('alléger : antivirus jamais proposé', not zone('Lighten("run:Avast"', 'panneau'))
-go('LightenAll'); check('alléger : coupée comme le fait Windows', until(lambda: start() == 3) and start('Avast') == 2 and reg(CV + r'\Run', 'Steam'), start()); time.sleep(1.2); shot('77-allege')
-check('alléger : retenue', until(lambda: conf()['cut'] == ['run:Steam']), conf()['cut']); go('LightenBack'); check('alléger : tout rendu', until(lambda: start() == 2 and not conf()['cut']), start()); time.sleep(1)
+go('LightenAll'); check('alléger : coupée comme le fait Windows', until(lambda: allowed() == 3) and allowed('Avast') == 2 and reg(CV + r'\Run', 'Steam'), allowed()); time.sleep(1.2); shot('77-allege')
+check('alléger : retenue', until(lambda: conf()['cut'] == ['run:Steam']), conf()['cut']); go('LightenBack'); check('alléger : tout rendu', until(lambda: allowed() == 2 and not conf()['cut']), allowed()); time.sleep(1)
 c0, m0 = clear() != 0, moves(); go('Clear('); check('transparence changée', until(lambda: (clear() != 0) != c0), clear()); time.sleep(1); go('Clear('); check('transparence rendue', until(lambda: (clear() != 0) == c0), clear())
 go('Moves('); check('animations changées', until(lambda: moves() != m0)); time.sleep(1); go('Moves('); check('animations rendues', until(lambda: moves() == m0)); close()
 class Eco(ctypes.Structure): _fields_ = [('v', ctypes.c_ulong), ('mask', ctypes.c_ulong), ('state', ctypes.c_ulong)]
