@@ -16,7 +16,7 @@ fn grid_app(ui: &mut Ui, a: &App, b: R, path: &str, name: &str, act: Act, k: u64
 
 pub fn start(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
-    ui.field(r(c.x, c.y, c.w, 44.), Some(ic::MAGNIFYING_GLASS), &a.search, true, "Une app, un fichier, un calcul, « minuteur 10 »", Field::Search);
+    ui.field(r(c.x, c.y, c.w, 44.), Some(ic::MAGNIFYING_GLASS), &a.search, true, "Une app, un fichier, un calcul, une question", Field::Search);
     let mut y = c.y + 44. + S4;
     if !a.search.text.trim().is_empty() {
         let rh = 46.;
@@ -33,6 +33,7 @@ pub fn start(ui: &mut Ui, a: &App, c: R) -> f32 {
                     Found::Chrono => (ic::TIMER, "Chronomètre".into(), "Entrée : lancer".into()),
                     Found::Timer(m) => (ic::TIMER, format!("Minuteur de {m} min"), "Entrée : lancer".into()),
                     Found::Todo(s) => (ic::LIST_CHECKS, format!("Ajouter « {s} »"), "Tâche".into()),
+                    Found::Ask(q) => (ic::SPARKLE, format!("Demander à l'IA de Google : « {q} »"), "Dans ton navigateur".into()),
                     Found::Web(q) => (ic::GLOBE, format!("Chercher « {q} » sur le web"), "Ouvre ton navigateur".into()),
                 };
                 let ib = r(b.x + 9., b.cy() - 13., 26., 26.);

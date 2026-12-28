@@ -202,7 +202,7 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.panel(&format!("{mode}-raccourci"), &mut a, Panel::DeckEdit("f".into()), None);
         for t in 0..3 { a.tab = t; s.panel(&format!("{mode}-reglages-{t}"), &mut a, Panel::Settings, None); }
         a.search.set("calc");
-        a.found = vec![Found::App { name: "Calculatrice".into(), path: "x:calc".into() }, Found::Calc("1\u{202f}250,5".into()), Found::File { name: "calcul loyer.xlsx".into(), dir: "C:\\Users\\ayman\\Documents".into(), folder: false }, Found::Web("calc".into())];
+        a.found = vec![Found::App { name: "Calculatrice".into(), path: "x:calc".into() }, Found::Calc("1\u{202f}250,5".into()), Found::File { name: "calcul loyer.xlsx".into(), dir: "C:\\Users\\ayman\\Documents".into(), folder: false }, Found::Web("calc".into()), Found::Ask("calc".into())];
         s.panel(&format!("{mode}-recherche"), &mut a, Panel::Start, None);
         let it = |i, l: &str, act, danger| Item { icon: i, label: l.into(), act, danger };
         s.panel(&format!("{mode}-menu"), &mut a, Panel::Menu(vec![it(' ', "Discord", Act::None, false), it(icons::PLUS, "Nouvelle fenêtre", Act::Close, false), it(icons::PUSH_PIN, "Épingler à la barre", Act::Close, false), it(icons::FOLDER_SIMPLE, "Ranger dans JEUX", Act::Close, false), it(' ', "", Act::None, false), it(icons::X, "Fermer", Act::Close, true)]), None);

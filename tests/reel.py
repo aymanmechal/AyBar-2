@@ -110,6 +110,8 @@ for i, (act, name) in enumerate([('Open(Start)', 'demarrer'), ('Open(Folder', 'd
 click(zone('Open(Start)', 'barre')); text('12*3'); time.sleep(0.6); shot('10-calcul'); key(13); time.sleep(0.5)
 clip = subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard'], capture_output=True, text=True).stdout.strip()
 check('calcul copié avec Entrée', clip == '36', clip)
+# question à l'IA de Google : proposée en premier
+click(zone('Open(Start)', 'barre')); text('pourquoi le ciel est bleu'); time.sleep(1); shot('56-question'); rows = [z for z in zones() if z[1].startswith('Result(')]; check('question proposée', len(rows) >= 2, rows); close()
 # touche Windows : Démarrer d'AyBar, prêt pour écrire
 key(91); check('touche Windows : Démarrer d\'AyBar', until(panel, 3)); time.sleep(0.5); text('7*6'); time.sleep(0.6); shot('44-touche-windows'); key(13); time.sleep(0.5)
 clip = subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard'], capture_output=True, text=True).stdout.strip()

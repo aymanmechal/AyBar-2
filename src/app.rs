@@ -85,7 +85,7 @@ pub struct Limit { pub label: String, pub used: f32, pub reset: i64, pub span: i
 pub enum Clip { Text(String), Image(Rc<Img>) }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Found { App { name: String, path: String }, File { name: String, dir: String, folder: bool }, Calc(String), Timer(u32), Chrono, Web(String), Todo(String) }
+pub enum Found { App { name: String, path: String }, File { name: String, dir: String, folder: bool }, Calc(String), Timer(u32), Chrono, Web(String), Ask(String), Todo(String) }
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Timer { pub total: u32, pub left: f32, pub on: bool, /// Chronomètre : `left` monte depuis zéro.

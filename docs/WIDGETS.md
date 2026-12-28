@@ -4,7 +4,7 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 
 | Tuile | Remplace dans AyBar 1 |
 |---|---|
-| **Démarrer** | Démarrer, Recherche, Everything, Calculatrice, Corbeille, bouton Réglages, alimentation |
+| **Démarrer** | Démarrer, Recherche, Everything, Calculatrice, questions à l'IA de Google, Corbeille, bouton Réglages, alimentation |
 | **Apps** | Apps, dossiers, aperçus |
 | **En ce moment** | En ce moment, Musique, playlists Spotify, Minuteur, Chronomètre, Réveils (aube sur les LED de Lueur), Tâches, Notes rapides (une tâche sans date) |
 | **Limites d'IA** | Claude |
@@ -46,7 +46,7 @@ Clic droit sur une app : fenêtre privée (navigateurs), fichiers récents, reno
 
 - **8 styles sur 9.** Un seul style, la DA « Ay », en clair, sombre ou auto. L'accent se choisit : corail, framboise, menthe ou fond d'écran.
 - **Les doublons** : Everything (dans Recherche), Calculatrice (dans Recherche), les tuiles Son, Micro et Réseau séparées.
-- **Gemini** : Google refuse les comptes personnels dans Gemini CLI depuis juin 2026. La tuile ne montrait plus qu'une erreur.
+- **Quotas de Gemini CLI** : Google y refuse les comptes personnels depuis juin 2026. La barre « Demander à Google IA » est reprise dans Démarrer.
 - **WhatsApp** : son app s'épingle comme les autres et montre sa pastille. AyBar 2 n'a pas de moteur web pour l'afficher lui-même.
 - **Modes Dev et Jeu** : remplacés par « Performances élevées », dans Ressources.
 - **Démarrage de Windows** : la liste est dans les Paramètres de Windows, ouverts depuis Ressources.
