@@ -1,6 +1,6 @@
 //! Fils de fond. Tout ce qui peut attendre (disque, réseau, son, lecteurs) se passe ici ; l'interface reçoit des `Msg`.
 use super::{ai, apps, cal, devices, discord, foot, lueur, audio::Sound, clip, files, media, net, notes, stats, wall, weather};
-use crate::{app::*, core::{config::{City, Playlist}, pods::Pods, foot::{Follow, Team}}, ui::C};
+use crate::{app::*, core::{config::{City, Claude, Playlist}, pods::Pods, foot::{Follow, Team}}, ui::C};
 use std::sync::mpsc::*;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
@@ -12,14 +12,14 @@ pub enum Msg {
     Icon(String, Option<Px>), Index(Vec<(String, String)>),
     Audio(Audio), Media(Option<Media>), Art(Option<Px>), Net(Net), Cpu(f32), Ram(f64, f64), Disks(Vec<(String, f64, f64)>), Procs(Vec<Proc>), Battery(Option<(u8, bool)>),
     City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), Files(String, Option<Vec<files::File>>), Tray(Vec<(String, String, Option<Px>)>), Badge(isize, Option<Px>),
-    Cal(cal::State), Voice(discord::State), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Playlist(Playlist), Speed(super::speed::Event), Bt(Vec<super::bt::Device>), Ear([bool; 2]), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
+    Cal(cal::State), Voice(discord::State), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Playlist(Playlist), Speed(super::speed::Event), Bt(Vec<super::bt::Device>), Ear([bool; 2]), Chat(super::claude::Event), Login(bool), Backup(super::backup::Event), Update(Result<Option<String>, String>), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
 }
 /// Demandes au fil « système ».
 pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), Device(String), Media(i32), Seek(f32), Watch(Watch), ClipPut(String), ClipClear }
 /// Ce que le panneau ouvert a besoin de lire en plus.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Watch { pub mix: bool, pub net: bool, pub procs: bool, pub clips: bool, pub calm: bool }
-pub enum Slow { Weather(Option<City>, String), Ai, Wall }
+pub enum Slow { Weather(Option<City>, String), Ai(Vec<Claude>), Wall }
 pub enum Match { Follow(Vec<Team>), Find(String) }
 
 pub struct Work { pub ask: Sender<Ask>, pub icons: Sender<Option<String>>, pub slow: Sender<Slow>, pub files: Sender<String>, pub lueur: Sender<Option<lueur::Cmd>>, pub foot: Sender<Match>, pub cal: Sender<cal::Ask>, pub voice: Sender<discord::Ask>, pub notes: Sender<notes::Ask>, pub light: Sender<devices::Light>, pub rx: Receiver<Msg>, out: Out }
@@ -51,6 +51,15 @@ pub fn bluetooth(w: &Work, link: Option<(String, bool)>) {
     });
 }
 pub fn ears(w: &Work, keep: std::sync::Arc<std::sync::atomic::AtomicBool>) { let o = w.out.clone(); devices::ears(keep, move |e| o.send(Msg::Ear(e))); }
+/// Une question du petit chat : compte, texte, discussion à reprendre.
+pub fn chat(w: &Work, who: std::path::PathBuf, text: String, id: String) { let o = w.out.clone(); thread(move || super::claude::ask(&who, &text, &id, |e| o.send(Msg::Chat(e)))); }
+pub fn login(w: &Work, who: std::path::PathBuf) { let o = w.out.clone(); thread(move || { let ok = super::claude::login(&who); o.send(Msg::Login(ok)); }); }
+/// Relance la session de ces comptes, puis relit les limites.
+pub fn wake(w: &Work, who: Vec<std::path::PathBuf>, all: Vec<Claude>) { let o = w.out.clone(); thread(move || { for d in &who { let ok = super::claude::wake(d); super::log(if ok { "Claude : session relancée" } else { "Claude : session pas relancée" }); } o.send(Msg::Ai(ai::load(&all, true))); }); }
+/// Les fenêtres de fichiers de Windows bloquent leur fil.
+pub fn backup(w: &Work, save: bool) { let o = w.out.clone(); let _ = std::thread::Builder::new().spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); } if let Some(e) = if save { super::backup::save() } else { super::backup::load() } { o.send(Msg::Backup(e)); } }); }
+/// Cherche une nouvelle version et la met en place.
+pub fn update(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Update(super::install::update()))); }
 /// Test de débit.
 pub fn speed(w: &Work) { let o = w.out.clone(); thread(move || super::speed::run(|e| o.send(Msg::Speed(e)))); }
 pub fn play(p: Playlist) { thread(move || super::spotify::play(&p)); }
@@ -78,7 +87,7 @@ pub fn start(h: isize) -> Work {
         for s in slow_rx {
             match s {
                 Slow::Weather(c, name) => { let c = c.filter(|c| c.lat != 0. || c.lon != 0.).or_else(|| { let c = weather::find(&name)?; o.send(Msg::City(c.clone())); Some(c) }); if let Some(w) = c.and_then(|c| weather::load(&c)) { o.send(Msg::Weather(w)); } }
-                Slow::Ai => o.send(Msg::Ai(ai::load())),
+                Slow::Ai(l) => o.send(Msg::Ai(ai::load(&l, true))),
                 Slow::Wall => o.send(Msg::Wall(wall::color())),
             }
         }

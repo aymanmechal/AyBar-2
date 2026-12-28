@@ -139,6 +139,14 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.text(concat!("AyBar ", env!("CARGO_PKG_VERSION")), r(c.x + 2., y, 200., 36.), Font::Text, 12.5, t.muted);
             ui.button(r(c.right() - 130. - S2 - 130., y, 130., 36.), "Revoir l'accueil", None, Kind::Ghost, Act::Open(Panel::Welcome));
             ui.button(r(c.right() - 130., y, 130., 36.), "Quitter AyBar", None, Kind::Danger, Act::Quit);
+            y += 36. + S2;
+            ui.text(if !a.update.is_empty() { &a.update } else if a.installed { "Mises à jour automatiques" } else { "Pas encore installé" }, r(c.x + 2., y, c.w - 160., 36.), Font::Text, 12.5, if a.ready.is_some() { t.accent_ink } else { t.muted });
+            let (label, kind, act) = if !a.installed { ("Installer AyBar", Kind::Soft, Act::Install) } else if a.ready.is_some() { ("Redémarrer", Kind::Main, Act::Relaunch) } else { ("Vérifier", Kind::Ghost, Act::Update) };
+            ui.button(r(c.right() - 150., y, 150., 36.), label, None, kind, act);
+            y += 36. + S2;
+            ui.text(a.saved.as_deref().unwrap_or("Sauvegarde : réglages, tâches et réveils"), r(c.x + 2., y, c.w - 270., 36.), Font::Text, 12.5, if a.saved.is_some() { t.accent_ink } else { t.muted });
+            ui.button(r(c.right() - 130. - S2 - 130., y, 130., 36.), "Reprendre", Some(ic::UPLOAD_SIMPLE), Kind::Ghost, Act::Import);
+            ui.button(r(c.right() - 130., y, 130., 36.), "Enregistrer", Some(ic::DOWNLOAD_SIMPLE), Kind::Ghost, Act::Export);
             y + 36. + P
         }
     }

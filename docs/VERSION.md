@@ -1,36 +1,20 @@
 AyBar 1 reste ta barre : rien ne change tant que tu ne le demandes pas.
 
-**Pour l'essayer** : lance `AyBar-2.exe`. Il se pose au-dessus de ta barre actuelle et reprend tes apps, tes dossiers, tes raccourcis, ton équipe, tes notes, tes dessins, tes tâches, tes réveils et ton temps d'écran. Pour l'arrêter : clic droit sur la barre, puis « Quitter AyBar ».
+**Pour l'essayer** : lance `AyBar-2.exe`. Il se pose au-dessus de ta barre actuelle et reprend tes apps, tes dossiers, tes raccourcis, ton équipe, tes notes, tes dessins, tes tâches, tes réveils, tes comptes Claude et ton temps d'écran. Pour l'arrêter : clic droit sur la barre, puis « Quitter AyBar ».
 
-**Nouveau dans l'alpha.5**
+**Nouveau dans l'alpha.6**
 
-- Pose une question à l'IA de Google depuis Démarrer, comme avec la tuile Gemini de la 1.0.
-
-**Déjà dans l'alpha.4**
-
-- Un panneau Réseau, dans Système : test de débit, et tes tests de la 1.0.
-
-**Dans l'alpha.3**
-
-- Tes playlists Spotify épinglées. Pour en ajouter une : copie son lien, puis « + ».
-- Un avis quand une limite de Claude atteint 80 %.
-- Ta note rapide de la 1.0 arrive dans ton dossier Notes, sous « Note d'AyBar 1 ».
-
-**Et dans l'alpha.2**
-
-- Réveils : repris de la 1.0, avec l'aube sur les LED de Lueur. Écris « réveil 7h en semaine » dans le champ des tâches pour en ajouter un.
-- Une sonnerie douce, avec « 5 min » pour la repousser.
-- Un chronomètre, à côté du minuteur.
-- Musique : avancer dans le morceau, aléatoire, répéter.
-- Une barre différente par écran, reprise de la 1.0.
-- La touche Windows ouvre AyBar quand il remplace la barre.
-- En plein écran, la barre revient quand la souris touche le bord.
-- Clic droit sur une app : la renommer, ses fichiers récents, fenêtre privée.
-- Une suppression s'annule pendant 8 secondes. Forcer l'arrêt d'une app demande confirmation.
-- Un écran d'accueil au premier lancement, et les secondes à l'horloge si tu veux.
+- Agenda : clique sur un événement pour le modifier. « Yoga chaque lundi 19h » se répète. Clic droit : retirer un seul jour, ou toute la série. Les anniversaires de tes contacts iCloud s'affichent.
+- Les tâches aussi se répètent : une fois faite, la suivante arrive.
+- Bluetooth : relie ou coupe un casque ou une enceinte. AirPods : pause quand tu retires un écouteur, si tu coches l'option.
+- Claude : un petit chat dans la barre, l'ordre des comptes, « Reconnecter » en un clic, et la relance de la session de 5 h.
+- Focus : 25 min de travail, 5 de pause, en boucle.
+- Réveil (clic droit dessus) : il peut demander de confirmer que tu es levé, et sortir le PC de veille.
+- Foot : cacher les scores.
+- Réglages → Comportement : installer AyBar, le mettre à jour, enregistrer et reprendre tes réglages.
 
 **À relier une fois** : iCloud (Horloge, puis la roue) et le vocal Discord (tuile Discord).
 
-**À savoir** : AyBar ne sort pas le PC de veille. Garde ton téléphone comme réveil principal.
+**À savoir** : Windows peut refuser de sortir le PC de veille selon tes réglages d'alimentation. Garde ton téléphone comme réveil principal.
 
-**Pas encore là** : les mises à jour automatiques et l'installeur.
+Les mises à jour automatiques marcheront quand les versions seront publiques.

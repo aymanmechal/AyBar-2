@@ -38,7 +38,7 @@ pub fn run() -> String {
     p("fond", format!("{:?}", wall::color().map(|c| c.to_hex())));
     let c = weather::find("Lyon");
     p("météo", format!("{:?}", c.and_then(|c| weather::load(&c)).map(|w| (w.temp, w.code, w.hours.len(), w.days.len()))));
-    p("ia", format!("{:?}", ai::load().iter().map(|a| (a.plan.clone(), a.limits.len(), a.error.clone())).collect::<Vec<_>>()));
+    p("ia", format!("{:?}", ai::load(&config::load().claude, false).iter().map(|a| (a.plan.clone(), a.limits.len(), a.error.clone())).collect::<Vec<_>>()));
     let _ = sys::log;
     let c = config::load();
     o += &format!("\nréglages : tuiles {:?}, {} raccourcis {:?}\n", c.tiles, c.deck.len(), c.deck.iter().filter_map(|b| b.steps.iter().find_map(deck::problem)).collect::<Vec<_>>());

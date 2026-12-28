@@ -8,7 +8,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 permissions:
-  contents: write # publier la version d'un tag
+  contents: read
 jobs:
   windows:
     runs-on: windows-latest
@@ -43,20 +43,10 @@ jobs:
         with:
           name: AyBar-2
           path: target/release/aybar.exe
-      - name: Publication
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cp target/release/aybar.exe AyBar-2.exe
-          gh release create "$GITHUB_REF_NAME" AyBar-2.exe --title "AyBar ${GITHUB_REF_NAME#v}" --notes-file docs/VERSION.md --prerelease
   ecrans:
     needs: windows
     runs-on: windows-latest
     timeout-minutes: 10
-    permissions:
-      contents: read # un pilote d'écran virtuel tourne ici : rien à publier
     steps:
       - uses: actions/checkout@v7
         with:
@@ -86,3 +76,19 @@ jobs:
         with:
           name: deux-ecrans
           path: deux-ecrans
+  publication: # seulement si les deux essais sont verts
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, ecrans]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: AyBar-2
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv aybar.exe AyBar-2.exe
+          gh release create "$GITHUB_REF_NAME" AyBar-2.exe --title "AyBar ${GITHUB_REF_NAME#v}" --notes-file docs/VERSION.md --prerelease

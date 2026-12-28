@@ -74,6 +74,12 @@ pub struct Config {
     pub playlists: Vec<Playlist>,
     /// AirPods : pause quand un écouteur quitte l'oreille.
     pub pods_pause: bool,
+    /// Comptes Claude : le premier est le principal.
+    pub claude: Vec<Claude>, /// La barre ne montre que le premier.
+    pub ai_solo: bool, /// Relance la session de 5 h dès qu'elle est finie.
+    pub ai_chain: bool,
+    /// Foot : les scores restent cachés jusqu'au clic.
+    pub no_spoil: bool,
     /// Prévenir quand une limite d'IA atteint ce pourcentage ; 0 : jamais.
     pub ai_alert: u32,
     /// Heure où la journée se termine, pour le temps d'écran.
@@ -84,6 +90,8 @@ pub struct Config {
     /// Tout premier lancement.
     #[serde(skip)] pub fresh: bool,
 }
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Claude { pub dir: PathBuf, #[serde(default)] pub name: String, #[serde(default)] pub hidden: bool }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Playlist { pub name: String, pub uri: String }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -94,7 +102,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            playlists: vec![], pods_pause: false, ai_alert: 80, replace: false, login: false, winkey: true, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            playlists: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
@@ -108,6 +116,7 @@ impl Config {
         if !["auto", "clair", "sombre"].contains(&self.mode.as_str()) { self.mode = d.mode; }
         if !["noir", "assombri"].contains(&self.film.as_str()) { self.film = d.film; }
         self.dim = self.dim.clamp(0.1, 0.95);
+        if self.claude.is_empty() { self.claude.push(Claude { dir: crate::sys::claude::home(), ..Default::default() }); }
         self.day_end = self.day_end.min(6);
         if !crate::ui::ACCENTS.iter().any(|a| a.0 == self.accent) { self.accent = d.accent; }
         if !["s", "m", "l"].contains(&self.size.as_str()) { self.size = d.size; }
@@ -212,11 +221,19 @@ pub fn import(v: &Value) -> Config {
         accent: if s("accent") == "wallpaper" { "fond" } else { "corail" }.into(),
         fx: match s("fx") { "calm" => "calme", "off" => "aucun", _ => "tous" }.into(),
         top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, bars, names, seconds: v["clockSeconds"] == true, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), feeds: list(&v["calendars"]), notes: Some(s("notesDir")).filter(|d| !d.is_empty()).map(PathBuf::from), drawings: Some(s("drawDir")).filter(|d| !d.is_empty()).map(PathBuf::from), from_v1: true, fresh: false,
-        playlists: list(&v["spotifyPins"]), pods_pause: v["airpodsPause"] == true, ai_alert: v["claudeAlert"].as_u64().unwrap_or(80) as u32,
+        playlists: list(&v["spotifyPins"]), pods_pause: v["airpodsPause"] == true, ai_chain: v["claudeChain"] == true, no_spoil: v["footNoSpoil"] == true, claude: claude(v), ai_alert: v["claudeAlert"].as_u64().unwrap_or(80) as u32,
         cinema: v["cinema"] == true, day_end: v["screenDayEnd"].as_u64().unwrap_or(0) as u32,
         city: c["lat"].as_f64().zip(c["lon"].as_f64()).map(|(lat, lon)| City { name: c["name"].as_str().unwrap_or("Ma ville").into(), lat, lon }),
         ..Default::default()
     }.clean()
+}
+/// Comptes d'AyBar 1 : le principal d'abord, les masqués gardés à part.
+fn claude(v: &Value) -> Vec<Claude> {
+    let mut dirs = vec![crate::sys::claude::home()];
+    for d in v["claudeDirs"].as_array().into_iter().flatten().filter_map(|d| d.as_str()) { let d = PathBuf::from(d); if !dirs.contains(&d) { dirs.push(d); } }
+    let same = |d: &Path, v: &Value| v.as_str().is_some_and(|s| Path::new(s) == d);
+    dirs.sort_by_key(|d| !same(d, &v["claudeMain"]));
+    dirs.into_iter().map(|d| Claude { name: v["claudeNames"][d.to_string_lossy().as_ref()].as_str().unwrap_or("").into(), hidden: v["claudeHidden"].as_array().is_some_and(|l| l.iter().any(|h| same(&d, h))), dir: d }).collect()
 }
 #[cfg(test)]
 mod tests {

@@ -92,7 +92,7 @@ impl Bar<'_, '_> {
             "start" => it,
             "apps" => a.slots.len() as f32 * self.cell - if a.slots.is_empty() { 0. } else { 2. },
             "now" => [212., 160., 160., it, it][self.tight as usize],
-            "ai" => { let n = a.accounts.len().max(1) as f32; n * (it - 14.) + (n - 1.) * 6. + 20. }
+            "ai" => { let n = a.bar_accounts().len().max(1) as f32; n * (it - 14.) + (n - 1.) * 6. + 20. }
             "monitor" => 2. * (it - 14.) + 6. + 20.,
             "clip" | "deck" | "notes" => it,
             "foot" | "discord" | "lueur" | "time" if self.tight > 1 => it,
@@ -136,7 +136,7 @@ impl Bar<'_, '_> {
                 self.base(id, b, Act::Open(Panel::Ai), &self.ai_tip(), true);
                 let d = self.it - 14.;
                 if a.accounts.is_empty() { self.ui.c.icon(ic::SPARKLE, b.cx(), b.cy(), 19., t.muted); }
-                for (i, ac) in a.accounts.iter().enumerate() {
+                for (i, ac) in a.bar_accounts().iter().enumerate() {
                     let (cx, cy) = (b.x + 10. + d / 2. + i as f32 * (d + 6.), b.cy());
                     let left = 1. - ac.limits.iter().map(|l| l.used).fold(0., f32::max);
                     let v = self.ui.spring(key("air", i), if ac.error.is_empty() { left } else { 0. }, 12., 0.);
@@ -200,7 +200,7 @@ impl Bar<'_, '_> {
                 match a.crests.get(&f.team.id) { Some(i) => self.ui.c.image(i, k, 0., 1.), None => self.ui.c.icon(ic::SOCCER_BALL, k.cx(), k.cy(), 21., t.accent_ink) }
                 let tx = k.right() + 8.;
                 let w = b.right() - 8. - tx;
-                let top = match m.score { Some((x, y)) => if m.home { format!("{x} – {y}") } else { format!("{y} – {x}") }, None => m.opp_abbr.clone() };
+                let top = match m.score.filter(|_| !a.secret(m)) { Some((x, y)) => if m.home { format!("{x} – {y}") } else { format!("{y} – {x}") }, None => m.opp_abbr.clone() };
                 self.ui.c.text(&top, r(tx, b.cy() - 17., w, 18.), Font::Strong, 13., t.ink, Al::L);
                 self.ui.c.text(&crate::panels::when(a, m), r(tx, b.cy() + 0.5, w, 16.), if live { Font::Strong } else { Font::Text }, 11., if live { t.accent_ink } else { t.muted }, Al::L);
             }

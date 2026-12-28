@@ -1,4 +1,5 @@
 //! Panneaux. Chacun se dessine à partir de l'état et renvoie sa hauteur ; la fenêtre s'y adapte.
+mod ai;
 mod daily;
 mod more;
 mod settings;
@@ -12,7 +13,7 @@ use crate::ui::{icons as ic, *};
 pub const P: f32 = S4;
 
 pub fn width(p: &Panel) -> f32 {
-    match p { Panel::Start => 580., Panel::Settings => 560., Panel::Welcome => 460., Panel::Notes => 560., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
+    match p { Panel::Start => 580., Panel::Settings => 560., Panel::Welcome | Panel::Chat => 460., Panel::Notes => 560., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
 }
 /// `h` : hauteur connue (celle de l'image d'avant). Renvoie la vraie.
 pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
@@ -30,6 +31,7 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Agenda => daily::agenda(ui, a, c),
         Panel::Sound => system::sound(ui, a, c),
         Panel::Net => system::net(ui, a, c),
+        Panel::Chat => ai::chat(ui, a, c),
         Panel::Bluetooth => system::bluetooth(ui, a, c),
         Panel::Screens => system::screens(ui, a, c),
         Panel::Time => system::time(ui, a, c),
@@ -39,7 +41,7 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Clip => daily::clip(ui, a, c),
         Panel::System => system::system(ui, a, c),
         Panel::Monitor => system::monitor(ui, a, c),
-        Panel::Ai => system::ai(ui, a, c),
+        Panel::Ai => ai::ai(ui, a, c),
         Panel::Lueur => more::lueur(ui, a, c),
         Panel::Foot => more::foot(ui, a, c),
         Panel::Deck => more::deck(ui, a, c),

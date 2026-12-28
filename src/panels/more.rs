@@ -93,7 +93,8 @@ pub fn foot(ui: &mut Ui, a: &App, c: R) -> f32 {
             crest(ui, a, "", &m.opp_abbr, them);
             for (k, n) in [(us, &f.team.name), (them, &m.opp)] { ui.c.text(n, r(k.cx() - 56., b.y + 82., 112., 18.), Font::Strong, 12.5, t.ink, Al::M); }
             let mid = r(b.cx() - 60., b.y + 32., 120., 30.);
-            match m.score { Some((x, z)) => ui.c.text(&if m.home { format!("{x} – {z}") } else { format!("{z} – {x}") }, mid, Font::Title, 25., t.ink, Al::M), None => ui.c.text("contre", mid, Font::Text, 13., t.muted, Al::M) }
+            if a.secret(m) { ui.button(r(mid.cx() - 50., mid.y, 100., 30.), "Voir le score", None, Kind::Soft, Act::Score(m.id.clone())); }
+            else { match m.score { Some((x, z)) => ui.c.text(&if m.home { format!("{x} – {z}") } else { format!("{z} – {x}") }, mid, Font::Title, 25., t.ink, Al::M), None => ui.c.text("contre", mid, Font::Text, 13., t.muted, Al::M) } }
             ui.c.text(&cap(&when(a, m)), r(mid.x - 10., mid.bottom(), 140., 18.), Font::Strong, 12.5, if m.state == State::Live { t.accent_ink } else { t.muted }, Al::M);
             y += 116. + S2;
         }
@@ -108,13 +109,15 @@ pub fn foot(ui: &mut Ui, a: &App, c: R) -> f32 {
         for (m, past) in l {
             let b = r(c.x + 2., y, c.w - 4., 28.);
             ui.text(&format!("{} {}", if m.home { "contre" } else { "chez" }, m.opp), r(b.x, b.y, b.w - 130., b.h), Font::Text, 13.5, t.ink);
-            let s = match (past, m.score) { (true, Some((x, z))) => format!("{x} – {z}"), _ => when(a, m) };
-            let col = match m.score { Some((x, z)) if past && x > z => t.mint.mix(t.ink, 0.4), Some((x, z)) if past && x < z => t.danger, _ => t.muted };
+            let hide = a.secret(m);
+            if hide { ui.hit_tip(b, Act::Score(m.id.clone()), "Voir le score"); }
+            let s = match (past, m.score) { (true, Some(_)) if hide => "Voir le score".into(), (true, Some((x, z))) => format!("{x} – {z}"), _ => when(a, m) };
+            let col = match m.score.filter(|_| !hide) { Some((x, z)) if past && x > z => t.mint.mix(t.ink, 0.4), Some((x, z)) if past && x < z => t.danger, _ => t.muted };
             ui.c.text(&s, r(b.right() - 130., b.y, 130., b.h), Font::Strong, 13., col, Al::R);
             y += 28.;
         }
-        // classement : l'équipe et ses voisines
-        if let Some(i) = f.table.iter().position(|x| x.id == f.team.id) {
+        // classement : l'équipe et ses voisines ; lui aussi donnerait le résultat
+        if let Some(i) = f.table.iter().filter(|_| !f.past.first().is_some_and(|m| a.secret(m))).collect::<Vec<_>>().iter().position(|x| x.id == f.team.id) {
             y = ui.section(c.x, y + S2, c.w, "Classement");
             let from = i.saturating_sub(2).min(f.table.len().saturating_sub(5));
             for x in &f.table[from..(from + 5).min(f.table.len())] {
@@ -133,6 +136,14 @@ pub fn foot(ui: &mut Ui, a: &App, c: R) -> f32 {
     }
     if a.cfg.teams.is_empty() { ui.empty(r(c.x, y, c.w, 110.), ic::SOCCER_BALL, "Aucune équipe suivie", "Cherche la tienne juste en dessous"); y += 118.; }
     else if a.foot.is_empty() { ui.text("Lecture des matchs…", r(c.x, y, c.w, 30.), Font::Text, 13.5, t.muted); y += 38.; }
+    if !a.cfg.teams.is_empty() {
+        let b = r(c.x, y, c.w, 46.);
+        ui.card(b);
+        ui.text("Cacher les scores", r(b.x + S4, b.y, b.w - 90., b.h), Font::Strong, 13.5, t.ink);
+        let on = a.cfg.no_spoil;
+        ui.toggle(b.right() - S3, b.cy(), on, "no_spoil", Act::Set("no_spoil", if on { "non" } else { "oui" }.into()));
+        y += 46. + S2;
+    }
     if a.cfg.teams.len() < 2 {
         ui.field(r(c.x, y, c.w, 40.), Some(ic::MAGNIFYING_GLASS), &a.team, a.focus == Some(Field::Team), "Suivre une équipe, puis Entrée", Field::Team);
         y += 40.;

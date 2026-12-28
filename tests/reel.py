@@ -20,7 +20,15 @@ CFG = {'mode': 'clair', 'notes': str(OUT / 'notes'), 'replace': True, 'tiles': [
     {'type': 'folder', 'id': 'outils', 'name': 'Outils', 'color': '#3478f6', 'apps': [PIN('Terminal', W + r'\System32\cmd.exe'), PIN('Regedit', W + r'\regedit.exe')]},
     PIN('Explorateur', W + r'\explorer.exe'), PIN('WordPad', W + r'\System32\charmap.exe')]}
 (DIR / 'reglages.json').write_text(json.dumps(CFG), encoding='utf8')
-(OUT / 'faux').mkdir(exist_ok=True); (OUT / 'faux' / 'claude.cmd').write_text('@echo {"is_error":false,"result":"# Au clair"}\r\n')
+(OUT / 'faux').mkdir(exist_ok=True); (OUT / 'faux' / 'claude.cmd').write_text(f'@"{sys.executable}" "%~dp0claude.py" %*\r\n')
+(OUT / 'faux' / 'claude.py').write_text("""import json, sys
+q = sys.stdin.read(); say = lambda v: print(json.dumps(v), flush=True)
+if 'stream-json' in sys.argv:
+    say({'type': 'system', 'session_id': 's1'})
+    for w in ('Bien ', 'reçu : ', q, ' --resume' if '--resume' in sys.argv else ''): say({'type': 'stream_event', 'event': {'delta': {'text': w}}})
+    say({'type': 'result', 'is_error': False, 'result': 'x'})
+else: say({'is_error': False, 'result': '# Au clair'})
+""", encoding='utf8')
 ENV = {**os.environ, 'PATH': str(OUT / 'faux') + ';' + os.environ['PATH'], 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)}
 bad = []
 
@@ -260,6 +268,16 @@ decks = lambda: len(json.loads((DIR / 'reglages.json').read_text(encoding='utf8'
 click(zone('Open(Deck)', 'barre')); time.sleep(0.4); click(zone('Deck("r1")', 'panneau'), right=True); click(zone('DeckDel("r1")', 'panneau')); close()
 check('raccourci supprimé', until(lambda: decks() == 1, 4), decks()); shot('51-annuler')
 click(zone('Restore', 'barre')); check('suppression annulée', until(lambda: decks() == 2, 4), decks())
+# petit chat (faux Claude) : deux questions, la seconde reprend la discussion
+click(zone('Open(Ai)', 'barre')); time.sleep(0.4); click(zone('Open(Chat)', 'panneau')); text('salut'); key(13); check('chat : réponse', until(lambda: zone('ChatCopy(1)', 'panneau'), 10)); time.sleep(1.5)
+text('encore'); key(13); check('chat : la suite', until(lambda: zone('ChatCopy(3)', 'panneau'), 10)); time.sleep(1); shot('63-chat'); click(zone('ChatCopy(3)', 'panneau')); close()
+clip = subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard'], capture_output=True, text=True).stdout.strip(); check('chat : copié, discussion reprise', 'encore' in clip and clip.endswith('--resume'), clip)
+# sauvegarde : enregistrer, changer le fichier, le reprendre
+SAVE = OUT / 'sauvegarde.json'; conf = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))
+def settings(act): click(zone('Open(Start)', 'barre')); click(zone('Open(Settings)', 'panneau')); click(zone('Tab(2)', 'panneau')); click(zone(act, 'panneau')); time.sleep(2.5); key(17, 65); text(str(SAVE)); time.sleep(0.4); shot('64-' + act); key(13)
+settings('Export'); check('sauvegarde enregistrée', until(SAVE.exists, 6)); time.sleep(0.5)
+v = json.loads(SAVE.read_text(encoding='utf8')); v['fichiers']['reglages.json']['seconds'] = True; v['fichiers']['taches.json'][0]['text'] = 'Reprise'; SAVE.write_text(json.dumps(v), encoding='utf8'); close()
+settings('Import'); check('sauvegarde reprise', until(lambda: conf()['seconds'] and conf()['replace'] and 'Reprise' in (DIR / 'taches.json').read_text(encoding='utf8'), 6), conf()); close(); time.sleep(1)
 # renommer une app
 click(app(), right=True); click(zone('NameApp', 'panneau')); text('Lettres'); shot('47-renommer'); key(13); time.sleep(1.2)
 names = json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['names']; check('app renommée', any(k.endswith('charmap.exe') and v == 'Lettres' for k, v in names.items()), names)
@@ -307,6 +325,31 @@ new = json.loads((DATA / 'AyBar 2' / 'reglages.json').read_text(encoding='utf8')
 check('note rapide et playlists reprises', (OUT / 'notes' / "Note d'AyBar 1.md").exists() and new['playlists'] == [{'name': 'Route', 'uri': 'spotify:playlist:71Mkd9dYKJv7Dc25aZnzNc'}], new['playlists'])
 check('apps reprises, original intact', len(new['pins']) == 2 and 'notes' in new['tiles'] and v1.read_bytes() == was, new)
 click(zone('Open(Agenda)', 'barre'), right=True); click(zone('Quit', 'panneau')); check('accueil : quitter', until(lambda: p.poll() is not None, 5)); p.kill() if p.poll() is None else None
+# installer, se mettre à jour (fausse version), redémarrer, désinstaller
+import hashlib, winreg
+HOME = Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'AyBar 2'; INST = HOME / 'AyBar 2.exe'; LNK = DATA / r'Microsoft\Windows\Start Menu\Programs\AyBar 2.lnk'; LNK.parent.mkdir(parents=True, exist_ok=True)
+newer = EXE.read_bytes() + b'\0' * 64; sha = hashlib.sha256(newer).hexdigest()
+class Maj(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        b = newer if self.path == '/exe' else json.dumps([{'tag_name': 'v9.0.0', 'draft': False, 'assets': [{'name': 'AyBar-2.exe', 'browser_download_url': f'http://127.0.0.1:{maj.server_port}/exe', 'digest': 'sha256:' + sha}]}]).encode()
+        self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+maj = ThreadingHTTPServer(('127.0.0.1', 0), Maj); threading.Thread(target=maj.serve_forever, daemon=True).start()
+def key_there():
+    try: winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Uninstall\AyBar 2')); return True
+    except OSError: return False
+def running():
+    for q in psutil.process_iter(['exe', 'cmdline']):
+        if (q.info['exe'] or '').lower() == str(INST).lower() and '--garde' not in (q.info['cmdline'] or []): return q.pid
+def options(): click(zone('Open(Start)', 'barre')); click(zone('Open(Settings)', 'panneau')); click(zone('Tab(2)', 'panneau'))
+ZONES.unlink(missing_ok=True); p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(DATA), 'AYBAR_DIR': str(DATA / 'AyBar 2'), 'AYBAR_MAJ': f'http://127.0.0.1:{maj.server_port}/'})
+until(lambda: ZONES.exists() and zone('Open(Start)', 'barre'), 15); time.sleep(1.5); options(); shot('65-installer'); click(zone('Install', 'panneau'))
+one = until(running, 10); check('installé et relancé', one and p.poll() is not None and LNK.exists() and key_there(), (one, LNK.exists(), key_there()))
+check('mise à jour téléchargée et vérifiée', until(lambda: hashlib.sha256(INST.read_bytes()).hexdigest() == sha, 25)); time.sleep(1.5); options(); time.sleep(0.4); shot('66-mise-a-jour'); z = zone('Relaunch', 'panneau'); z and click(z)
+two = until(lambda: (q := running()) and q != one and q, 12); check('redémarré sur la nouvelle version', two, (one, two)); time.sleep(3)
+check('ancien fichier effacé', not (HOME / 'ancien.exe').exists())
+subprocess.run([str(INST), '--desinstaller', '--sans-question'], env={**os.environ, 'APPDATA': str(DATA)}); check('désinstallé', until(lambda: not running() and not HOME.exists() and not LNK.exists() and not key_there(), 15), (running(), HOME.exists(), LNK.exists(), key_there()))
+check('réglages gardés', (DATA / 'AyBar 2' / 'reglages.json').exists())
 ico.kill()
 used = json.loads((DIR / 'temps.json').read_text(encoding='utf8'))['days']; day = next(iter(used.values()), {})
 check('temps d\'écran compté', sum(day.get('apps', {}).values()) >= 30 and sum(day['hours']) == sum(day['apps'].values()), used)

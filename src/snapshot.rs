@@ -75,8 +75,8 @@ pub fn demo(real: bool) -> App {
     a.todos = vec![td(1, "Rendre le livre à la bibliothèque", Some(d.add(-1)), None), td(2, "Dentiste", Some(d.add(1)), Some(900)), td(3, "Appeler mamie", Some(d), Some(1080)), td(4, "Trier les photos", None, None)];
     a.weather = Some(Weather { temp: 7., feels: 4., code: 2, day: true, hours: (15..21).map(|h| (h, 8. - (h as f32 - 15.) * 0.7, [2, 3, 61, 61, 3, 1][h as usize - 15])).collect(), days: vec![] });
     a.cfg.city = Some(City { name: "Lyon".into(), lat: 45.7, lon: 4.8 });
-    let lim = |l: &str, u, rs, sp| Limit { label: l.into(), used: u, reset: rs, span: sp };
-    a.accounts = vec![Account { name: "Perso".into(), plan: "Max 5x".into(), limits: vec![lim("Session", 0.42, 7800, 18000), lim("Semaine", 0.71, 190000, 604800)], error: String::new() }, Account { name: "Compte 2".into(), plan: "Pro".into(), limits: vec![lim("Session", 0.08, 15000, 18000), lim("Semaine", 0.93, 86400 * 3, 604800)], error: String::new() }];
+    let lim = |l: &str, u, rs, sp| Limit { label: l.into(), used: u, reset: rs, span: sp, idle: false };
+    a.accounts = vec![Account { dir: "a".into(), name: "Perso".into(), plan: "Max 5x".into(), limits: vec![lim("Session", 0.42, 7800, 18000), lim("Semaine", 0.71, 190000, 604800)], error: String::new() }, Account { dir: "b".into(), name: "Compte 2".into(), plan: "Pro".into(), limits: vec![lim("Session", 0.08, 15000, 18000), lim("Semaine", 0.93, 86400 * 3, 604800)], error: String::new() }];
     a.clips = Some(vec![Clip::Text("https://github.com/aymanmechal/AyBar".into()), Clip::Text("On se retrouve à 20 h devant le cinéma, je prends les places et tu ramènes à manger pour tout le monde ?".into()), Clip::Text("#FF6B45".into())]);
     a.index = ["Audacity", "Bloc-notes", "Calculatrice", "Discord", "Everything", "Explorateur de fichiers", "Figma", "Google Chrome", "OBS Studio", "Paint", "Paramètres", "Spotify", "Steam", "Terminal", "Visual Studio Code"].iter().map(|n| (n.to_string(), format!("x:{n}"))).collect();
     a.tray = (0..6).map(|i| { let c = FOLDERS[i * 3].0.to_le_bytes(); (format!("t{i}"), format!("App {i}"), Img::new(1, 1, vec![c[0], c[1], c[2], 255])) }).collect();
@@ -153,6 +153,8 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.panel(&format!("{mode}-reseau"), &mut a, Panel::Net, None);
         a.bts = Some(vec![crate::sys::bt::Device { id: "a".into(), name: "AirPods Pro".into(), on: true }, crate::sys::bt::Device { id: "b".into(), name: "Enceinte salon".into(), on: false }]);
         s.panel(&format!("{mode}-bluetooth"), &mut a, Panel::Bluetooth, None);
+        a.chat = vec![(true, "C'est quoi la différence entre un SSD et un disque dur ?".into()), (false, "Un SSD n'a aucune pièce qui bouge : il est bien plus rapide et silencieux. Un disque dur coûte moins cher pour stocker beaucoup.".into())];
+        s.panel(&format!("{mode}-chat"), &mut a, Panel::Chat, None);
         s.panel(&format!("{mode}-son"), &mut a, Panel::Sound, None);
         a.audio.name = name;
         s.panel(&format!("{mode}-ecrans"), &mut a, Panel::Screens, None);

@@ -7,13 +7,13 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Démarrer** | Démarrer, Recherche, Everything, Calculatrice, questions à l'IA de Google, Corbeille, bouton Réglages, alimentation |
 | **Apps** | Apps, dossiers, aperçus |
 | **En ce moment** | En ce moment, Musique, playlists Spotify, Minuteur, Chronomètre, Focus, Réveils (aube sur les LED de Lueur, arrêt en deux temps, sortie de veille), Tâches, Notes rapides (une tâche sans date) |
-| **Limites d'IA** | Claude |
+| **Limites d'IA** | Claude : plusieurs comptes, petit chat, relance de la session |
 | **Ressources** | Processeur, Mémoire, Carte graphique, Disques, Apps gourmandes, Boost |
 | **Presse-papiers** | Presse-papiers, Extraits |
 | **Temps d'écran** | Temps d'écran |
 | **Système** | Système, Icônes cachées, Son, Micro, Réseau (et test de débit), Batterie, Thème, Notifications, Rester éveillé, Capture d'écran, Bluetooth, AirPods, Luminosité, Mode cinéma, Langue du clavier |
 | **Horloge** | Horloge, Agenda (iCloud avec les anniversaires des contacts, liens .ics), Météo |
-| **Foot** | Foot |
+| **Foot** | Foot, scores cachés si tu veux |
 | **Raccourcis** | Raccourcis (deck) |
 | **Notes** | Notes : chaque note est un fichier .md du dossier choisi, chaque dessin un .png du leur |
 | **Discord** | Discord (vocal ; les messages non lus restent sur l'icône de l'app) |
@@ -30,14 +30,11 @@ Supprimer une app, un dossier, une tâche, un réveil, un calendrier, une équip
 
 Clic droit sur une app : fenêtre privée (navigateurs), fichiers récents, renommer. Ctrl+clic : fenêtre suivante. Maj+clic : nouvelle fenêtre.
 
-## Pas encore repris
+Réglages → Comportement : installer AyBar, mises à jour, sauvegarde (réglages, tâches et réveils ; jamais un mot de passe).
 
-| AyBar 1 | Prévu |
-|---|---|
-| ChatGPT, Cursor | dans Limites d'IA, si l'un des deux est installé |
-| Claude : compte affiché seul, relance de la session, mini chat | dans Limites d'IA |
-| Foot : sans spoiler | dans Foot |
-| Sauvegarde : exporter et importer | dans Réglages |
+## Pas repris, faute d'usage
+
+**ChatGPT (Codex) et Cursor** dans Limites d'IA : aucun des deux n'est installé sur le PC d'Ayman.
 
 ## Retiré exprès
 

@@ -24,7 +24,7 @@ thread_local! {
     static Q: RefCell<Vec<Ev>> = const { RefCell::new(vec![]) };
     static SHELL: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((0, 0)) };
 }
-fn push(e: Ev) { Q.with_borrow_mut(|q| q.push(e)); }
+pub fn push(e: Ev) { Q.with_borrow_mut(|q| q.push(e)); }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let id = h.0 as isize;
@@ -307,6 +307,9 @@ pub fn run(try_only: bool) -> Result<()> {
         for (a, b) in [(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND), (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND), (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND), (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE), (EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE), (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED)] {
             SetWinEventHook(a, b, None, Some(seen), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         }
+        let door = crate::sys::install::door()?;
+        let _ = ResetEvent(door);
+        crate::sys::install::tidy();
         let mut core = Core::new(hub, try_only)?;
         let timer = CreateWaitableTimerExW(None, None, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS.0)?;
         log(&format!("AyBar {} lancé, {} écran(s)", env!("CARGO_PKG_VERSION"), core.bars.len()));
@@ -317,7 +320,8 @@ pub fn run(try_only: bool) -> Result<()> {
             let wait = if busy { 8 } else { core.sleep() };
             let due = -(wait as i64 * 10_000).max(1);
             let _ = SetWaitableTimer(timer, &due, 0, None, None, false);
-            MsgWaitForMultipleObjectsEx(Some(&[timer]), INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            MsgWaitForMultipleObjectsEx(Some(&[timer, door]), INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            if WaitForSingleObject(door, 0) == WAIT_OBJECT_0 { core.end(); return Ok(()); }
             while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() { let _ = TranslateMessage(&m); DispatchMessageW(&m); }
             for e in Q.with_borrow_mut(std::mem::take) { if !core.event(e) { core.end(); return Ok(()); } }
             core.tick();

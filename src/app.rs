@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Deck, DeckEdit(String), Calendars, Discord, Notes, Sound, Net, Bluetooth, Screens, Time, Settings, Welcome, /// Renommer une app : clé et nom d'origine.
+pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Deck, DeckEdit(String), Calendars, Discord, Notes, Sound, Net, Bluetooth, Chat, Screens, Time, Settings, Welcome, /// Renommer une app : clé et nom d'origine.
     Name(String, String), Menu(Vec<Item>) }
 /// Ligne de menu : icône, texte, action. `Act::None` : titre.
 #[derive(Clone, Debug, PartialEq)]
@@ -18,7 +18,7 @@ pub struct Item { pub icon: char, pub label: String, pub act: Act, pub danger: b
 pub enum Sl { Volume, Mic, Hue, Ink, Seek, Glow, Mixer(usize), Voice(usize), Dim, Light(usize) }
 impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Ink => 5, Sl::Seek => 6, Sl::Glow => 3, Sl::Mixer(i) => 10 + i, Sl::Voice(i) => 100 + i, Sl::Dim => 4, Sl::Light(i) => 200 + i } } }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Field { Search, Todo, City, Name, Team, DeckName, DeckValue, Plan, User, Pass, Feed, ClientId, ClientSecret, Note, NoteTitle }
+pub enum Field { Search, Todo, City, Name, Team, DeckName, DeckValue, Plan, User, Pass, Feed, ClientId, ClientSecret, Note, NoteTitle, Chat }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
@@ -32,7 +32,7 @@ pub enum Act {
     CloseApp(String), KillApp(String), KillAsk(String), Window(isize), CloseWindow(isize),
     Result(usize), Tab(usize),
     Media(i32), Mute, MicMute, MixMute(usize),
-    Timer(u32), Chrono, TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), AlarmSure(usize), AlarmWake(usize), Focus25, Bt(String, bool), Restore, Playlist(usize), PlaylistAdd, SpeedTest, PlaylistDel(usize),
+    Timer(u32), Chrono, TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), AlarmSure(usize), AlarmWake(usize), Focus25, Bt(String, bool), Ai(PathBuf), AiFirst(PathBuf), AiHide(PathBuf), AiShow, AiLogin(PathBuf), AiAdd, ChatStop, ChatNew, ChatCopy(usize), Score(String), Export, Import, Install, Update, Relaunch, Restore, Playlist(usize), PlaylistAdd, SpeedTest, PlaylistDel(usize),
     Todo(u64), TodoDel(u64),
     Month(i32), Day(Day),
     Clip(usize), ClipClear, Kill(u32),
@@ -78,10 +78,11 @@ pub struct Proc { pub pid: u32, pub name: String, pub path: String, pub ram: f64
 #[derive(Clone, Default, Debug)]
 pub struct Weather { pub temp: f32, pub feels: f32, pub code: u32, pub day: bool, pub hours: Vec<(u32, f32, u32)>, pub days: Vec<(Day, f32, f32, u32)> }
 #[derive(Clone, Default, Debug, PartialEq)]
-pub struct Account { pub name: String, pub plan: String, pub limits: Vec<Limit>, pub error: String }
+pub struct Account { pub dir: PathBuf, pub name: String, pub plan: String, pub limits: Vec<Limit>, pub error: String }
 /// Limite d'IA : libellé, part utilisée (0 à 1), secondes avant la remise à zéro et durée totale de la période.
 #[derive(Clone, Default, Debug, PartialEq)]
-pub struct Limit { pub label: String, pub used: f32, pub reset: i64, pub span: i64 }
+pub struct Limit { pub label: String, pub used: f32, pub reset: i64, pub span: i64, /// Aucune période en cours : la prochaine commence au premier message.
+    pub idle: bool }
 #[derive(Clone)]
 pub enum Clip { Text(String), Image(Rc<Img>) }
 
@@ -129,6 +130,11 @@ pub struct App {
     pub search: Edit, pub found: Vec<Found>, pub sel: usize, pub no_everything: bool,
     pub todo: Edit, pub city: Edit, pub rename: Edit, pub focus: Option<Field>,
     pub month: Day, pub day: Day,
+    /// Petit chat : à moi ou à Claude, et le texte. `chat_with` : son compte.
+    pub chat: Vec<(bool, String)>, pub chat_busy: bool, pub chat_id: String, pub chat_with: PathBuf, pub chat_text: Edit, pub chat_error: String, /// Compte en cours de connexion dans le navigateur.
+    pub ai_login: Option<PathBuf>, /// Match dont on a demandé le score.
+    pub score: Vec<String>, pub saved: Option<String>, /// Installé à sa place ; état des mises à jour ; version prête, au prochain démarrage.
+    pub installed: bool, pub update: String, pub ready: Option<String>,
     /// Appareils Bluetooth ; `bt_busy` : celui qui change.
     pub bts: Option<Vec<crate::sys::bt::Device>>, pub bt_busy: Option<String>, /// Le réveil attend « Je suis levé ».
     pub sure: bool,
@@ -172,7 +178,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, pick: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            focus: None, month: Default::default(), day: Default::default(), bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
+            focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }
@@ -233,6 +239,10 @@ impl App {
         let l = self.topics();
         match self.pick { Some((t, until)) if self.clock < until && l.contains(&t) && !matches!(l[0], Topic::Ring | Topic::Undo | Topic::Volume) => t, _ => l[0] }
     }
+    /// Comptes montrés dans la barre.
+    pub fn bar_accounts(&self) -> &[Account] { if self.cfg.ai_solo { &self.accounts[..self.accounts.len().min(1)] } else { &self.accounts } }
+    /// Score caché tant qu'on ne l'a pas demandé.
+    pub fn secret(&self, m: &crate::core::foot::Match) -> bool { self.cfg.no_spoil && m.score.is_some() && !self.score.contains(&m.id) }
     pub fn greet(&self) -> &'static str { match self.now.min / 60 { 5..=17 => "Bonjour", _ => "Bonsoir" } }
 }
 pub fn clock(s: u32) -> String { if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) } }

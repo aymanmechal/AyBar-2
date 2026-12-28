@@ -10,12 +10,13 @@ pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: 
     note_at: Option<Instant>, busy: bool, told: Vec<String>, /// Aube : ce que Lueur montre, et jusqu'à quand la garder après l'arrêt (secondes Unix).
     dawn: Option<(u32, f32)>, hold: i64, /// Réveil qui sonne, et rappel « dans 5 min ».
     awake: Option<Alarm>, later: Option<(String, Instant)>, /// Limites d'IA déjà signalées : compte, limite, heure de remise à zéro.
-    warned: Vec<(String, String, i64)>, /// PC gardé éveillé pour un réveil ; minuterie qui l'en sort, et son heure.
+    warned: Vec<(String, String, i64)>, /// Sessions relancées : compte et heure.
+    woke: Vec<(std::path::PathBuf, i64)>, /// PC gardé éveillé pour un réveil ; minuterie qui l'en sort, et son heure.
     pub(super) stay: bool, waker: Option<(i64, shell::Waker)>, pub(super) ears: crate::core::pods::Ears, listen: Option<Arc<std::sync::atomic::AtomicBool>> }
 pub(super) fn speeds_file() -> std::path::PathBuf { config::dir().join("debits.json") }
 pub(super) fn alarms_file() -> std::path::PathBuf { config::dir().join("reveils.json") }
 fn shot(p: &Paint) -> Rc<Img> { Img::new(p.w as u32, p.h as u32, p.bgra()) }
-impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), note_at: None, busy: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![], stay: false, waker: None, ears: Default::default(), listen: None } } }
+impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), note_at: None, busy: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![], woke: vec![], stay: false, waker: None, ears: Default::default(), listen: None } } }
 
 impl Core {
     fn has(&self, t: &str) -> bool { self.a.cfg.uses(t) }
@@ -112,6 +113,7 @@ impl Core {
     pub(super) fn end_dawn(&self) { if self.more.dawn.is_some() { lueur::send(&lueur::Cmd::Dawn(None)); } }
     /// Prévient une fois par période quand une limite d'IA est presque atteinte.
     pub(super) fn limits(&mut self) {
+        self.chain();
         let max = self.a.cfg.ai_alert as f32 / 100.;
         if max == 0. { return; }
         for x in &self.a.accounts {
@@ -125,6 +127,16 @@ impl Core {
         }
         let now = unix();
         self.more.warned.retain(|w| w.2 > now - 1800);
+    }
+    /// Session de 5 h terminée : un mot à Claude démarre la suivante. Un essai toutes les 20 minutes par compte, au plus.
+    pub(super) fn chain(&mut self) {
+        if !self.a.cfg.ai_chain { return; }
+        let now = unix();
+        self.more.woke.retain(|w| now - w.1 < 1200);
+        let l: Vec<_> = self.a.accounts.iter().filter(|a| a.error.is_empty() && a.limits.first().is_some_and(|l| l.label == "Session" && l.idle) && !self.more.woke.iter().any(|w| w.0 == a.dir)).map(|a| a.dir.clone()).collect();
+        if l.is_empty() { return; }
+        self.more.woke.extend(l.iter().map(|d| (d.clone(), now)));
+        crate::sys::worker::wake(&self.work, l, self.a.cfg.claude.clone());
     }
     pub(super) fn speed(&mut self, e: crate::sys::speed::Event) {
         use crate::sys::speed::*;
@@ -349,6 +361,8 @@ impl Core {
             Act::NoteNew => self.note(notes::Ask::New(self.a.cfg.notes_dir())),
             Act::NoteBack => { self.flush_note(); (self.a.note, self.a.paint, self.a.paint_img) = (None, None, None); self.a.focus = None; self.note(self.all_notes()); }
             Act::NoteDel(p) => { (self.a.note, self.a.paint, self.a.paint_img) = (None, None, None); self.a.note_dirty = false; self.more.note_at = None; self.a.focus = None; self.note(notes::Ask::Delete(p)); self.note(self.all_notes()); }
+            a @ (Act::Ai(_) | Act::AiFirst(_) | Act::AiHide(_) | Act::AiShow | Act::AiLogin(_) | Act::AiAdd | Act::ChatStop | Act::ChatNew | Act::ChatCopy(_) | Act::Export | Act::Import | Act::Install | Act::Update | Act::Relaunch) => self.ai(a, from, bar),
+            Act::Score(id) => self.a.score.push(id),
             Act::Snooze => { if let Some(s) = self.a.ring.clone() { self.more.later = Some((s, Instant::now() + Duration::from_secs(300))); } let sure = self.more.awake.as_ref().is_some_and(|a| a.sure); self.end_ring(); if let Some(a) = &mut self.more.awake { a.sure = sure; } }
             Act::Alarm(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.on = !a.on; a.rung = None; } self.save_alarms(); }
             Act::AlarmDawn(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.dawn = match a.dawn { 0 => 20, 20 => 40, _ => 0 }; } self.save_alarms(); }
@@ -370,7 +384,7 @@ impl Core {
             },
             Act::SpeedTest => if self.a.speed.take().is_some() { crate::sys::speed::stop(); } else { (self.a.speed, self.a.speed_bad) = (Some(Default::default()), false); crate::sys::worker::speed(&self.work); },
             Act::PlaylistDel(i) => { if i < self.a.cfg.playlists.len() { self.a.cfg.playlists.remove(i); } self.save(); self.close(); }
-            Act::NoteClear => { if let Some(n) = self.a.note.as_ref().filter(|_| !self.a.note_busy && !self.a.note_text.text.trim().is_empty()) { let a = notes::Ask::Clear(n.path.clone(), self.a.note_text.text.clone()); self.a.note_error.clear(); self.a.note_busy = true; self.flush_note(); self.note(a); } }
+            Act::NoteClear => { if let Some(n) = self.a.note.as_ref().filter(|_| !self.a.note_busy && !self.a.note_text.text.trim().is_empty()) { let a = notes::Ask::Clear(n.path.clone(), self.a.note_text.text.clone(), self.main_account()); self.a.note_error.clear(); self.a.note_busy = true; self.flush_note(); self.note(a); } }
             Act::NoteDraw => { let n = format!("Dessin du {}", self.a.now.day.long()); self.note(notes::Ask::Draw(self.a.cfg.draw_dir(), n)); }
             Act::Tool(t) => self.a.pen.tool = t,
             Act::Ink(c) => self.ink(c),
