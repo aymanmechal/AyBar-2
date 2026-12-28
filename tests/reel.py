@@ -394,7 +394,7 @@ check('limite à 85 % : avis dans la barre', until(lambda: zone('NoticeOff', 'ba
 click(zone('Close', 'panneau')); check('accueil refermé', until(lambda: not panel(), 3)); shot('46-au-dessus')
 new = json.loads((DATA / 'AyBar 2' / 'reglages.json').read_text(encoding='utf8'))
 check('note rapide et playlists reprises', (OUT / 'notes' / "Note d'AyBar 1.md").exists() and new['playlists'] == [{'name': 'Route', 'uri': 'spotify:playlist:71Mkd9dYKJv7Dc25aZnzNc'}], new['playlists'])
-check('apps reprises, original intact', [x['name'] for x in new['pins']][:2] == ['Outils', 'Explorateur'] and 'Caracteres' in [x['name'] for x in new['pins']] and 'notes' in new['tiles'] and v1.read_bytes() == was, new)
+check('apps reprises, original intact', [x['name'] for x in new['pins']][:3] == ['Caracteres', 'Explorateur', 'Outils'] and 'notes' in new['tiles'] and v1.read_bytes() == was, new)
 click(zone('Open(Agenda)', 'barre'), right=True); click(zone('Quit', 'panneau')); check('accueil : quitter', until(lambda: p.poll() is not None, 5)); p.kill() if p.poll() is None else None
 # PC neuf, sans AyBar 1 : la barre se remplit toute seule et prend la place de celle de Windows
 NEUF = OUT / 'pc-neuf'; NEUF.mkdir(exist_ok=True); ZONES.unlink(missing_ok=True); F2 = NEUF / 'AyBar 2' / 'reglages.json'

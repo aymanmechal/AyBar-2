@@ -22,6 +22,10 @@ jobs:
       - run: cargo clippy --release --locked -- -D warnings
       - run: cargo test --locked
       - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AyBar-2
+          path: target/release/aybar.exe
       - name: Captures sans fenêtre
         run: ./target/release/aybar.exe --captures captures | Out-Host
       - name: Écran 1920x1080
@@ -39,12 +43,9 @@ jobs:
           path: |
             captures
             essai
-      - uses: actions/upload-artifact@v7
-        with:
-          name: AyBar-2
-          path: target/release/aybar.exe
-  ecrans:
+  ecrans: # tourne même si l'autre essai échoue
     needs: windows
+    if: ${{ !cancelled() }}
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
