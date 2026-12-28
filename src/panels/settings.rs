@@ -64,14 +64,14 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             y + vh + P
         }
         _ => {
-            let b = card(ui, y, 6);
+            let b = card(ui, y, 7);
             let l = [
-                ("replace", "Remplacer la barre de Windows", if a.v1 { "Quitte d'abord AyBar 1" } else { "Elle revient dès que tu quittes AyBar" }, g.replace), ("login", "Lancer au démarrage", "", g.login),
+                ("replace", "Remplacer la barre de Windows", if a.v1 { "Quitte d'abord AyBar 1" } else { "Elle revient dès que tu quittes AyBar" }, g.replace), ("winkey", "La touche Windows ouvre AyBar", if g.replace { "Win+1 à 9 : tes apps, dans l'ordre" } else { "Quand AyBar remplace la barre" }, g.winkey), ("login", "Lancer au démarrage", "", g.login),
                 ("screens", "Sur tous les écrans", "", g.all_screens), ("stretch", "S'étendre avec une fenêtre agrandie", "La barre prend toute la largeur", g.stretch),
                 ("autohide", "Masquer automatiquement", "Touche le bord de l'écran pour la revoir", g.autohide),
             ];
             for (i, (id, name, help, v)) in l.into_iter().enumerate() { let k = ui.setting(row(b, i), name, help, 40.); ui.toggle(k.right(), k.cy(), v, id, Act::Set(id, on(v))); }
-            let k = ui.setting(row(b, 5), "Ville pour la météo", "", 240.);
+            let k = ui.setting(row(b, 6), "Ville pour la météo", "", 240.);
             ui.field(r(k.x, k.cy() - 19., k.w, 38.), Some(ic::CLOUD_SUN), &a.city, a.focus == Some(Field::City), g.city.as_ref().map(|c| c.name.as_str()).unwrap_or("Ta ville"), Field::City);
             y = b.bottom() + S4;
             ui.text(concat!("AyBar ", env!("CARGO_PKG_VERSION")), r(c.x + 2., y, 200., 36.), Font::Text, 12.5, t.muted);

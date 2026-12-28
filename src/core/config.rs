@@ -47,6 +47,8 @@ pub struct Config {
     pub all_screens: bool,
     pub replace: bool,  // cache la barre de Windows
     pub login: bool,
+    /// La touche Windows ouvre AyBar, quand il remplace la barre.
+    pub winkey: bool,
     pub tiles: Vec<String>,
     pub pins: Vec<Pin>,
     pub city: Option<City>,
@@ -75,7 +77,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            replace: false, login: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false,
+            replace: false, login: false, winkey: true, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false,
         }
     }
 }

@@ -1,7 +1,7 @@
 //! Le chef d'orchestre : reçoit les événements et les messages des fils de fond, exécute les actions.
 use crate::app::*;
 use crate::core::{calc, config::{self, Folder, Pin, PinApp, TILES}, now::Topic, quick::quick, search::score};
-use crate::sys::{apps, clip::Raw, shell, windows as wins, worker::*};
+use crate::sys::{apps, clip::Raw, keys::Key, shell, windows as wins, worker::*};
 use crate::ui::{hsl, icons as ic, *};
 use crate::win::*;
 use crate::bar;
@@ -62,6 +62,7 @@ impl Core {
             shell::hide_taskbar();
             self.taskbar = Some(s);
             tray(&self.work);
+            keys(&self.work);
         } else if !want { if let Some(s) = self.taskbar.take() { shell::show_taskbar(s); } }
         if !want { self.a.cfg.replace = self.a.cfg.replace && (self.a.v1 || self.try_only); }
     }
@@ -97,6 +98,31 @@ impl Core {
             }
         }
         self.rewatch();
+    }
+    /// Pendant un jeu en plein écran, la touche Windows reste à Windows.
+    fn listen(&self) { crate::sys::keys::listen(self.taskbar.is_some() && self.a.cfg.winkey && !self.desk.in_front()); }
+    fn win_key(&mut self, k: Key) {
+        // l'écran où est la souris
+        let mut m = POINT::default();
+        unsafe { let _ = GetCursorPos(&mut m); }
+        let i = self.bars.iter().position(|b| m.x >= b.screen.left && m.x < b.screen.right && m.y >= b.screen.top && m.y < b.screen.bottom).unwrap_or(0);
+        let act = match k {
+            Key::Start => Act::Open(Panel::Start), Key::Tray => Act::Open(Panel::System), Key::Clock => Act::Open(Panel::Agenda),
+            Key::App(n, new) => match self.a.slots.get(n) {
+                Some(Slot::App { key, .. }) => { let key = key.clone(); self.close(); if new { self.launch(&key) } else { self.app(&key) } return; }
+                Some(Slot::Folder(f)) => Act::Open(Panel::Folder(f.id.clone())),
+                None => return,
+            },
+        };
+        let Act::Open(p) = &act else { return };
+        if self.pop.as_ref().is_some_and(|q| q.p == *p && !q.closing) { self.close(); return; }
+        let Some(b) = self.bars.get_mut(i) else { return };
+        (b.away, b.v.dirty) = (false, true);
+        // tuile retirée de la barre : au début
+        let x = b.v.hits.iter().find(|h| h.act == act).map_or(0., |h| h.r.cx());
+        let x = b.screen.left + (x * b.v.scale) as i32;
+        self.left = Some(Instant::now());
+        self.open(p.clone(), x, i);
     }
     fn rewatch(&mut self) {
         let p = self.pop.as_ref().filter(|p| !p.closing).map(|p| &p.p);
@@ -177,6 +203,7 @@ impl Core {
         let a = &mut self.a;
         let img = |x: Option<(u32, u32, Vec<u8>)>| x.map(|(w, h, p)| Img::new(w, h, p));
         match m {
+            Msg::Key(k) => self.win_key(k),
             Msg::Icon(p, i) => { a.icons.insert(p, img(i)); }
             Msg::Index(l) => { a.index = l; a.rebuild(); }
             Msg::Audio(x) => { if !a.audio.name.is_empty() && a.audio.name == x.name && (a.audio.vol != x.vol || a.audio.mute != x.mute) { a.vol_until = a.clock + 2.2; self.next = self.next.min(Instant::now() + Duration::from_millis(5)); }
@@ -419,7 +446,7 @@ impl Core {
         if let Some(q) = &mut self.pop { if !q.closing && q.bar == bar && !matches!(p, Panel::Menu(_)) && !matches!(q.p, Panel::Menu(_)) && q.x == x { q.p = p; q.v.c = None; q.v.m = Mem::default(); q.v.dirty = true; self.rewatch(); return; } }
         let Some(h) = create(w!("AyBar2"), WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) else { return };
         self.pop = Some(Pop { v: View::new(h, self.bars[bar].v.scale), p, x, bar, height: 320., closing: false, since: Instant::now() });
-        unsafe { let _ = ShowWindow(h, SW_SHOWNOACTIVATE); let _ = SetForegroundWindow(h); let _ = SetFocus(Some(h)); }
+        unsafe { let _ = ShowWindow(h, SW_SHOWNOACTIVATE); if !SetForegroundWindow(h).as_bool() { wins::show(h.0 as isize); } let _ = SetFocus(Some(h)); }
         self.rewatch();
         self.dirty();
     }
@@ -740,6 +767,7 @@ impl Core {
         match k {
             "mode" => c.mode = v, "accent" => { c.accent = v; self.wall_at = Instant::now(); self.next = Instant::now(); } "fx" => c.fx = v,
             "size" => { c.size = v; again = true; } "top" => { c.top = on; again = true; } "stretch" => { c.stretch = on; again = true; } "screens" => { c.all_screens = on; again = true; } "autohide" => { c.autohide = on; again = true; }
+            "winkey" => c.winkey = on,
             "login" => { c.login = on; shell::set_login(on); }
             "replace" => { if on && self.a.v1 { return; } c.replace = on; self.taskbar(); again = true; }
             "cinema" => c.cinema = on, "film" => { c.film = v; }

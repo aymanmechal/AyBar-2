@@ -9,6 +9,7 @@ pub mod discord;
 pub mod files;
 pub mod foot;
 pub mod http;
+pub mod keys;
 pub mod lueur;
 pub mod media;
 pub mod net;

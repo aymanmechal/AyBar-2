@@ -20,6 +20,8 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Lueur** | Lueur |
 | **Bureau** | Afficher le bureau |
 
+Touche Windows (quand AyBar remplace la barre) : seule, ou avec S ou Q, elle ouvre Démarrer ; avec 1 à 9, la case de ce rang ; avec B, Système ; avec Alt+D, l'horloge.
+
 Vue des tâches et Gestionnaire des tâches : clic droit sur la barre. Espace et Séparateur : la barre groupe seule ses tuiles.
 
 ## Pas encore repris

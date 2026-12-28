@@ -12,7 +12,7 @@ pub enum Msg {
     Icon(String, Option<Px>), Index(Vec<(String, String)>),
     Audio(Audio), Media(Option<Media>), Art(Option<Px>), Net(Net), Cpu(f32), Ram(f64, f64), Disks(Vec<(String, f64, f64)>), Procs(Vec<Proc>), Battery(Option<(u8, bool)>),
     City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), Files(String, Option<Vec<files::File>>), Tray(Vec<(String, String, Option<Px>)>), Badge(isize, Option<Px>),
-    Cal(cal::State), Voice(discord::State), Notes(notes::Out), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
+    Cal(cal::State), Voice(discord::State), Notes(notes::Out), Key(super::keys::Key), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
 }
 /// Demandes au fil « système ».
 pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), Device(String), Media(i32), Watch(Watch), ClipPut(String), ClipClear }
@@ -38,6 +38,9 @@ pub fn tray(w: &Work) {
         super::tray::Event::Badge(h, p) => Msg::Badge(h, p),
     })));
 }
+
+/// Touche Windows, tant qu'AyBar remplace la barre.
+pub fn keys(w: &Work) { let o = w.out.clone(); super::keys::start(move |k| o.send(Msg::Key(k))); }
 
 /// Batterie des AirPods : réponse quelques secondes plus tard.
 pub fn pods(w: &Work) { let o = w.out.clone(); devices::pods(move |p| o.send(Msg::Pods(p))); }
@@ -154,9 +157,12 @@ fn system(rx: Receiver<Ask>, o: Out) {
             if let Some(a) = art { o.send(Msg::Art(a.map(|x| (x.0, x.1, x.2)))); }
             if let Some(m) = diff(&mut lm, m) { o.send(Msg::Media(m)); }
         } else if n % 30 == 5 { player = media::Player::new(); }
-        o.send(Msg::Cpu(st.cpu()));
-        let (u, t) = stats::ram();
-        o.send(Msg::Ram(u, t));
+        // la barre se redessine à chaque changement : une seconde sur deux suffit, sauf panneau ouvert
+        if w.procs || n % 2 == 0 {
+            o.send(Msg::Cpu(st.cpu()));
+            let (u, t) = stats::ram();
+            o.send(Msg::Ram(u, t));
+        }
         if w.net || n % 5 == 0 { if let Some(x) = diff(&mut ln, net_m.read()) { o.send(Msg::Net(x)); } }
         if n % 10 == 0 { if let Some(b) = diff(&mut lb, stats::battery()) { o.send(Msg::Battery(b)); } }
         if n % 30 == 0 { o.send(Msg::Disks(stats::disks())); }

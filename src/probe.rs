@@ -58,6 +58,9 @@ pub fn run() -> String {
     let d = std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar").join("Local Storage").join("leveldb");
     let t = crate::core::v1::todos(&d);
     p2(&mut o, "tâches v1", format!("{} à faire, {} datées", t.len(), t.iter().filter(|t| t.1.is_some()).count()));
+    let t = std::time::Instant::now();
+    let l: Vec<_> = apps::installed().iter().take(40).filter_map(|a| apps::pixels(&a.1, 64)).collect();
+    p2(&mut o, "icônes", format!("{} de 40, {} Ko, {:?}", l.len(), l.iter().map(|i| i.2.len()).sum::<usize>() / 1024, t.elapsed()));
     let l = lueur::load();
     o += &format!("lueur : {} {} {} LED, {} appareils\n", l.up, l.mode, l.leds.len(), l.devices.len());
     o

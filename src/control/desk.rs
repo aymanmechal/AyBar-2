@@ -8,7 +8,9 @@ struct Film { h: isize, mon: isize, at: Instant }
 pub struct Desk { veils: Vec<Veil>, /// Choix fait à la main, par écran.
     hand: Vec<(isize, u8)>, film: Option<Film>, /// Écrans rallumés d'un clic pendant ce film.
     woken: Vec<isize>, count_at: Instant, saved_at: Instant, counted: bool }
-impl Desk { pub fn new() -> Desk { Desk { veils: vec![], hand: vec![], film: None, woken: vec![], count_at: Instant::now(), saved_at: Instant::now(), counted: false } } }
+impl Desk { pub fn new() -> Desk { Desk { veils: vec![], hand: vec![], film: None, woken: vec![], count_at: Instant::now(), saved_at: Instant::now(), counted: false } }
+    /// Une fenêtre en plein écran est au premier plan.
+    pub fn in_front(&self) -> bool { self.film.as_ref().is_some_and(|f| f.h == wins::front()) } }
 fn usage_file() -> std::path::PathBuf { config::dir().join("temps.json") }
 
 impl Core {
@@ -41,6 +43,7 @@ impl Core {
         if self.desk.film.as_ref().is_some_and(|f| wins::fills(f.h) != Some(f.mon)) { self.desk.film = None; self.desk.woken.clear(); }
         if self.desk.film.is_none() { let h = wins::front(); if let Some(mon) = wins::fills(h) { self.desk.film = Some(Film { h, mon, at: now }); self.desk.woken.clear(); } }
         self.veil();
+        self.listen();
         if now >= self.desk.count_at { self.desk.count_at = now + Duration::from_secs(5); self.count(); }
         if self.desk.counted && self.desk.saved_at.elapsed() > Duration::from_secs(60) { self.save_usage(); }
     }
