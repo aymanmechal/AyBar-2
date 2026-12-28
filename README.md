@@ -14,7 +14,7 @@ La barre des tâches d'Ayman, réécrite en natif (Rust). Un seul programme, san
 - **Pense-bête** : un clic, tu écris, c'est gardé.
 - **Son** : le mélangeur des apps en un clic, le volume à la molette.
 - **Système** : son, micro, volume de chaque app, réseau, batterie, thème de Windows.
-- **Ressources**, **limites d'IA** (Claude), **presse-papiers**, **agenda et météo**, **temps d'écran**.
+- **Ressources**, **limites d'IA** et petit chat (Claude), **presse-papiers**, **agenda et météo**, **temps d'écran**.
 - **Notes et dessins** : de simples fichiers `.md` et `.png` dans tes dossiers.
 - **Écrans** (luminosité, mode cinéma), **vocal Discord**, **foot**, **raccourcis**, **Lueur**.
 
@@ -35,7 +35,9 @@ cargo run --release -- --essai              # lance la barre sans jamais toucher
 
 Pas de télémétrie. Connexions : `api.open-meteo.com` et `geocoding-api.open-meteo.com` (météo), `ipwho.is` (ville
 approximative si tu n'en choisis pas), `site.api.espn.com`, `site.web.api.espn.com` et `a.espncdn.com` (foot, si tu suis une équipe), `caldav.icloud.com` et
-tes liens .ics (si tu relies un calendrier), `discord.com` et `cdn.discordapp.com` (si tu
-relies le vocal), Lueur sur ce PC (`127.0.0.1`), `api.anthropic.com` (limites Claude, avec la connexion de Claude Code, jamais modifiée). « Mettre au clair » envoie la note ouverte à Claude, par Claude Code, seulement quand tu cliques.
+`contacts.icloud.com` (anniversaires), tes liens .ics (si tu relies un calendrier), `discord.com` et `cdn.discordapp.com` (si tu
+relies le vocal), Lueur sur ce PC (`127.0.0.1`), `api.anthropic.com` (limites Claude, avec la connexion de Claude Code ; quand elle expire et qu'AyBar 1 est fermé, elle est renouvelée par `platform.claude.com` ou `console.anthropic.com`, comme le fait Claude Code),
+`api.github.com` (nouvelle version, toutes les 4 h, si AyBar est installé), `open.spotify.com` (nom d'une playlist que tu épingles),
+`speed.cloudflare.com` (test de débit, quand tu le lances), Google (quand tu y poses une question). « Mettre au clair » envoie la note ouverte à Claude, par Claude Code, seulement quand tu cliques.
 
 Licence MIT. Polices : Bricolage Grotesque et Instrument Sans (OFL), icônes Phosphor (MIT).

@@ -26,4 +26,4 @@ AyBar 1 reste ta barre : rien ne change tant que tu ne le demandes pas.
 
 **À savoir** : Windows peut refuser de sortir le PC de veille selon tes réglages d'alimentation. Garde ton téléphone comme réveil principal.
 
-Les mises à jour automatiques marcheront quand les versions seront publiques.
+Une fois installé, AyBar se met à jour tout seul.
