@@ -1,4 +1,4 @@
-# De 52 widgets à 9 tuiles
+# De 52 widgets à 12 tuiles
 
 Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentiel, son panneau a le reste.
 
@@ -11,7 +11,10 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Ressources** | Processeur, Mémoire, Disques, Apps gourmandes |
 | **Presse-papiers** | Presse-papiers, Extraits |
 | **Système** | Système, Icônes cachées, Son, Micro, Réseau, Batterie, Thème, Notifications, Rester éveillé, Capture d'écran |
-| **Horloge** | Horloge, Agenda, Météo |
+| **Horloge** | Horloge, Agenda (iCloud et liens .ics), Météo |
+| **Foot** | Foot |
+| **Raccourcis** | Raccourcis (deck) |
+| **Lueur** | Lueur |
 | **Bureau** | Afficher le bureau |
 
 Vue des tâches et Gestionnaire des tâches : clic droit sur la barre. Espace et Séparateur : la barre groupe seule ses tuiles.
@@ -20,8 +23,8 @@ Vue des tâches et Gestionnaire des tâches : clic droit sur la barre. Espace et
 
 | AyBar 1 | Prévu |
 |---|---|
-| Calendriers en ligne (iCloud, .ics) | dans Horloge |
-| Foot, Discord, WhatsApp, Lueur, Raccourcis (deck) | tuiles à part, une par une |
+| Discord (vocal) | tuile à part |
+| WhatsApp | son app, avec sa pastille : AyBar 2 n'a pas de moteur web |
 | ChatGPT, Cursor, Gemini | dans Limites d'IA |
 | AirPods, Luminosité, Mode cinéma, Langue du clavier | dans Système |
 | Processeur graphique, Démarrage de Windows, Boost et modes (Dev, Jeu) | dans Ressources |

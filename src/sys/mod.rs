@@ -2,6 +2,7 @@
 pub mod ai;
 pub mod apps;
 pub mod audio;
+pub mod cal;
 pub mod clip;
 pub mod files;
 pub mod foot;
@@ -9,6 +10,7 @@ pub mod http;
 pub mod lueur;
 pub mod media;
 pub mod net;
+pub mod secret;
 pub mod shell;
 pub mod stats;
 pub mod tray;

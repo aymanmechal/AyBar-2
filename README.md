@@ -30,6 +30,7 @@ cargo run --release -- --essai              # lance la barre sans jamais toucher
 ## Vie privée
 
 Pas de télémétrie. Connexions : `api.open-meteo.com` et `geocoding-api.open-meteo.com` (météo), `ipwho.is` (ville
-approximative si tu n'en choisis pas), `api.anthropic.com` (limites Claude, avec la connexion de Claude Code, jamais modifiée).
+approximative si tu n'en choisis pas), `site.api.espn.com`, `site.web.api.espn.com` et `a.espncdn.com` (foot, si tu suis une équipe), `caldav.icloud.com` et
+tes liens .ics (si tu relies un calendrier), Lueur sur ce PC (`127.0.0.1`), `api.anthropic.com` (limites Claude, avec la connexion de Claude Code, jamais modifiée).
 
 Licence MIT. Polices : Bricolage Grotesque et Instrument Sans (OFL), icônes Phosphor (MIT).

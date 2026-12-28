@@ -104,10 +104,11 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
         y += 134. + S4;
     }
     let m = a.month;
-    ui.text(&cap(&format!("{} {}", MONTHS[m.m.max(1) as usize - 1], m.y)), r(c.x + 2., y, 200., 32.), Font::Title, 18., t.ink);
+    ui.text(&cap(&format!("{} {}", MONTHS[m.m.max(1) as usize - 1], m.y)), r(c.x + 2., y, 150., 32.), Font::Title, 18., t.ink);
     ui.icon_btn(r(c.right() - 32., y, 32., 32.), ic::CARET_RIGHT, "Mois suivant", Act::Month(1));
     ui.icon_btn(r(c.right() - 66., y, 32., 32.), ic::CARET_LEFT, "Mois précédent", Act::Month(-1));
-    if (m.y, m.m) != (a.now.day.y, a.now.day.m) { ui.button(r(c.right() - 178., y, 106., 32.), "Aujourd'hui", None, Kind::Ghost, Act::Day(a.now.day)); }
+    ui.icon_btn(r(c.right() - 100., y, 32., 32.), ic::GEAR_SIX, "Calendriers", Act::Open(Panel::Calendars));
+    if (m.y, m.m) != (a.now.day.y, a.now.day.m) { ui.button(r(c.right() - 192., y, 92., 32.), "Aujourd'hui", None, Kind::Ghost, Act::Day(a.now.day)); }
     y += 32. + S2;
     let cw = c.w / 7.;
     for (i, d) in ["L", "M", "M", "J", "V", "S", "D"].iter().enumerate() { ui.c.text(d, r(c.x + i as f32 * cw, y, cw, 20.), Font::Strong, 11.5, t.muted, Al::M); }
@@ -124,7 +125,10 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
         let h = ui.ease(key("day", i as usize), if hot || sel { 1. } else { 0. });
         ui.c.rect(b, R_CTL, if today { t.accent } else { t.accent_soft.a(h) });
         ui.c.text(&d.d.to_string(), b, if today || sel { Font::Strong } else { Font::Text }, 13.5, if today { t.on_accent } else if d.m == m.m { t.ink } else { t.muted.a(0.55) }, Al::M);
-        if a.todos.iter().any(|x| !x.done && x.due == Some(d)) { ui.c.circle(cx, cy + 11.5, 1.9, if today { t.on_accent } else { t.accent }); }
+        // un point par calendrier qui a quelque chose ce jour-là, trois au plus
+        let mut dots: Vec<C> = if a.todos.iter().any(|x| !x.done && x.due == Some(d)) { vec![t.accent] } else { vec![] };
+        for e in a.cal.events.iter().filter(|e| e.on(d)) { let k = parse(&e.color).unwrap_or(t.accent); if !dots.contains(&k) && dots.len() < 3 { dots.push(k); } }
+        for (n, k) in dots.iter().enumerate() { ui.c.circle(cx + (n as f32 - (dots.len() - 1) as f32 / 2.) * 5.5, cy + 11.5, 1.9, if today { t.on_accent } else { *k }); }
         ui.hit(b, Act::Day(d));
     }
     y += rows as f32 * 36. + S2;
@@ -134,14 +138,84 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
     ui.text(&cap(&a.day.long()), r(c.x + 2., y, c.w - 90., 22.), Font::Strong, 13.5, t.ink);
     ui.c.text(&format!("Semaine {}", a.day.week()), r(c.right() - 90., y, 88., 22.), Font::Text, 12., t.muted, Al::R);
     y += 26.;
-    if l.is_empty() { ui.text("Rien de prévu ce jour-là.", r(c.x + 2., y, c.w, 24.), Font::Text, 13., t.muted); y += 26.; }
-    for d in l.iter().take(4) {
-        ui.check(c.x + 2., y + 16., d.done, key("agc", d.id as usize), Act::Todo(d.id));
-        ui.text(&d.text, r(c.x + 32., y, c.w - 90., 32.), Font::Text, 13.5, t.ink);
-        if let Some(m) = d.min { ui.c.text(&format!("{:02}:{:02}", m / 60, m % 60), r(c.right() - 50., y, 48., 32.), Font::Text, 12., t.muted, Al::R); }
-        y += 34.;
+    let ev: Vec<_> = a.cal.events.iter().filter(|e| e.on(a.day)).collect();
+    let n = l.len() + ev.len();
+    if n == 0 { ui.text("Rien de prévu ce jour-là.", r(c.x + 2., y, c.w, 24.), Font::Text, 13., t.muted); y += 28.; }
+    else {
+        let h = n.min(4) as f32 * 34.;
+        ui.scroll("agd", r(c.x, y, c.w, h), n as f32 * 34., |ui, mut y| {
+            for e in &ev {
+                let b = r(c.x, y, c.w, 34.);
+                let hot = ui.hot(b);
+                ui.c.rect(r(c.x + 10., y + 8., 4., 18.), 2., parse(&e.color).unwrap_or(t.accent));
+                let when = match e.min { Some(m) if e.day == a.day => format!("{:02}:{:02}", m / 60, m % 60), Some(_) => "suite".into(), None => "journée".into() };
+                ui.text(&if e.place.is_empty() { e.title.clone() } else { format!("{} · {}", e.title, e.place) }, r(c.x + 32., y, c.w - 100., 34.), Font::Text, 13.5, t.ink);
+                if hot && !e.href.is_empty() && !e.repeats { ui.icon_btn(r(c.right() - 38., y + 2., 30., 30.), ic::TRASH, "Supprimer de l'agenda", Act::CalDelete(e.href.clone())); }
+                else { ui.c.text(&when, r(c.right() - 66., y, 58., 34.), Font::Text, 12., t.muted, Al::R); }
+                y += 34.;
+            }
+            for d in &l {
+                ui.check(c.x + 2., y + 17., d.done, key("agc", d.id as usize), Act::Todo(d.id));
+                ui.text(&d.text, r(c.x + 32., y, c.w - 100., 34.), Font::Text, 13.5, t.ink);
+                if let Some(m) = d.min { ui.c.text(&format!("{:02}:{:02}", m / 60, m % 60), r(c.right() - 66., y, 58., 34.), Font::Text, 12., t.muted, Al::R); }
+                y += 34.;
+            }
+        });
+        y += h + S2;
     }
-    y + P - 4.
+    let hint = if a.cal.cals.iter().any(|c| c.on) { "Ajouter à iCloud : « Dîner 20h »" } else { "Ajouter : « Dîner 20h »" };
+    ui.field(r(c.x, y, c.w, 38.), Some(ic::PLUS), &a.plan, a.focus == Some(Field::Plan), hint, Field::Plan);
+    y += 38.;
+    if !a.cal.error.is_empty() { ui.text(&a.cal.error, r(c.x + 4., y + 5., c.w - 8., 18.), Font::Text, 12., t.danger); y += 22.; }
+    y + P
+}
+
+pub fn calendars(ui: &mut Ui, a: &App, c: R) -> f32 {
+    let t = ui.t;
+    let s = &a.cal;
+    let mut y = ui.head(r(c.x + 38., c.y, c.w - 40., 0.), "Calendriers", "");
+    ui.icon_btn(r(c.x - 4., c.y, 32., 32.), ic::CARET_LEFT, "Retour à l'agenda", Act::Open(Panel::Agenda));
+    y = ui.section(c.x, y, c.w, "iCloud");
+    if s.user.is_empty() {
+        ui.c.para("Il faut un « mot de passe pour app », créé sur le site d'Apple. Il est chiffré par Windows et reste sur ce PC.", r(c.x, y, c.w, 54.), Font::Text, 12.5, t.muted);
+        y += 54.;
+        ui.field(r(c.x, y, c.w, 38.), Some(ic::USER), &a.user, a.focus == Some(Field::User), "Identifiant Apple", Field::User);
+        y += 38. + S2;
+        let hidden = Edit { text: "•".repeat(a.pass.len()), ..a.pass.clone() };
+        ui.field(r(c.x, y, c.w, 38.), Some(ic::LOCK), &hidden, a.focus == Some(Field::Pass), "Mot de passe pour app", Field::Pass);
+        y += 38. + S3;
+        let w = (c.w - S2) / 2.;
+        ui.button(r(c.x, y, w, 36.), "Créer sur Apple", None, Kind::Soft, Act::OpenUrl("https://account.apple.com/account/manage".into()));
+        ui.button(r(c.x + w + S2, y, w, 36.), if a.cal_busy { "Connexion…" } else { "Relier" }, None, Kind::Main, if a.cal_busy { Act::None } else { Act::CalLogin });
+        y += 36. + S2;
+    } else {
+        let n = s.cals.len().min(6);
+        let b = r(c.x, y, c.w, n as f32 * 42.);
+        ui.card(b);
+        ui.scroll("cals", b, s.cals.len() as f32 * 42., |ui, y0| for (i, k) in s.cals.iter().enumerate() {
+            let b = r(c.x, y0 + i as f32 * 42., c.w - 4., 42.);
+            if i > 0 { ui.filet(b.x + S4, b.y, b.w - 2. * S4); }
+            ui.c.circle(b.x + 22., b.cy(), 6., parse(&k.color).unwrap_or(t.accent));
+            ui.text(&k.name, r(b.x + 40., b.y, b.w - 110., b.h), Font::Strong, 13.5, t.ink);
+            ui.toggle(b.right() - S3, b.cy(), k.on, &k.url, Act::CalToggle(k.url.clone()));
+        });
+        y += b.h + S2;
+        ui.text(&s.user, r(c.x + 2., y, c.w - 130., 32.), Font::Text, 12.5, t.muted);
+        ui.button(r(c.right() - 116., y, 116., 32.), "Déconnecter", None, Kind::Ghost, Act::CalLogout);
+        y += 32. + S2;
+    }
+    y = ui.section(c.x, y + S2, c.w, "Autres calendriers");
+    for f in &a.cfg.feeds {
+        let b = r(c.x, y, c.w, 36.);
+        ui.c.circle(b.x + 12., b.cy(), 6., parse(&f.color).unwrap_or(t.accent));
+        ui.text(s.feeds.iter().find(|x| x.0 == f.url).map(|x| x.1.as_str()).unwrap_or("Lecture…"), r(b.x + 28., b.y, b.w - 70., b.h), Font::Text, 13.5, t.ink);
+        ui.icon_btn(r(b.right() - 32., b.y + 2., 32., 32.), ic::TRASH, "Retirer ce calendrier", Act::FeedDel(f.url.clone()));
+        y += 36.;
+    }
+    ui.field(r(c.x, y, c.w, 38.), Some(ic::LINK), &a.feed, a.focus == Some(Field::Feed), "Lien .ics (Google, Outlook…)", Field::Feed);
+    y += 38.;
+    if !s.error.is_empty() { ui.c.para(&s.error, r(c.x + 2., y + S2, c.w, 36.), Font::Strong, 12.5, t.danger); y += 40.; }
+    y + P
 }
 
 pub fn clip(ui: &mut Ui, a: &App, c: R) -> f32 {

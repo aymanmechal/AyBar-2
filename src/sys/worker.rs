@@ -1,5 +1,5 @@
 //! Fils de fond. Tout ce qui peut attendre (disque, réseau, son, lecteurs) se passe ici ; l'interface reçoit des `Msg`.
-use super::{ai, apps, foot, lueur, audio::Sound, clip, files, media, net, stats, wall, weather};
+use super::{ai, apps, cal, foot, lueur, audio::Sound, clip, files, media, net, stats, wall, weather};
 use crate::{app::*, core::{config::City, foot::{Follow, Team}}, ui::C};
 use std::sync::mpsc::*;
 use std::time::{Duration, Instant};
@@ -12,7 +12,7 @@ pub enum Msg {
     Icon(String, Option<Px>), Index(Vec<(String, String)>),
     Audio(Audio), Media(Option<Media>), Art(Option<Px>), Net(Net), Cpu(f32), Ram(f64, f64), Disks(Vec<(String, f64, f64)>), Procs(Vec<Proc>), Battery(Option<(u8, bool)>),
     City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), Files(String, Option<Vec<files::File>>), Tray(Vec<(String, String, Option<Px>)>), Badge(isize, Option<Px>),
-    Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
+    Cal(cal::State), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
 }
 /// Demandes au fil « système ».
 pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), Media(i32), Watch(Watch), ClipPut(String), ClipClear }
@@ -22,7 +22,7 @@ pub struct Watch { pub mix: bool, pub procs: bool, pub clips: bool, pub calm: bo
 pub enum Slow { Weather(Option<City>, String), Ai, Wall }
 pub enum Match { Follow(Vec<Team>), Find(String) }
 
-pub struct Work { pub ask: Sender<Ask>, pub icons: Sender<Option<String>>, pub slow: Sender<Slow>, pub files: Sender<String>, pub lueur: Sender<Option<lueur::Cmd>>, pub foot: Sender<Match>, pub rx: Receiver<Msg>, out: Out }
+pub struct Work { pub ask: Sender<Ask>, pub icons: Sender<Option<String>>, pub slow: Sender<Slow>, pub files: Sender<String>, pub lueur: Sender<Option<lueur::Cmd>>, pub foot: Sender<Match>, pub cal: Sender<cal::Ask>, pub rx: Receiver<Msg>, out: Out }
 
 #[derive(Clone)]
 struct Out { tx: Sender<Msg>, h: isize }
@@ -79,6 +79,9 @@ pub fn start(h: isize) -> Work {
             o.send(Msg::Lueur(lueur::load()));
         }
     });
+    let (cal_tx, cal_rx) = channel();
+    let o = out.clone();
+    thread(move || { let mut c = cal::Cals::new(); for a in cal_rx { c.ask(a); o.send(Msg::Cal(c.s.clone())); } });
     let (foot_tx, foot_rx) = channel();
     let o = out.clone();
     thread(move || {
@@ -94,7 +97,7 @@ pub fn start(h: isize) -> Work {
             }
         }
     });
-    Work { ask, icons, slow, files: files_tx, lueur: lueur_tx, foot: foot_tx, rx, out }
+    Work { ask, icons, slow, files: files_tx, lueur: lueur_tx, foot: foot_tx, cal: cal_tx, rx, out }
 }
 
 /// N'envoie une valeur que si elle a changé.

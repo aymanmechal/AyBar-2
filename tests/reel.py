@@ -79,6 +79,11 @@ check('calcul copié avec Entrée', clip == '36', clip)
 click(zone('Open(Now)', 'barre')); click(zone('Focus(Todo)')); text('Dentiste demain 15h'); time.sleep(0.4); shot('11-tache'); key(13); time.sleep(0.9); close()
 todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
 check('tâche datée enregistrée', len(todo) == 1 and todo[0]['text'] == 'Dentiste' and todo[0]['min'] == 900, todo)
+# agenda : sans iCloud, l'ajout devient une tâche du jour dit
+click(zone('Open(Agenda)', 'barre')); click(zone('Focus(Plan)', 'panneau')); text('Piscine demain 18h'); key(13); time.sleep(0.8); shot('32-agenda')
+todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
+check('ajout depuis l\'agenda', len(todo) == 2 and todo[1]['text'] == 'Piscine' and todo[1]['min'] == 1080, todo)
+click(zone('Open(Calendars)', 'panneau')); shot('33-calendriers'); check('écran des calendriers', zone('CalLogin', 'panneau')); close()
 # raccourci à deux étapes, et création d'un autre
 click(zone('Open(Deck)', 'barre')); shot('30-raccourcis'); click(zone('Deck("r1")', 'panneau'))
 check('raccourci : les deux étapes sont faites', until(lambda: (OUT / 'commande.txt').exists() and (OUT / 'commande2.txt').exists(), 5))

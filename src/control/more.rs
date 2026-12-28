@@ -1,12 +1,12 @@
 //! Tuiles à part : Lueur, foot, raccourcis.
 use super::*;
 use crate::core::{deck, foot::State};
-use crate::sys::{ai::unix, lueur};
+use crate::sys::{ai::unix, cal, lueur};
 
 /// Raccourci en cours : bouton, étape à faire et quand.
 pub struct Run { id: String, step: usize, at: Instant }
-pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, told: Vec<String> }
-impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), told: vec![] } } }
+pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: Instant, told: Vec<String> }
+impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), told: vec![] } } }
 
 impl Core {
     fn has(&self, t: &str) -> bool { self.a.cfg.tiles.iter().any(|x| x == t) }
@@ -19,6 +19,13 @@ impl Core {
             let _ = self.work.lueur.send(None);
         }
         if self.has("foot") && self.more.foot_at <= now && !self.a.cfg.teams.is_empty() { self.foot_soon(60); }
+        if self.more.cal_at <= now && self.has("clock") { self.cal_soon(300); }
+        // rappel dix minutes avant un événement
+        let n = self.a.now;
+        if let Some(e) = self.a.cal.events.iter().find(|e| e.day == n.day && e.min.is_some_and(|m| m > n.min && m <= n.min + 10)) {
+            let k = format!("{}{:?}", e.title, e.min);
+            if !self.more.told.contains(&k) { let s = format!("{} dans {} min", e.title, e.min.unwrap_or(0) - n.min); self.more.told.push(k); self.ring(s); }
+        }
         // rappel avant le match
         for f in &self.a.foot {
             let Some(m) = f.next.iter().find(|m| m.state == State::Before && m.timed) else { continue };
@@ -32,6 +39,27 @@ impl Core {
         }
     }
     fn foot_soon(&mut self, next: u64) { self.more.foot_at = Instant::now() + Duration::from_secs(next); let _ = self.work.foot.send(Match::Follow(self.a.cfg.teams.clone())); }
+    fn cal_soon(&mut self, next: u64) { self.more.cal_at = Instant::now() + Duration::from_secs(next); self.cal(cal::Ask::Read(self.a.cfg.feeds.clone())); }
+    fn cal(&self, a: cal::Ask) { let _ = self.work.cal.send(a); }
+    /// Entrée dans l'agenda : un événement iCloud si le compte est relié, sinon une tâche. Ou un lien .ics.
+    pub(super) fn planned(&mut self, f: Field) {
+        if f == Field::Plan {
+            let q = quick(&self.a.plan.text, self.a.now);
+            if q.text.is_empty() { return; }
+            let d = q.due.unwrap_or(self.a.day);
+            if self.a.cal.cals.iter().any(|c| c.on) { self.a.cal_busy = true; self.cal(cal::Ask::Add(q.text, d, q.min)); } else { self.add(q.text, Some(d), q.min); }
+            (self.a.day, self.a.month) = (d, d);
+            self.a.plan.clear();
+        } else {
+            let u = self.a.feed.text.trim().to_string();
+            if crate::sys::http::split(&u).is_none() { self.a.cal.error = "Colle un lien qui commence par https:// ou webcal://".into(); return; }
+            let n = self.a.cfg.feeds.len();
+            self.a.cfg.feeds.push(config::Feed { url: u, color: hex(FOLDERS[(n * 7 + 7) % FOLDERS.len()].0).to_hex() });
+            self.a.feed.clear();
+            self.save();
+            self.cal_soon(300);
+        }
+    }
     pub(super) fn opened(&mut self, p: &Panel) {
         match p {
             Panel::Lueur => self.more.glow_at = Instant::now(),
@@ -89,6 +117,11 @@ impl Core {
     pub(super) fn more(&mut self, act: Act, x: i32, bar: usize) {
         let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x);
         match act {
+            Act::CalLogin => { let (u, p) = (self.a.user.text.trim().to_string(), self.a.pass.text.clone()); if u.is_empty() || p.is_empty() { self.a.cal.error = "Il manque l'identifiant ou le mot de passe.".into(); return; } self.a.cal_busy = true; self.a.focus = None; self.cal(cal::Ask::Login(u, p)); }
+            Act::CalLogout => self.cal(cal::Ask::Logout),
+            Act::CalToggle(u) => { if let Some(c) = self.a.cal.cals.iter_mut().find(|c| c.url == u) { c.on = !c.on; } self.cal(cal::Ask::Toggle(u)); }
+            Act::CalDelete(h) => { self.a.cal.events.retain(|e| e.href != h); self.cal(cal::Ask::Delete(h)); }
+            Act::FeedDel(u) => { self.a.cfg.feeds.retain(|f| f.url != u); self.save(); self.cal_soon(300); }
             Act::Lueur(c) => {
                 match &c { // l'écran répond tout de suite, Lueur confirme ensuite
                     lueur::Cmd::Auto(on) => self.a.lueur.auto = *on,

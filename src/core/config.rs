@@ -49,15 +49,19 @@ pub struct Config {
     pub city: Option<City>,
     pub teams: Vec<Team>,
     pub deck: Vec<Button>,
+    /// Liens .ics.
+    pub feeds: Vec<Feed>,
     pub from_v1: bool,
 }
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Feed { pub url: String, #[serde(default)] pub color: String }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct City { pub name: String, pub lat: f64, pub lon: f64 }
 impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            replace: false, login: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], from_v1: false,
+            replace: false, login: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], from_v1: false,
         }
     }
 }
@@ -131,7 +135,7 @@ pub fn import(v: &Value) -> Config {
         size: match s("size") { "small" => "s", "large" => "l", _ => "m" }.into(),
         accent: if s("accent") == "wallpaper" { "fond" } else { "corail" }.into(),
         fx: match s("fx") { "calm" => "calme", "off" => "aucun", _ => "tous" }.into(),
-        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), from_v1: true,
+        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), feeds: list(&v["calendars"]), from_v1: true,
         city: c["lat"].as_f64().zip(c["lon"].as_f64()).map(|(lat, lon)| City { name: c["name"].as_str().unwrap_or("Ma ville").into(), lat, lon }),
         ..Default::default()
     }.clean()

@@ -286,7 +286,7 @@ impl Bar<'_, '_> {
                 (ic::TIMER, "Minuteur".into(), if a.timer.on { format!("Fini à {:02}:{:02}", end / 60, end % 60) } else { "En pause".into() }, clock(l), a.timer.left / a.timer.total.max(1) as f32,
                     Some(if a.timer.on { (ic::PAUSE, Act::TimerToggle, "Pause") } else { (ic::PLAY, Act::TimerToggle, "Reprendre") }))
             }
-            Topic::Next => { let (n, m) = a.next().map(|(t, m)| (t.text.clone(), m)).unwrap_or_default(); (ic::CALENDAR_CHECK, n, if m <= 0 { "C'est maintenant".into() } else { format!("Dans {m} min") }, String::new(), 0., None) }
+            Topic::Next => { let (n, m) = a.next().map(|(t, m)| (t.to_string(), m)).unwrap_or_default(); (ic::CALENDAR_CHECK, n, if m <= 0 { "C'est maintenant".into() } else { format!("Dans {m} min") }, String::new(), 0., None) }
             Topic::Media => {
                 let m = a.media.clone().unwrap_or_default();
                 (ic::MUSIC_NOTE, m.title, if m.artist.is_empty() { m.app } else { m.artist }, String::new(), if m.dur > 1. { m.pos / m.dur } else { 0. }, Some((ic::PAUSE, Act::Media(0), "Pause")))

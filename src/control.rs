@@ -186,6 +186,7 @@ impl Core {
             Msg::Tray(l) => a.tray = l.into_iter().filter_map(|(k, t, p)| Some((k, t, img(p)?))).collect(),
             Msg::Badge(h, p) => { match img(p) { Some(i) => { a.badges.insert(h, i); } None => { a.badges.remove(&h); } } }
             Msg::Lueur(l) => { let v = a.lueur.bright; let held = matches!(self.grab, Some((Sl::Glow, _))); if a.lueur == l { return; } a.lueur = l; if held { a.lueur.bright = v; } }
+            Msg::Cal(s) => { if s.error.is_empty() && a.cal.user != s.user { a.user.clear(); } a.pass.clear(); a.cal_busy = false; a.cal = s; }
             Msg::Foot(l) => self.foot(l),
             Msg::Crest(id, p) => { if let Some(i) = img(p) { a.crests.insert(id, i); } }
             Msg::Teams(q, l) => { if q == a.team.text.trim() { a.teams = Some(l.unwrap_or_default()); } }
@@ -491,7 +492,7 @@ impl Core {
     }
 
     // ---------- clavier ----------
-    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Search => Some(&mut self.a.search), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value) } }
+    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Search => Some(&mut self.a.search), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed) } }
     fn typed(&mut self) { if self.a.focus == Some(Field::Search) { self.a.sel = 0; self.find(true); }
         if matches!(self.a.focus, Some(Field::DeckName | Field::DeckValue)) { self.deck_typed(); } self.dirty(); }
     fn char(&mut self, c: char) {
@@ -511,10 +512,12 @@ impl Core {
             VK_RETURN => { self.enter(); return; }
             _ => {}
         }
+        let secret = self.a.focus == Some(Field::Pass);
         let Some(e) = self.edit() else { return };
         match VIRTUAL_KEY(k) {
             VK_BACK => e.back(ctrl), VK_DELETE => e.del(ctrl), VK_LEFT => e.go(-1, ctrl, shift), VK_RIGHT => e.go(1, ctrl, shift), VK_HOME => e.end(false, shift), VK_END => e.end(true, shift),
             VK_A if ctrl => e.all(),
+            VK_C | VK_X if ctrl && secret => return,
             VK_C if ctrl => { shell::copy(&e.selected()); return; }
             VK_X if ctrl => { shell::copy(&e.selected()); e.insert(""); }
             VK_V if ctrl => { let s = shell::paste(); e.insert(&s); }
@@ -535,6 +538,9 @@ impl Core {
                 self.a.focus = None;
             }
             Some(Field::Team) => { let q = self.a.team.text.trim().to_string(); if q.len() > 1 { self.a.teams = None; let _ = self.work.foot.send(Match::Find(q)); } }
+            Some(Field::User) => self.a.focus = Some(Field::Pass),
+            Some(Field::Pass) => self.act(Act::CalLogin, x, b),
+            Some(f @ (Field::Plan | Field::Feed)) => self.planned(f),
             Some(Field::DeckName) => self.a.focus = Some(Field::DeckValue),
             Some(Field::DeckValue) => self.a.focus = None,
             None => {}

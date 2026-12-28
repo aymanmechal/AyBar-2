@@ -79,6 +79,9 @@ pub fn demo(real: bool) -> App {
     a.cfg.teams = vec![team];
     a.lueur = Lueur { up: true, installed: true, mode: "ambilight".into(), profile: "equilibre".into(), auto: true, bright: 0.7, color: "ff6b45".into(), linked: true, leds: (0..54).map(|i| u32::from_str_radix(&hsl(i as f32 / 54., 0.9, 0.6).to_hex()[1..], 16).unwrap()).collect(),
         devices: ["Bande écran", "Souris G502", "Clavier", "Mémoire vive", "Ventilateur"].iter().enumerate().map(|(i, n)| Device { key: n.to_string(), name: n.to_string(), on: i != 2 }).collect() };
+    let ev = |title: &str, d: u32, min, len, color: &str| crate::core::ical::Event { title: title.into(), day: Day { y: 2026, m: 12, d }, min, len, color: color.into(), href: "x".into(), ..Default::default() };
+    a.cal.events = vec![ev("Vacances", 24, None, 5 * 1440, "#34c759"), ev("Dîner chez Léa", 28, Some(1200), 120, "#3478f6"), ev("Nouvel An", 31, None, 1440, "#ff9f0a")];
+    a.cal.cals = ["Perso", "Travail", "Famille"].iter().zip(["#3478f6", "#ff9f0a", "#34c759"]).enumerate().map(|(i, (n, k))| crate::sys::cal::Cal { url: n.to_string(), name: n.to_string(), color: k.into(), on: i != 1 }).collect();
     let d = |id: &str, label: &str, icon: &str, color: &str, kind: &str, value: &str| deck::Button { id: id.into(), label: label.into(), icon: icon.into(), color: color.into(), steps: vec![deck::Step { kind: kind.into(), value: value.into(), wait: 0 }] };
     a.cfg.deck = vec![d("a", "Mode Partage", "lib:bolt", "#ffcc00", "app", "C:\\x.vbs"), d("b", "Ménage", "lib:note", "#f2f0ea", "app", "C:\\x.vbs"), d("c", "Clip", "lib:dkRec", "#141414", "app", "C:\\x.vbs"), d("d", "Ranger", "lib:folder", "#30d158", "app", "C:\\x.vbs"), d("e", "Jeu Flash", "lib:dkPad", "#0a84ff", "url", "https://absoluflash.co"), d("f", "Muet", "micro", "#9b5de5", "keys", "Ctrl+Maj+Truc")];
     a.cfg.tiles = TILES.iter().map(|t| t.0.to_string()).filter(|t| t != "clip").collect();
@@ -128,6 +131,10 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.panel(&format!("{mode}-ressources"), &mut a, Panel::Monitor, None);
         s.panel(&format!("{mode}-ia"), &mut a, Panel::Ai, None);
         s.panel(&format!("{mode}-copies"), &mut a, Panel::Clip, None);
+        s.panel(&format!("{mode}-calendriers"), &mut a, Panel::Calendars, None);
+        a.cal.user = "ayman@icloud.com".into();
+        s.panel(&format!("{mode}-calendriers-relies"), &mut a, Panel::Calendars, None);
+        a.cal.user.clear();
         s.panel(&format!("{mode}-foot"), &mut a, Panel::Foot, None);
         s.panel(&format!("{mode}-lueur"), &mut a, Panel::Lueur, None);
         s.panel(&format!("{mode}-raccourcis"), &mut a, Panel::Deck, None);
