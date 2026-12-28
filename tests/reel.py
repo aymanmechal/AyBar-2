@@ -87,6 +87,34 @@ threading.Thread(target=discord, daemon=True).start()
 (OUT / 'codes.json').write_text(json.dumps({'id': '1' * 18, 'secret': 's', 'access': 'jeton', 'refresh': '', 'expires': int(time.time()) + 86400}), encoding='utf8')
 subprocess.run(['powershell', '-NoProfile', '-Command', f"Add-Type -AssemblyName System.Security; [IO.File]::WriteAllBytes('{DIR / 'discord.bin'}', [Security.Cryptography.ProtectedData]::Protect([IO.File]::ReadAllBytes('{OUT / 'codes.json'}'), $null, 'CurrentUser'))"], check=True)
 
+# faux iCloud : un calendrier, un carnet d'adresses ; ce qu'AyBar envoie est gardé dans `ics`
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+ics, dav_log = {}, []
+class Dav(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    def log_message(self, *a): pass
+    def handle_any(self):
+        body = self.rfile.read(int(self.headers.get('Content-Length') or 0)).decode(); m, p = self.command, self.path; dav_log.append((m, p))
+        esc = lambda s: s.replace('&', '&amp;').replace('<', '&lt;')
+        one = lambda h, props: f'<response><href>{h}</href><propstat><prop>{props}</prop></propstat></response>'
+        code, out = 207, ''
+        if self.headers.get('Authorization') != 'Basic YXk6cHc=': code = 401
+        elif m == 'PUT': ics[p] = body; code = 201
+        elif m == 'GET': code, out = (200, ics[p]) if p in ics else (404, '')
+        elif m == 'DELETE': ics.pop(p, None); code = 204
+        elif 'principal' in body: out = one('/', '<current-user-principal><href>/moi/</href></current-user-principal>')
+        elif 'calendar-home-set' in body: out = one('/moi/', '<calendar-home-set><href>/cal/</href></calendar-home-set>')
+        elif 'addressbook-home-set' in body: out = one('/moi/', '<addressbook-home-set><href>/carnets/</href></addressbook-home-set>')
+        elif p == '/cal/': out = one('/cal/perso/', '<displayname>Perso</displayname><resourcetype><collection/><calendar/></resourcetype>')
+        elif p == '/carnets/': out = one('/carnets/1/', '<resourcetype><collection/><addressbook/></resourcetype>')
+        elif m == 'PROPFIND': out = one('/carnets/1/', '') + one('/carnets/1/lea.vcf', '<getetag>1</getetag>')
+        elif 'multiget' in body: out = one('/carnets/1/lea.vcf', '<address-data>BEGIN:VCARD\nFN:Léa\nBDAY:1996-' + time.strftime('%m-%d') + '\nEND:VCARD</address-data>')
+        else: out = ''.join(one(h, f'<calendar-data>{esc(t)}</calendar-data>') for h, t in ics.items())
+        b = (f'<multistatus xmlns="DAV:">{out}</multistatus>' if code == 207 else out).encode()
+        self.send_response(code); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+    do_GET = do_PUT = do_DELETE = do_PROPFIND = do_REPORT = handle_any
+dav = ThreadingHTTPServer(('127.0.0.1', 0), Dav); threading.Thread(target=dav.serve_forever, daemon=True).start()
+ENV['AYBAR_ICLOUD'] = f'http://127.0.0.1:{dav.server_port}/'
 def start(): return subprocess.Popen([str(EXE)], env=ENV)
 # une app avec une icône cachée
 ico = subprocess.Popen(['powershell', '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Text = 'Essai AyBar'; $n.Visible = $true; [System.Windows.Forms.Application]::Run()"])
@@ -135,7 +163,21 @@ al = json.loads((DIR / 'reveils.json').read_text(encoding='utf8')); check('réve
 click(zone('Open(Agenda)', 'barre')); click(zone('Focus(Plan)', 'panneau')); text('Piscine demain 18h'); key(13); time.sleep(0.8); shot('32-agenda')
 todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
 check('ajout depuis l\'agenda', len(todo) == 2 and todo[1]['text'] == 'Piscine' and todo[1]['min'] == 1080, todo)
-click(zone('Open(Calendars)', 'panneau')); shot('33-calendriers'); check('écran des calendriers', zone('CalLogin', 'panneau')); close()
+click(zone('Open(Calendars)', 'panneau')); shot('33-calendriers'); check('écran des calendriers', zone('CalLogin', 'panneau'))
+# iCloud : relier, série, modifier, un jour en moins, supprimer
+click(zone('Focus(User)', 'panneau')); text('ay'); click(zone('Focus(Pass)', 'panneau')); text('pw'); key(13)
+check('iCloud relié, contacts compris', until(lambda: zone('CalToggle("contacts:")', 'panneau'), 8), dav_log); shot('57-icloud')
+has = lambda *w: any(all(x in t for x in w) for t in ics.values())
+click(zone('Open(Agenda)', 'panneau')); click(zone('Focus(Plan)', 'panneau')); text('Yoga chaque jour 23h55'); key(13)
+check('iCloud : série ajoutée', until(lambda: has('SUMMARY:Yoga', 'T235500', 'RRULE:FREQ=DAILY'), 5), ics); time.sleep(1.2)
+click(until(lambda: zone('CalEdit(Some', 'panneau'), 5) or (0, 0)); time.sleep(0.3); shot('58-modifier'); key(17, 65); text('Boxe 23h50'); key(13)
+check('iCloud : série modifiée', until(lambda: has('SUMMARY:Boxe', 'T235000', 'RRULE'), 5), ics); time.sleep(1.2)
+click(until(lambda: zone('CalEdit(Some', 'panneau'), 5) or (0, 0), right=True); shot('59-menu-agenda'); z = zone('CalSkip(', 'panneau'); z and click(z)
+check('iCloud : un jour retiré', until(lambda: has('SUMMARY:Boxe', 'EXDATE'), 5), ics)
+click(zone('Open(Agenda)', 'barre')); click(zone('Focus(Plan)', 'panneau')); text('Rdv 23h30'); key(13); until(lambda: has('SUMMARY:Rdv'), 5); time.sleep(1.2)
+click(until(lambda: zone('CalEdit(Some', 'panneau'), 5) or (0, 0), right=True); z = zone('CalDelete(', 'panneau'); z and click(z)
+check('iCloud : événement supprimé', until(lambda: not has('SUMMARY:Rdv') and ('DELETE', next((p for m, p in dav_log if m == 'DELETE'), '')) in dav_log, 5), ics)
+close()
 # notes : créer, écrire sur plusieurs lignes, cliquer dans le texte, renommer
 NOTES = OUT / 'notes'
 click(zone('Open(Notes)', 'barre')); click(zone('NoteNew', 'panneau')); time.sleep(0.6); text('un'); key(13); text('deux'); key(13); text('trois')

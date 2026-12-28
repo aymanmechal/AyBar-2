@@ -70,6 +70,27 @@ pub fn quick(src: &str, now: Now) -> Quick {
     if text.is_empty() { Quick { text: src.trim().into(), due: None, min: None } } else { Quick { text, due, min } }
 }
 
+/// « Foot tous les mardis 20h » → la phrase sans la répétition, et sa règle iCal (vide : une seule fois).
+pub fn every(src: &str, now: Now) -> (Quick, String) {
+    let words: Vec<&str> = src.split_whitespace().collect();
+    let low: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+    let once = || (quick(src, now), String::new());
+    for i in 0..low.len() {
+        let n = match (low[i].as_str(), low.get(i + 1).map(String::as_str)) { ("chaque", Some(_)) => 1, ("tous", Some("les")) | ("toutes", Some("les")) => 2, _ => continue };
+        let Some(w) = low.get(i + n) else { return once() };
+        let w = w.trim_end_matches('s');
+        let day = DAYS.iter().position(|d| *d == w);
+        let rule = match (w, day) { (_, Some(d)) => format!("FREQ=WEEKLY;BYDAY={}", ["MO", "TU", "WE", "TH", "FR", "SA", "SU"][d]), ("jour", _) => "FREQ=DAILY".into(), ("semaine", _) => "FREQ=WEEKLY".into(), ("moi" | "mois", _) => "FREQ=MONTHLY".into(), ("an" | "année", _) => "FREQ=YEARLY".into(), _ => continue };
+        let rest: Vec<&str> = words[..i].iter().chain(&words[i + n + 1..]).copied().collect();
+        if rest.is_empty() { return once(); }
+        let mut q = quick(&rest.join(" "), now);
+        if let Some(d) = day { let k = (d as i64 - now.day.weekday() as i64).rem_euclid(7); q.due = Some(now.day.add(if k == 0 && q.min.is_some_and(|m| m <= now.min) { 7 } else { k })); }
+        else if q.due.is_none() { q.due = Some(now.day); }
+        return (q, rule);
+    }
+    once()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -91,5 +112,12 @@ mod tests {
         assert_eq!(q("Lire 1984"), "Lire 1984||");
         assert_eq!(q("Payer 31/02"), "Payer 31/02||");
         assert_eq!(q("demain"), "demain||");
+        let e = |s| { let (r, k) = every(s, now); format!("{}|{}|{}|{k}", r.text, r.due.map(|d| d.d).unwrap_or(0), r.min.unwrap_or(0)) };
+        assert_eq!(e("Foot tous les mardis 20h"), "Foot|29|1200|FREQ=WEEKLY;BYDAY=TU");
+        assert_eq!(e("Point chaque lundi 9h"), "Point|4|540|FREQ=WEEKLY;BYDAY=MO");
+        assert_eq!(e("Loyer le 05/01 tous les mois"), "Loyer|5|0|FREQ=MONTHLY");
+        assert_eq!(e("Plantes chaque jour"), "Plantes|28|0|FREQ=DAILY");
+        assert_eq!(e("Voir tous les papiers"), "Voir tous les papiers|0|0|");
+        assert_eq!(e("chaque jour"), "chaque jour|0|0|");
     }
 }

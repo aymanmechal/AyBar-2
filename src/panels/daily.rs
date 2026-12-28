@@ -113,10 +113,10 @@ pub fn now(ui: &mut Ui, a: &App, c: R) -> f32 {
     ui.field(r(c.x, y, c.w, 40.), Some(ic::PLUS), &a.todo, a.focus == Some(Field::Todo), "Dentiste demain 15h, réveil 7h en semaine", Field::Todo);
     y += 40.;
     if !a.todo.text.trim().is_empty() {
-        let q = crate::core::quick::quick(&a.todo.text, a.now);
+        let (q, rule) = crate::core::quick::every(&a.todo.text, a.now);
         if let Some(x) = crate::core::alarm::parse_alarm(&a.todo.text, a.now) { ui.text(&format!("Réveil à {:02}:{:02} · {}", x.min / 60, x.min % 60, x.label().to_lowercase()), r(c.x + 4., y + 6., c.w, 18.), Font::Text, 12.5, t.accent_ink); y += 24.; }
         else if let Some(d) = q.due {
-            ui.text(&format!("{}{}", cap(&d.near(a.now.day)), q.min.map(|m| format!(" à {:02}:{:02}, avec un rappel", m / 60, m % 60)).unwrap_or_default()), r(c.x + 4., y + 6., c.w, 18.), Font::Text, 12.5, t.accent_ink);
+            ui.text(&format!("{}{}{}", cap(&d.near(a.now.day)), q.min.map(|m| format!(" à {:02}:{:02}, avec un rappel", m / 60, m % 60)).unwrap_or_default(), if rule.is_empty() { "" } else { ", puis la suivante une fois faite" }), r(c.x + 4., y + 6., c.w, 18.), Font::Text, 12.5, t.accent_ink);
             y += 24.;
         }
     }
@@ -190,6 +190,7 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
                 ui.c.rect(r(c.x + 10., y + 8., 4., 18.), 2., parse(&e.color).unwrap_or(t.accent));
                 let when = match e.min { Some(m) if e.day == a.day => format!("{:02}:{:02}", m / 60, m % 60), Some(_) => "suite".into(), None => "journée".into() };
                 ui.text(&if e.place.is_empty() { e.title.clone() } else { format!("{} · {}", e.title, e.place) }, r(c.x + 32., y, c.w - 100., 34.), Font::Text, 13.5, t.ink);
+                if !e.href.is_empty() { ui.hit_tip(b, Act::CalEdit(Some(Box::new((*e).clone()))), "Modifier ; clic droit : supprimer"); }
                 if hot && !e.href.is_empty() && !e.repeats { ui.icon_btn(r(c.right() - 38., y + 2., 30., 30.), ic::TRASH, "Supprimer de l'agenda", Act::CalDelete(e.href.clone())); }
                 else { ui.c.text(&when, r(c.right() - 66., y, 58., 34.), Font::Text, 12., t.muted, Al::R); }
                 y += 34.;
@@ -203,8 +204,13 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
         });
         y += h + S2;
     }
-    let hint = if a.cal.cals.iter().any(|c| c.on) { "Ajouter à iCloud : « Dîner 20h »" } else { "Ajouter : « Dîner 20h »" };
-    ui.field(r(c.x, y, c.w, 38.), Some(ic::PLUS), &a.plan, a.focus == Some(Field::Plan), hint, Field::Plan);
+    if let Some(e) = &a.cal_edit {
+        ui.text(&if e.repeats { "Toute la série : titre et heure".into() } else { format!("Modifier « {} »", e.title) }, r(c.x + 4., y, c.w - 100., 28.), Font::Strong, 12.5, t.accent_ink);
+        ui.button(r(c.right() - 88., y, 88., 28.), "Annuler", None, Kind::Ghost, Act::CalEdit(None));
+        y += 32.;
+    }
+    let hint = if a.cal.cals.iter().any(|c| c.on) { "Ajouter à iCloud : « Yoga tous les lundis 19h »" } else { "Ajouter : « Yoga tous les lundis 19h »" };
+    ui.field(r(c.x, y, c.w, 38.), Some(if a.cal_edit.is_some() { ic::PENCIL_SIMPLE } else { ic::PLUS }), &a.plan, a.focus == Some(Field::Plan), hint, Field::Plan);
     y += 38.;
     if !a.cal.error.is_empty() { ui.text(&a.cal.error, r(c.x + 4., y + 5., c.w - 8., 18.), Font::Text, 12., t.danger); y += 22.; }
     y + P

@@ -10,8 +10,13 @@ type Answer = Option<(u32, Vec<u8>)>;
 pub fn get(host: &str, path: &str, headers: &str) -> Answer { send("GET", host, 443, path, headers, None) }
 /// App de ce PC qui écoute sur 127.0.0.1. Avec un corps : POST en JSON.
 pub fn local(port: u16, path: &str, body: Option<&str>) -> Answer { send(if body.is_some() { "POST" } else { "GET" }, "127.0.0.1", port, path, if body.is_some() { "Content-Type: application/json" } else { "" }, body) }
-/// Adresse complète, en HTTPS seulement.
-pub fn url(method: &str, url: &str, headers: &str, body: Option<&str>) -> Answer { let (h, p) = split(url)?; send(method, h, 443, p, headers, body) }
+/// Adresse complète, en HTTPS ou vers ce PC.
+pub fn url(method: &str, url: &str, headers: &str, body: Option<&str>) -> Answer {
+    // serveur de ce PC : l'essai avec un faux iCloud
+    if let Some((port, p)) = url.strip_prefix("http://127.0.0.1:").and_then(|u| u.split_at_checked(u.find('/')?)) { return send(method, "127.0.0.1", port.parse().ok()?, p, headers, body); }
+    let (h, p) = split(url)?;
+    send(method, h, 443, p, headers, body)
+}
 /// « https://hôte:443/chemin » → (hôte, chemin).
 pub fn split(url: &str) -> Option<(&str, &str)> {
     let u = url.strip_prefix("https://").or_else(|| url.strip_prefix("webcal://"))?;

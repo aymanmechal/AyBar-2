@@ -100,12 +100,98 @@ fn repeat(rule: &str, start: Day, to: Day, local: Local) -> Vec<Day> {
     }
     o
 }
+/// Prochain jour d'une répétition, après `after`.
+pub fn next(rule: &str, start: Day, after: Day) -> Option<Day> { repeat(rule, start, after.add(800), &|_| (start, 0)).into_iter().find(|d| *d > after) }
 /// Fichier d'un nouvel événement. Heures d'ici, sans fuseau.
-pub fn write(uid: &str, title: &str, d: Day, min: Option<u32>, len: u32) -> String {
-    let esc = title.replace('\\', "\\\\").replace(';', "\\;").replace(',', "\\,");
+fn esc(s: &str) -> String { s.replace('\\', "\\\\").replace(';', "\\;").replace(',', "\\,") }
+pub fn write(uid: &str, title: &str, d: Day, min: Option<u32>, len: u32, rule: &str) -> String {
+    let title = esc(title);
+    let rule = if rule.is_empty() { String::new() } else { format!("\r\nRRULE:{rule}") };
     let ymd = |d: Day| format!("{:04}{:02}{:02}", d.y, d.m, d.d);
     let when = match min { Some(m) => format!("DTSTART:{}T{:02}{:02}00\r\nDURATION:PT{len}M", ymd(d), m / 60, m % 60), None => format!("DTSTART;VALUE=DATE:{}\r\nDTEND;VALUE=DATE:{}", ymd(d), ymd(d.add(1))) };
-    format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//AyBar//FR\r\nBEGIN:VEVENT\r\nUID:{uid}\r\nDTSTAMP:{}T000000Z\r\nSUMMARY:{esc}\r\n{when}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", ymd(d))
+    format!("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//AyBar//FR\r\nBEGIN:VEVENT\r\nUID:{uid}\r\nDTSTAMP:{}T000000Z\r\nSUMMARY:{title}\r\n{when}{rule}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", ymd(d))
+}
+/// Lignes de l'événement de départ (ni une occurrence déplacée, ni ses alarmes), changées par `f` ; `None` : rien trouvé.
+fn rewrite(t: &str, f: &dyn Fn(&mut Vec<String>)) -> Option<String> {
+    let l = lines(t);
+    let mut at = 0;
+    loop {
+        let a = at + l[at..].iter().position(|x| x == "BEGIN:VEVENT")?;
+        let b = a + l[a..].iter().position(|x| x == "END:VEVENT")?;
+        if l[a..b].iter().any(|x| x.starts_with("RECURRENCE-ID")) { at = b + 1; continue; }
+        let sub = l[a + 1..b].iter().position(|x| x.starts_with("BEGIN:")).map_or(b, |i| a + 1 + i);
+        let mut m = l[a + 1..sub].to_vec();
+        // chaque modification compte : les autres appareils comparent ce numéro
+        let n = m.iter().find_map(|x| x.strip_prefix("SEQUENCE:")).and_then(|x| x.trim().parse::<u32>().ok()).unwrap_or(0);
+        m.retain(|x| !x.starts_with("SEQUENCE:"));
+        f(&mut m);
+        m.push(format!("SEQUENCE:{}", n + 1));
+        return Some([&l[..=a], &m, &l[sub..]].concat().join("\r\n") + "\r\n");
+    }
+}
+fn prop(l: &[String], k: &str) -> Option<(String, String)> { l.iter().find(|x| x.split([':', ';']).next() == Some(k)).and_then(|x| x.split_once(':')).map(|(a, b)| (a.into(), b.into())) }
+fn stamp(d: Day, m: Option<u32>) -> String { let x = format!("{:04}{:02}{:02}", d.y, d.m, d.d); m.map_or(x.clone(), |m| format!("{x}T{:02}{:02}00", m / 60, m % 60)) }
+/// Change le titre, le jour et l'heure ; la durée reste. Une série garde son premier jour.
+pub fn change(t: &str, title: &str, d: Day, min: Option<u32>, local: Local) -> Option<String> {
+    rewrite(t, &|m| {
+        let Some((head, was)) = prop(m, "DTSTART") else { return };
+        let Some(old) = date(&was, local) else { return };
+        let len = prop(m, "DTEND").and_then(|e| date(&e.1, local)).map(|e| (e.0.num() - old.0.num()) * 1440 + e.1.unwrap_or(0) as i64 - old.1.unwrap_or(0) as i64).or(prop(m, "DURATION").map(|x| duration(&x.1)));
+        let day = if prop(m, "RRULE").is_some() { old.0 } else { d };
+        m.retain(|x| !["SUMMARY", "DTSTART", "DTEND", "DURATION"].contains(&x.split([':', ';']).next().unwrap_or("")));
+        m.push(format!("SUMMARY:{}", esc(title)));
+        // le fuseau reste ; une heure universelle devient une heure d'ici
+        let head = if min.is_none() { "DTSTART;VALUE=DATE".into() } else if old.1.is_none() { "DTSTART".to_string() } else { head };
+        m.push(format!("{head}:{}", stamp(day, min)));
+        match (min, old.1, len) {
+            (None, None, Some(n)) => m.push(format!("DTEND;VALUE=DATE:{}", stamp(day.add((n / 1440).max(1)), None))),
+            (None, ..) => m.push(format!("DTEND;VALUE=DATE:{}", stamp(day.add(1), None))),
+            (Some(_), Some(_), Some(n)) if n > 0 => m.push(format!("DURATION:PT{n}M")),
+            (Some(_), ..) => m.push("DURATION:PT60M".into()),
+        }
+    })
+}
+/// Retire un seul jour d'une série.
+pub fn skip(t: &str, d: Day, local: Local) -> Option<String> {
+    rewrite(t, &|m| {
+        let Some((head, was)) = prop(m, "DTSTART") else { return };
+        let min = date(&was, local).and_then(|x| x.1);
+        m.push(format!("{}:{}", head.replacen("DTSTART", "EXDATE", 1), stamp(d, min)));
+    })
+}
+/// Anniversaire d'un contact : nom, mois, jour, année de naissance si elle est connue.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Birth { pub name: String, pub m: u32, pub d: u32, pub y: Option<i32> }
+pub fn births(t: &str) -> Vec<Birth> {
+    let mut o = vec![];
+    let (mut name, mut at) = (String::new(), None);
+    for l in lines(t) {
+        let Some((h, v)) = l.split_once(':') else { continue };
+        let k = h.split(';').next().unwrap_or("").rsplit('.').next().unwrap_or("").to_uppercase();
+        match k.as_str() {
+            "BEGIN" => (name, at) = (String::new(), None),
+            "FN" => name = plain(v.trim()),
+            "BDAY" => {
+                let n: String = v.split('T').next().unwrap_or("").chars().filter(char::is_ascii_digit).collect();
+                let i = n.len().saturating_sub(4);
+                let y = n[..i].parse::<i32>().ok().filter(|y| *y > 1604);
+                at = n[i..].get(..2).zip(n[i..].get(2..)).and_then(|(m, d)| Some((m.parse().ok()?, d.parse().ok()?, y))).filter(|x: &(u32, u32, _)| Day::new(2024, x.0, x.1).is_some());
+            }
+            "END" => if let (Some((m, d, y)), false) = (at.take(), name.is_empty()) { o.push(Birth { name: std::mem::take(&mut name), m, d, y }); },
+            _ => {}
+        }
+    }
+    o
+}
+/// Anniversaires entre deux jours ; un 29 février se fête le 28 les autres années.
+pub fn parties(l: &[Birth], from: Day, to: Day) -> Vec<Event> {
+    let mut o: Vec<Event> = l.iter().flat_map(|b| (from.y..=to.y).filter_map(move |y| {
+        let day = Day::new(y, b.m, b.d).or(Day::new(y, 2, 28))?;
+        let age = b.y.map(|x| y - x).filter(|a| *a > 0).map(|a| format!(" ({a} an{})", if a > 1 { "s" } else { "" })).unwrap_or_default();
+        (day >= from && day <= to).then(|| Event { title: format!("Anniversaire de {}{age}", b.name), day, len: 1440, repeats: true, ..Default::default() })
+    })).collect();
+    o.sort_by_key(|e| e.day);
+    o
 }
 #[cfg(test)]
 mod tests {
@@ -113,6 +199,31 @@ mod tests {
     fn d(y: i32, m: u32, d: u32) -> Day { Day { y, m, d } }
     fn read(body: &str) -> Vec<Event> { parse(&format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n{body}\r\nEND:VEVENT\r\nEND:VCALENDAR"), d(2026, 12, 1), d(2027, 1, 31), &|u| (Day::from_num((u + 3600).div_euclid(86400)), ((u + 3600).rem_euclid(86400) / 60) as u32)) }
     fn days(body: &str) -> Vec<(u32, u32)> { read(body).iter().map(|e| (e.day.m, e.day.d)).collect() }
+    #[test]
+    fn modifier() {
+        let z = |u: i64| (Day::from_num((u + 3600).div_euclid(86400)), ((u + 3600).rem_euclid(86400) / 60) as u32);
+        let all = |t: &str| parse(t, d(2026, 12, 1), d(2027, 1, 31), &z);
+        let t = write("u1", "Dîner", d(2026, 12, 29), Some(1200), 90, "");
+        let e = &all(&change(&t, "Dîner, chez Sam", d(2026, 12, 30), Some(1230), &z).unwrap())[0];
+        assert_eq!((e.title.as_str(), e.day, e.min, e.len), ("Dîner, chez Sam", d(2026, 12, 30), Some(1230), 90));
+        // une série en heure universelle, avec une alarme et un jour déplacé
+        let s = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20261208T190000Z\r\nSUMMARY:Autre\r\nDTSTART:20261209T190000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Foot\r\nDTSTART:20261201T190000Z\r\nDTEND:20261201T200000Z\r\nRRULE:FREQ=WEEKLY\r\nSEQUENCE:2\r\nBEGIN:VALARM\r\nSUMMARY:x\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR";
+        let c = change(s, "Futsal", d(2026, 12, 15), Some(1260), &z).unwrap();
+        assert!(c.contains("SEQUENCE:3") && c.contains("BEGIN:VALARM\r\nSUMMARY:x") && c.contains("SUMMARY:Autre"));
+        assert!(all(&c).iter().any(|e| e.title == "Futsal" && e.day == d(2026, 12, 1) && e.min == Some(1260)));
+        let k = all(&skip(s, d(2026, 12, 15), &z).unwrap());
+        assert!(!k.iter().any(|e| e.day == d(2026, 12, 15)) && k.iter().any(|e| e.day == d(2026, 12, 22)));
+        assert_eq!(all(&write("r", "Loyer", d(2026, 12, 5), None, 60, "FREQ=MONTHLY")).len(), 2);
+    }
+    #[test]
+    fn prochaine() { assert_eq!((next("FREQ=WEEKLY;BYDAY=TU", d(2026, 12, 29), d(2026, 12, 29)), next("FREQ=MONTHLY", d(2026, 12, 5), d(2027, 2, 6))), (Some(d(2027, 1, 5)), Some(d(2027, 3, 5)))); }
+    #[test]
+    fn anniversaires() {
+        let l = births("BEGIN:VCARD\r\nFN:Léa\r\nBDAY:1996-12-30\r\nEND:VCARD\r\nBEGIN:VCARD\r\nFN:Sam\r\nBDAY;X-APPLE-OMIT-YEAR=1604:1604-01-05\r\nEND:VCARD\r\nBEGIN:VCARD\r\nFN:Sans\r\nEND:VCARD\r\nBEGIN:VCARD\r\nFN:Bis\r\nitem1.BDAY:20000229\r\nEND:VCARD");
+        assert_eq!(l.len(), 3);
+        let p = parties(&l, d(2026, 12, 1), d(2027, 3, 1));
+        assert_eq!(p.iter().map(|e| (e.title.as_str(), e.day)).collect::<Vec<_>>(), [("Anniversaire de Léa (30 ans)", d(2026, 12, 30)), ("Anniversaire de Sam", d(2027, 1, 5)), ("Anniversaire de Bis (27 ans)", d(2027, 2, 28))]);
+    }
     #[test]
     fn simple() {
         let e = &read("SUMMARY:Dentiste\\, 2e\r\n  étage\r\nLOCATION:Lyon\r\nDTSTART:20261228T140000Z\r\nDTEND:20261228T150000Z\r\nBEGIN:VALARM\r\nSUMMARY:non\r\nEND:VALARM")[0];
@@ -132,7 +243,7 @@ mod tests {
     }
     #[test]
     fn aller_retour() {
-        let t = write("u", "Café, thé", d(2026, 12, 29), Some(615), 60);
+        let t = write("u", "Café, thé", d(2026, 12, 29), Some(615), 60, "");
         let e = parse(&t, d(2026, 12, 29), d(2026, 12, 29), &|_| (d(2026, 1, 1), 0));
         assert_eq!((e[0].title.as_str(), e[0].min, e[0].len), ("Café, thé", Some(615), 60));
     }

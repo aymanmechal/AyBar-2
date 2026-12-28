@@ -1,5 +1,5 @@
 //! État de la barre et liste des actions. Les panneaux lisent `App` pour se dessiner et renvoient des `Act` ; `control.rs` les exécute.
-use crate::core::{config::*, foot::{Follow, Team}, now::*, paint::{Paint, Pen, Tool}, pods::Pods, time::*, usage::Usage};
+use crate::core::{config::*, ical::Event, foot::{Follow, Team}, now::*, paint::{Paint, Pen, Tool}, pods::Pods, time::*, usage::Usage};
 use crate::sys::{notes, cal::State as Cals, devices::Gpu, discord::{Ask as Voice, State as VoiceState}, lueur::{Cmd, Lueur}};
 use crate::ui::*;
 use serde::{Deserialize, Serialize};
@@ -41,7 +41,7 @@ pub enum Act {
     Device(String), Veil(isize, u8), VeilAll, Lang, Boost,
     NoteOpen(PathBuf), NoteNew, NoteBack, NoteDel(PathBuf), NoteDir, NoteClear, NoteDraw, Canvas, Tool(Tool), Ink(u32), PenSize(usize), Undo(bool), Wipe,
     Voice(Voice), DiscordLogin, DiscordShow,
-    CalLogin, CalLogout, CalToggle(String), CalDelete(String), FeedDel(String),
+    CalLogin, CalLogout, CalToggle(String), CalDelete(String), CalSkip(String, Day), CalEdit(Option<Box<Event>>), FeedDel(String),
     TeamAdd(usize), TeamDel(String), TeamRemind(String, u32),
     Deck(String), DeckNew, DeckDel(String), DeckColor(String, String), DeckIcon(String, usize), DeckStep(usize), DeckKind(usize), DeckMore, DeckLess,
     Desktop, TaskView, Tray(String), Awake, Notifs, Lock, Sleep, Restart, Shutdown, Quit, ThemeWin,
@@ -53,7 +53,8 @@ pub struct Win { pub hwnd: isize, pub key: String, pub exe: String, pub title: S
 pub enum Slot { App { key: String, path: String, name: String, pinned: bool }, Folder(Folder) }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Todo { pub id: u64, pub text: String, pub due: Option<Day>, pub min: Option<u32>, pub done: bool, #[serde(default)] pub rung: bool }
+pub struct Todo { pub id: u64, pub text: String, pub due: Option<Day>, pub min: Option<u32>, pub done: bool, #[serde(default)] pub rung: bool, /// Règle de répétition (iCal) ; vide : une seule fois.
+    #[serde(default)] pub every: String }
 /// Ce qu'il y avait avant la dernière suppression, le temps de changer d'avis.
 pub struct Removed { pub what: &'static str, pub until: f32, pub pins: Vec<Pin>, pub deck: Vec<crate::core::deck::Button>, pub teams: Vec<Team>, pub feeds: Vec<Feed>, pub todos: Vec<Todo>, pub alarms: Vec<crate::core::alarm::Alarm> }
 #[derive(Clone, Default, PartialEq)]
@@ -127,7 +128,8 @@ pub struct App {
     pub search: Edit, pub found: Vec<Found>, pub sel: usize, pub no_everything: bool,
     pub todo: Edit, pub city: Edit, pub rename: Edit, pub focus: Option<Field>,
     pub month: Day, pub day: Day,
-    pub alarms: Vec<crate::core::alarm::Alarm>, pub recents: Vec<crate::sys::recent::Recent>, pub tab: usize, /// Écran choisi dans Réglages → Tuiles.
+    /// Événement en cours de modification.
+    pub cal_edit: Option<Box<Event>>, pub alarms: Vec<crate::core::alarm::Alarm>, pub recents: Vec<crate::sys::recent::Recent>, pub tab: usize, /// Écran choisi dans Réglages → Tuiles.
     pub tile_screen: usize,
     /// Secondes depuis le lancement.
     pub clock: f32,
@@ -166,7 +168,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, pick: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            focus: None, month: Default::default(), day: Default::default(), alarms: vec![], recents: vec![], tab: 0, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
+            focus: None, month: Default::default(), day: Default::default(), cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }

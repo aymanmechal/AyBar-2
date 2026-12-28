@@ -70,7 +70,7 @@ pub fn demo(real: bool) -> App {
     a.alarms = vec![crate::core::alarm::Alarm { dawn: 20, ..crate::core::alarm::Alarm::new(410, crate::core::alarm::Repeat::Week) }, crate::core::alarm::Alarm { on: false, ..crate::core::alarm::Alarm::new(1140, crate::core::alarm::Repeat::Once) }];
     a.media = Some(Media { title: "Nuit blanche".into(), artist: "Les Idoles".into(), app: "Spotify".into(), playing: true, pos: 83., dur: 214., prev: true, next: true, seek: true, shuffle: Some(true), repeat: Some(0) });
     let d = a.now.day;
-    let td = |id, text: &str, due, min| Todo { id, text: text.into(), due, min, done: false, rung: false };
+    let td = |id, text: &str, due, min| Todo { id, text: text.into(), due, min, done: false, rung: false, every: String::new() };
     a.todos = vec![td(1, "Rendre le livre à la bibliothèque", Some(d.add(-1)), None), td(2, "Dentiste", Some(d.add(1)), Some(900)), td(3, "Appeler mamie", Some(d), Some(1080)), td(4, "Trier les photos", None, None)];
     a.weather = Some(Weather { temp: 7., feels: 4., code: 2, day: true, hours: (15..21).map(|h| (h, 8. - (h as f32 - 15.) * 0.7, [2, 3, 61, 61, 3, 1][h as usize - 15])).collect(), days: vec![] });
     a.cfg.city = Some(City { name: "Lyon".into(), lat: 45.7, lon: 4.8 });

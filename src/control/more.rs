@@ -111,12 +111,19 @@ impl Core {
     fn cal_soon(&mut self, next: u64) { self.more.cal_at = Instant::now() + Duration::from_secs(next); self.cal(cal::Ask::Read(self.a.cfg.feeds.clone())); }
     fn cal(&self, a: cal::Ask) { let _ = self.work.cal.send(a); }
     /// Entrée dans l'agenda : un événement iCloud si le compte est relié, sinon une tâche. Ou un lien .ics.
+    fn in_menu(&self) -> bool { self.pop.as_ref().is_some_and(|p| matches!(p.p, Panel::Menu(_))) }
     pub(super) fn planned(&mut self, f: Field) {
         if f == Field::Plan {
-            let q = quick(&self.a.plan.text, self.a.now);
+            let (mut q, rule) = every(&self.a.plan.text, self.a.now);
             if q.text.is_empty() { return; }
-            let d = q.due.unwrap_or(self.a.day);
-            if self.a.cal.cals.iter().any(|c| c.on) { self.a.cal_busy = true; self.cal(cal::Ask::Add(q.text, d, q.min)); } else { self.add(q.text, Some(d), q.min); }
+            let mut d = q.due.unwrap_or(self.a.day);
+            if let Some(e) = self.a.cal_edit.take() {
+                // « 10/12 » relu en fin d'année ne doit pas sauter à l'an prochain
+                if e.repeats || (d.m, d.d) == (e.day.m, e.day.d) { d = e.day; }
+                self.a.cal_busy = true;
+                self.cal(cal::Ask::Edit(e.href.clone(), q.text, d, q.min));
+            } else if self.a.cal.cals.iter().any(|c| c.on && c.url != cal::BIRTHS) { self.a.cal_busy = true; self.cal(cal::Ask::Add(q.text, d, q.min, rule)); }
+            else { q.due = Some(d); self.add((q, rule)); }
             (self.a.day, self.a.month) = (d, d);
             self.a.plan.clear();
         } else {
@@ -365,7 +372,16 @@ impl Core {
             Act::CalLogin => { let (u, p) = (self.a.user.text.trim().to_string(), self.a.pass.text.clone()); if u.is_empty() || p.is_empty() { self.a.cal.error = "Il manque l'identifiant ou le mot de passe.".into(); return; } self.a.cal_busy = true; self.a.focus = None; self.cal(cal::Ask::Login(u, p)); }
             Act::CalLogout => self.cal(cal::Ask::Logout),
             Act::CalToggle(u) => { if let Some(c) = self.a.cal.cals.iter_mut().find(|c| c.url == u) { c.on = !c.on; } self.cal(cal::Ask::Toggle(u)); }
-            Act::CalDelete(h) => { self.a.cal.events.retain(|e| e.href != h); self.cal(cal::Ask::Delete(h)); }
+            Act::CalDelete(h) => { self.a.cal.events.retain(|e| e.href != h); self.cal(cal::Ask::Delete(h)); if self.in_menu() { self.close(); } }
+            Act::CalSkip(h, d) => { self.a.cal.events.retain(|e| e.href != h || e.day != d); self.cal(cal::Ask::Skip(h, d)); if self.in_menu() { self.close(); } }
+            Act::CalEdit(None) => { self.a.cal_edit = None; self.a.plan.clear(); }
+            Act::CalEdit(Some(e)) => {
+                if self.in_menu() { self.open(Panel::Agenda, from, bar); }
+                (self.a.day, self.a.month) = (e.day, e.day);
+                let at = e.min.map(|m| format!(" {}h{:02}", m / 60, m % 60)).unwrap_or_default();
+                self.a.plan.set(&format!("{} {}/{:02}{at}", e.title, e.day.d, e.day.m));
+                (self.a.cal_edit, self.a.focus) = (Some(e), Some(Field::Plan));
+            }
             Act::FeedDel(u) => { self.a.cfg.feeds.retain(|f| f.url != u); self.save(); self.cal_soon(300); }
             Act::Lueur(c) => {
                 match &c { // l'écran répond tout de suite, Lueur confirme ensuite

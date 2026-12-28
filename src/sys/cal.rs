@@ -1,6 +1,6 @@
 //! Calendriers en ligne : iCloud (CalDAV, avec un mot de passe pour app) et liens .ics. Rien n'est gardé hors de ce PC.
 use super::{http, secret, shell::local};
-use crate::core::{config::Feed, ical::{self, Event}, time::Day};
+use crate::core::{config::Feed, ical::{self, Birth, Event}, time::Day};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, Serialize, Deserialize, PartialEq)]
@@ -10,9 +10,11 @@ struct Login { user: String, pass: String, cals: Vec<Cal> }
 /// Ce que voit l'interface : jamais le mot de passe.
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct State { pub user: String, pub cals: Vec<Cal>, pub events: Vec<Event>, pub error: String, pub feeds: Vec<(String, String)> }
-pub enum Ask { Read(Vec<Feed>), Login(String, String), Logout, Toggle(String), Add(String, Day, Option<u32>), Delete(String) }
+pub enum Ask { Read(Vec<Feed>), Login(String, String), Logout, Toggle(String), /// Titre, jour, minute, règle de répétition.
+    Add(String, Day, Option<u32>, String), Edit(String, String, Day, Option<u32>), /// Un seul jour d'une série.
+    Skip(String, Day), Delete(String) }
 
-const NS: &str = r#"xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/""#;
+const NS: &str = r#"xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:k="urn:ietf:params:xml:ns:carddav" xmlns:a="http://apple.com/ns/ical/""#;
 /// Contenu de la première balise `name`, quel que soit son préfixe.
 fn inner<'a>(x: &'a str, name: &str) -> Option<&'a str> {
     let mut at = 0;
@@ -34,7 +36,16 @@ fn responses(x: &str) -> Vec<&str> {
     while let Some(r) = inner(at, "response") { o.push(r); let i = r.as_ptr() as usize - at.as_ptr() as usize + r.len(); at = &at[i..]; let j = at.find('>').map(|j| j + 1).unwrap_or(at.len()); at = &at[j..]; }
     o
 }
-fn join(base: &str, href: &str) -> String { if href.starts_with("https://") { href.into() } else { format!("https://{}{href}", http::split(base).map(|x| x.0).unwrap_or("")) } }
+fn join(base: &str, href: &str) -> String {
+    if href.starts_with("http") { return href.into(); }
+    if let Some((h, _)) = http::split(base) { return format!("https://{h}{href}"); }
+    let host = base.find("://").and_then(|i| base[i + 3..].find('/').map(|j| i + 3 + j)).unwrap_or(base.len());
+    format!("{}{href}", &base[..host])
+}
+/// Adresse d'iCloud ; `AYBAR_ICLOUD` la remplace pendant les essais.
+fn server(name: &str) -> String { std::env::var("AYBAR_ICLOUD").unwrap_or_else(|_| format!("https://{name}.icloud.com/")) }
+/// Les anniversaires des contacts, montrés comme un calendrier.
+pub const BIRTHS: &str = "contacts:";
 fn b64(b: &[u8]) -> String {
     const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     b.chunks(3).flat_map(|c| { let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32; (0..4).map(move |i| if i > c.len() { '=' } else { T[(n >> (18 - 6 * i) & 63) as usize] as char }) }).collect()
@@ -48,16 +59,35 @@ impl Login {
         match http::url(method, url, &h, body) { Some((c, b)) if c < 300 => Ok(String::from_utf8_lossy(&b).into()), Some((c, _)) => Err(why(c)), None => Err(why(0)) }
     }
     fn find(&self, url: &str, depth: &str, props: &str) -> Result<String, String> { self.dav("PROPFIND", url, depth, "application/xml", Some(&format!(r#"<?xml version="1.0" encoding="utf-8"?><d:propfind {NS}><d:prop>{props}</d:prop></d:propfind>"#))) }
-    fn discover(&mut self) -> Result<(), String> {
-        let lost = || "Calendriers iCloud introuvables.".to_string();
-        let base = "https://caldav.icloud.com/";
+    /// Dossier des calendriers ou des carnets d'adresses.
+    fn home(&self, base: &str, set: &str) -> Result<String, String> {
+        let lost = || "Introuvable sur iCloud.".to_string();
         let x = self.find(base, "0", "<d:current-user-principal/>")?;
         let p = join(base, &plain(inner(&x, "current-user-principal").and_then(|x| inner(x, "href")).ok_or_else(lost)?));
-        let x = self.find(&p, "0", "<c:calendar-home-set/>")?;
-        let home = join(&p, &plain(inner(&x, "calendar-home-set").and_then(|x| inner(x, "href")).ok_or_else(lost)?));
+        let x = self.find(&p, "0", &format!("<{set}/>"))?;
+        Ok(join(&p, &plain(inner(&x, set.split(':').next_back().unwrap_or("")).and_then(|x| inner(x, "href")).ok_or_else(lost)?)))
+    }
+    fn births(&self) -> Result<Vec<Birth>, String> {
+        let home = self.home(&server("contacts"), "k:addressbook-home-set")?;
+        let mut o = vec![];
+        for book in responses(&self.find(&home, "1", "<d:resourcetype/>")?).into_iter().filter(|r| inner(r, "resourcetype").is_some_and(|t| inner(t, "addressbook").is_some())).filter_map(|r| inner(r, "href")).map(|h| join(&home, &plain(h))) {
+            let x = self.find(&book, "1", "<d:getetag/>")?;
+            let cards: Vec<&str> = responses(&x).into_iter().filter_map(|r| inner(r, "href")).filter(|h| join(&book, &plain(h)) != book).collect();
+            // par paquets : une fiche peut contenir une photo
+            for l in cards.chunks(40) {
+                let hrefs: String = l.iter().map(|h| format!("<d:href>{h}</d:href>")).collect();
+                let x = self.dav("REPORT", &book, "1", "application/xml", Some(&format!(r#"<?xml version="1.0" encoding="utf-8"?><k:addressbook-multiget {NS}><d:prop><k:address-data/></d:prop>{hrefs}</k:addressbook-multiget>"#)))?;
+                for r in responses(&x) { o.extend(ical::births(&plain(inner(r, "address-data").unwrap_or("")))); }
+            }
+        }
+        Ok(o)
+    }
+    fn discover(&mut self) -> Result<(), String> {
+        let home = self.home(&server("caldav"), "c:calendar-home-set")?;
         let x = self.find(&home, "1", "<d:displayname/><d:resourcetype/><a:calendar-color/><c:supported-calendar-component-set/>")?;
-        let l = calendars(&x, &home, &self.cals);
-        if l.is_empty() { return Err(lost()); }
+        let mut l = calendars(&x, &home, &self.cals);
+        if l.is_empty() { return Err("Aucun calendrier sur ce compte iCloud.".into()); }
+        l.push(self.cals.iter().find(|c| c.url == BIRTHS).cloned().unwrap_or(Cal { url: BIRTHS.into(), name: "Anniversaires des contacts".into(), color: "#FF7D9C".into(), on: true }));
         self.cals = l;
         Ok(())
     }
@@ -81,9 +111,10 @@ fn calendars(x: &str, home: &str, old: &[Cal]) -> Vec<Cal> {
     }).collect()
 }
 
-pub struct Cals { l: Option<Login>, pub s: State, feeds: Vec<Feed>, turn: u32 }
+pub struct Cals { l: Option<Login>, pub s: State, feeds: Vec<Feed>, turn: u32, /// Contacts, relus une fois par jour ; dix minutes plus tard après une erreur.
+    births: Vec<Birth>, births_at: Option<std::time::Instant> }
 impl Cals {
-    pub fn new() -> Cals { Cals { l: secret::read("icloud"), s: State::default(), feeds: vec![], turn: 0 } }
+    pub fn new() -> Cals { Cals { l: secret::read("icloud"), s: State::default(), feeds: vec![], turn: 0, births: vec![], births_at: None } }
     fn save(&self) { if let Some(l) = &self.l { secret::write("icloud", l); } }
     pub fn ask(&mut self, a: Ask) {
         self.s.error.clear();
@@ -95,22 +126,35 @@ impl Cals {
                 self.l = Some(l);
                 self.save();
             }
-            Ask::Logout => { self.l = None; secret::forget("icloud"); }
+            Ask::Logout => { self.l = None; (self.births, self.births_at) = (vec![], None); secret::forget("icloud"); }
             Ask::Toggle(u) => { if let Some(c) = self.l.as_mut().and_then(|l| l.cals.iter_mut().find(|c| c.url == u)) { c.on = !c.on; } self.save(); }
-            Ask::Add(t, d, m) => {
-                let r = self.l.as_ref().and_then(|l| Some((l, l.cals.iter().find(|c| c.on)?))).map(|(l, c)| { let id = format!("aybar-{}-{}", super::ai::unix(), std::process::id()); l.dav("PUT", &format!("{}{id}.ics", c.url), "0", "text/calendar", Some(&ical::write(&id, &t, d, m, 60))) });
+            Ask::Add(t, d, m, rule) => {
+                let r = self.l.as_ref().and_then(|l| Some((l, l.cals.iter().find(|c| c.on && c.url != BIRTHS)?))).map(|(l, c)| { let id = format!("aybar-{}-{}", super::ai::unix(), std::process::id()); l.dav("PUT", &format!("{}{id}.ics", c.url), "0", "text/calendar", Some(&ical::write(&id, &t, d, m, 60, &rule))) });
                 match r { Some(Err(e)) => { self.s.error = e; return; } None => { self.s.error = "Coche au moins un calendrier iCloud.".into(); return; } _ => {} }
             }
+            Ask::Edit(h, t, d, m) => if let Err(e) = self.rewrite(&h, |x| ical::change(x, &t, d, m, &local)) { self.s.error = e; return; },
+            Ask::Skip(h, d) => if let Err(e) = self.rewrite(&h, |x| ical::skip(x, d, &local)) { self.s.error = e; return; },
             Ask::Delete(h) => { if let Some(Err(e)) = self.l.as_ref().filter(|l| l.cals.iter().any(|c| h.starts_with(&c.url))).map(|l| l.dav("DELETE", &h, "0", "text/calendar", None)) { self.s.error = e; return; } }
         }
         self.read();
     }
+    /// Relit le fichier de l'événement, le change et le renvoie.
+    fn rewrite(&self, href: &str, f: impl Fn(&str) -> Option<String>) -> Result<(), String> {
+        let l = self.l.as_ref().filter(|l| l.cals.iter().any(|c| href.starts_with(&c.url))).ok_or("Ce calendrier est en lecture seule.")?;
+        let t = f(&l.dav("GET", href, "0", "text/calendar", None)?).ok_or("Événement illisible : modifie-le dans Calendrier.")?;
+        l.dav("PUT", href, "0", "text/calendar", Some(&t)).map(|_| ())
+    }
     fn read(&mut self) {
+        if let Some(l) = self.l.as_ref().filter(|l| l.cals.iter().any(|c| c.on && c.url == BIRTHS) && self.births_at.is_none_or(|t| t <= std::time::Instant::now())) {
+            let wait = match l.births() { Ok(b) => { self.births = b; 86400 } Err(e) => { super::log(&format!("contacts iCloud : {e}")); 600 } };
+            self.births_at = Some(std::time::Instant::now() + std::time::Duration::from_secs(wait));
+        }
         let today = super::shell::now().day;
         let (from, to) = (today.add(-45), today.add(400));
         let mut o = vec![];
         if let Some(l) = &self.l {
             for c in l.cals.iter().filter(|c| c.on) {
+                if c.url == BIRTHS { o.extend(ical::parties(&self.births, from, to).into_iter().map(|e| Event { cal: c.name.clone(), color: c.color.clone(), ..e })); continue; }
                 match l.events(c, from, to) { Ok(l) => o.extend(l), Err(e) => { self.s.error = e; o.extend(self.s.events.iter().filter(|e| e.href.starts_with(&c.url)).cloned()); } }
             }
         }

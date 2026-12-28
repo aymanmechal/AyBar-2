@@ -1,6 +1,6 @@
 //! Le chef d'orchestre : reçoit les événements et les messages des fils de fond, exécute les actions.
 use crate::app::*;
-use crate::core::{calc, config::{self, Folder, Pin, PinApp, TILES}, now::Topic, quick::quick, search::score};
+use crate::core::{calc, config::{self, Folder, Pin, PinApp, TILES}, now::Topic, quick::{every, quick}, search::score};
 use crate::sys::{apps, clip::Raw, keys::Key, recent, shell, windows as wins, worker::*};
 use crate::ui::{hsl, icons as ic, *};
 use crate::win::*;
@@ -32,7 +32,7 @@ impl Core {
     pub fn new(hub: HWND, try_only: bool) -> Result<Core> {
         let mut a = App::new(config::load());
         a.todos = config::read(&todos_file()).unwrap_or_else(|| {
-            crate::core::v1::stored("todos").map(|v| crate::core::v1::todos(&v)).unwrap_or_default().into_iter().enumerate().map(|(i, (text, due, min))| Todo { id: i as u64 + 1, text, due, min, done: false, rung: false }).collect()
+            crate::core::v1::stored("todos").map(|v| crate::core::v1::todos(&v)).unwrap_or_default().into_iter().enumerate().map(|(i, (text, due, min))| Todo { id: i as u64 + 1, text, due, min, done: false, rung: false, every: String::new() }).collect()
         });
         a.alarms = config::read(&more::alarms_file()).unwrap_or_else(|| crate::core::v1::stored("reveils").map(|v| crate::core::alarm::from_v1(&v)).unwrap_or_default());
         a.speeds = config::read(&more::speeds_file()).or_else(|| crate::core::v1::stored("speedtests").and_then(|v| serde_json::from_value(v).ok())).unwrap_or_default();
@@ -488,7 +488,7 @@ impl Core {
         self.a.focus = None;
         match &p {
             Panel::Start => { self.a.search.clear(); self.a.found.clear(); self.files.clear(); self.a.focus = Some(Field::Search); }
-            Panel::Agenda => { self.a.month = self.a.now.day; self.a.day = self.a.now.day; }
+            Panel::Agenda => { if self.a.cal_edit.take().is_some() { self.a.plan.clear(); } self.a.month = self.a.now.day; self.a.day = self.a.now.day; }
             Panel::Settings | Panel::Welcome => { self.a.v1 = shell::v1_running(); self.a.city.clear(); }
             Panel::Ai => { let _ = self.work.slow.send(Slow::Ai); }
             _ => {}
@@ -547,6 +547,12 @@ impl Core {
                 Some(vec![it(' ', &f.name, Act::None), it(ic::FOLDER_OPEN, "Ouvrir", Act::Open(Panel::Folder(id.clone()))), it(ic::PENCIL_SIMPLE, "Renommer", Act::Rename(id.clone())), it(ic::PALETTE, "Changer la couleur", Act::Open(Panel::Folder(id.clone()))), line(), bad(ic::TRASH, "Défaire le dossier", Act::DeleteFolder(id.clone()))])
             }
             Act::Playlist(i) => Some(vec![bad(ic::TRASH, "Retirer", Act::PlaylistDel(*i))]),
+            Act::CalEdit(Some(e)) => {
+                let mut l = vec![it(' ', &e.title, Act::None), it(ic::PENCIL_SIMPLE, "Modifier", act.clone())];
+                if e.repeats { l.push(bad(ic::TRASH, "Supprimer ce jour", Act::CalSkip(e.href.clone(), e.day))); }
+                l.push(bad(ic::TRASH, if e.repeats { "Supprimer toute la série" } else { "Supprimer" }, Act::CalDelete(e.href.clone())));
+                Some(l)
+            }
             Act::Deck(id) => Some(vec![it(ic::PENCIL_SIMPLE, "Modifier", Act::Open(Panel::DeckEdit(id.clone()))), bad(ic::TRASH, "Supprimer", Act::DeckDel(id.clone()))]),
             _ if on_bar => Some(vec![it(ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)), it(ic::SQUARES_FOUR, "Choisir les tuiles", Act::Tab(1)), it(ic::CHART_BAR, "Gestionnaire des tâches", Act::Run("taskmgr.exe".into())), it(ic::STACK, "Vue des tâches", Act::TaskView), it(ic::DESKTOP, "Afficher le bureau", Act::Desktop), line(), it(ic::X, "Quitter AyBar", Act::Quit)]),
             _ => None,
@@ -673,7 +679,7 @@ impl Core {
         let (x, b) = self.pop.as_ref().map(|p| (p.x, p.bar)).unwrap_or_default();
         match self.a.focus {
             Some(Field::Search) => self.act(Act::Result(self.a.sel), x, b),
-            Some(Field::Todo) => if self.add_alarm(&self.a.todo.text.clone()) { self.a.todo.clear(); } else { let q = quick(&self.a.todo.text, self.a.now); if !q.text.is_empty() { self.add(q.text, q.due, q.min); self.a.todo.clear(); } }
+            Some(Field::Todo) => if self.add_alarm(&self.a.todo.text.clone()) { self.a.todo.clear(); } else { let q = every(&self.a.todo.text, self.a.now); if !q.0.text.is_empty() { self.add(q); self.a.todo.clear(); } }
             Some(Field::City) => { let s = self.a.city.text.trim().to_string(); if !s.is_empty() { self.a.cfg.city = Some(config::City { name: s, lat: 0., lon: 0. }); self.a.city.clear(); self.a.weather = None; self.wx_at = Instant::now(); self.save(); } self.a.focus = None; }
             Some(Field::Name) => {
                 let s = self.a.rename.text.trim().to_string();
@@ -700,10 +706,17 @@ impl Core {
         }
         self.dirty();
     }
-    fn add(&mut self, text: String, due: Option<crate::core::time::Day>, min: Option<u32>) {
+    fn add(&mut self, (q, every): (crate::core::quick::Quick, String)) {
         let id = self.a.todos.iter().map(|t| t.id).max().unwrap_or(0) + 1;
-        self.a.todos.push(Todo { id, text, due, min, done: false, rung: false });
+        self.a.todos.push(Todo { id, text: q.text, due: q.due, min: q.min, done: false, rung: false, every });
         self.save();
+    }
+    /// Une tâche qui se répète, une fois faite, laisse la suivante.
+    fn again(&mut self, id: u64) {
+        let today = self.a.now.day;
+        let Some(t) = self.a.todos.iter_mut().find(|t| t.id == id && t.done && !t.every.is_empty()) else { return };
+        let (rule, due) = (std::mem::take(&mut t.every), t.due.unwrap_or(today));
+        if let Some(d) = crate::core::ical::next(&rule, due, due.max(today.add(-1))) { let q = crate::core::quick::Quick { text: t.text.clone(), due: Some(d), min: t.min }; self.add((q, rule)); }
     }
     fn find(&mut self, ask: bool) {
         let q = self.a.search.text.trim().to_string();
@@ -808,7 +821,7 @@ impl Core {
                     Found::Calc(v) => shell::copy(&v.replace('\u{202f}', "")),
                     Found::Timer(m) => self.act(Act::Timer(m), x, bar),
                     Found::Chrono => self.act(Act::Chrono, x, bar),
-                    Found::Todo(s) => if !self.add_alarm(&s) { let q = quick(&s, self.a.now); self.add(q.text, q.due, q.min); }
+                    Found::Todo(s) => if !self.add_alarm(&s) { self.add(every(&s, self.a.now)); }
                     Found::Ask(q) => { apps::run(&format!("https://www.google.com/search?udm=50&q={}", crate::sys::http::enc(&q)), false); }
                     Found::Web(q) => { apps::run(&format!("https://www.google.com/search?q={}", crate::sys::http::enc(&q)), false); }
                 }
@@ -823,7 +836,7 @@ impl Core {
             Act::TimerToggle => { let t = &mut self.a.timer; t.on = !t.on; let d = Duration::from_secs_f32(t.left); self.timer_end = if t.on { if t.up { Instant::now().checked_sub(d) } else { Some(Instant::now() + d) } } else { None }; }
             Act::TimerStop => { self.a.timer = Default::default(); self.timer_end = None; }
             Act::RingStop => self.stop_ring(),
-            Act::Todo(id) => { if let Some(t) = self.a.todos.iter_mut().find(|t| t.id == id) { t.done = !t.done; } let n = self.a.todos.len(); if n > 200 { if let Some(i) = self.a.todos.iter().position(|t| t.done) { self.a.todos.remove(i); } } self.save(); }
+            Act::Todo(id) => { if let Some(t) = self.a.todos.iter_mut().find(|t| t.id == id) { t.done = !t.done; } self.again(id); let n = self.a.todos.len(); if n > 200 { if let Some(i) = self.a.todos.iter().position(|t| t.done) { self.a.todos.remove(i); } } self.save(); }
             Act::TodoDel(id) => { self.a.todos.retain(|t| t.id != id); self.save(); }
             Act::Month(d) => self.a.month = self.a.month.add_months(d),
             Act::Day(d) if self.pop.as_ref().is_some_and(|p| p.p == Panel::Time) => self.a.use_day = d,
