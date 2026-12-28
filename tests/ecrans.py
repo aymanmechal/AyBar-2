@@ -49,7 +49,7 @@ A, B = S[0], S[1]
 p = subprocess.Popen([str(EXE)], env={**os.environ, 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)})
 check('une barre par écran', until(lambda: has(A, 'Open(Start)') and has(B, 'Open(Start)'), 15)); time.sleep(3); shot('01-deux-barres')
 check('barres de Windows cachées', not bars('Shell_SecondaryTrayWnd'), bars('Shell_SecondaryTrayWnd'))
-check('chacune ses tuiles', has(A, 'Open(Notes)') and not has(B, 'Open(Notes)') and has(B, 'Open(Monitor)') and not has(A, 'Open(Monitor)'))
+check('chacune ses tuiles', has(A, 'Open(Postit)') and not has(B, 'Open(Postit)') and has(B, 'Open(Monitor)') and not has(A, 'Open(Monitor)'))
 check('barre en bas du second écran', all(z[2] > B[3] - 140 for z in on(B)), on(B))
 click(has(B, 'Open(Agenda)')); shot('02-panneau-ecran-2')
 pan = zones('panneau'); check('panneau sur le second écran', pan and all(inside(z, B) for z in pan), pan[:4])

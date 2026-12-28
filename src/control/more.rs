@@ -7,20 +7,22 @@ use crate::sys::{ai::unix, cal, discord, lueur, notes};
 /// Raccourci en cours : bouton, étape à faire et quand.
 pub struct Run { id: String, step: usize, at: Instant }
 pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: Instant, /// Prochain enregistrement de la note ; `busy` : un enregistrement est en cours.
-    note_at: Option<Instant>, busy: bool, told: Vec<String>, /// Aube : ce que Lueur montre, et jusqu'à quand la garder après l'arrêt (secondes Unix).
+    note_at: Option<Instant>, /// Prochain enregistrement du pense-bête.
+    postit_at: Option<Instant>, busy: bool, told: Vec<String>, /// Aube : ce que Lueur montre, et jusqu'à quand la garder après l'arrêt (secondes Unix).
     dawn: Option<(u32, f32)>, hold: i64, /// Réveil qui sonne, et rappel « dans 5 min ».
     awake: Option<Alarm>, later: Option<(String, Instant)>, /// Limites d'IA déjà signalées : compte, limite, heure de remise à zéro.
     warned: Vec<(String, String, i64)>, /// Sessions relancées : compte et heure.
     woke: Vec<(std::path::PathBuf, i64)>, /// PC gardé éveillé pour un réveil ; minuterie qui l'en sort, et son heure.
     pub(super) stay: bool, waker: Option<(i64, shell::Waker)>, pub(super) ears: crate::core::pods::Ears, listen: Option<Arc<std::sync::atomic::AtomicBool>> }
 pub(super) fn speeds_file() -> std::path::PathBuf { config::dir().join("debits.json") }
+pub(super) fn postit_file() -> std::path::PathBuf { config::dir().join("pense-bete.json") }
 pub(super) fn alarms_file() -> std::path::PathBuf { config::dir().join("reveils.json") }
 fn shot(p: &Paint) -> Rc<Img> { Img::new(p.w as u32, p.h as u32, p.bgra()) }
-impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), note_at: None, busy: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![], woke: vec![], stay: false, waker: None, ears: Default::default(), listen: None } } }
+impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), note_at: None, postit_at: None, busy: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![], woke: vec![], stay: false, waker: None, ears: Default::default(), listen: None } } }
 
 impl Core {
     fn has(&self, t: &str) -> bool { self.a.cfg.uses(t) }
-    pub(super) fn more_at(&self) -> Option<Instant> { [self.more.run.as_ref().map(|r| r.at), self.more.note_at.filter(|_| !self.more.busy)].into_iter().flatten().min() }
+    pub(super) fn more_at(&self) -> Option<Instant> { [self.more.run.as_ref().map(|r| r.at), self.more.note_at.filter(|_| !self.more.busy), self.more.postit_at].into_iter().flatten().min() }
     pub(super) fn more_second(&mut self, now: Instant) {
         self.a.unix = unix();
         self.hear();
@@ -182,7 +184,7 @@ impl Core {
     }
     pub(super) fn opened(&mut self, p: &Panel) {
         match p {
-            Panel::Notes => { self.a.note_error.clear(); let a = match &self.a.note { Some(n) if !self.a.note_dirty => notes::Ask::Read(n.path.clone()), _ => self.all_notes() }; self.note(a); if self.a.note.as_ref().is_some_and(|n| n.art.is_none()) { self.a.focus = Some(Field::Note); } }
+            Panel::Notes => self.all_my_notes(),
             Panel::Bluetooth => crate::sys::worker::bluetooth(&self.work, None),
             Panel::Welcome => self.note(self.all_notes()),
             Panel::Lueur => self.more.glow_at = Instant::now(),
@@ -204,6 +206,7 @@ impl Core {
 
     // ---------- notes ----------
     fn all_notes(&self) -> notes::Ask { notes::Ask::List(self.a.cfg.notes_dir(), self.a.cfg.draw_dir()) }
+    fn all_my_notes(&mut self) { self.flush_note(); (self.a.note, self.a.paint, self.a.paint_img, self.a.focus) = (None, None, None, None); self.a.note_error.clear(); self.note(self.all_notes()); }
     /// Note ou dessin ouvert, avec ce qui est à l'écran.
     fn on_screen(&self) -> Option<notes::Open> {
         let mut n = self.a.note.clone()?;
@@ -212,7 +215,8 @@ impl Core {
     }
     fn note(&self, a: notes::Ask) { let _ = self.work.notes.send(a); }
     pub(super) fn note_typed(&mut self) { self.a.note_info = ""; self.a.note_dirty = true; self.more.note_at = Some(Instant::now() + Duration::from_millis(600)); }
-    pub(super) fn save_note(&mut self, now: Instant) { if !self.more.busy && self.more.note_at.is_some_and(|t| t <= now) { self.flush_note(); } }
+    pub(super) fn save_note(&mut self, now: Instant) { if self.more.postit_at.is_some_and(|t| t <= now) { self.flush_postit(); }
+        if !self.more.busy && self.more.note_at.is_some_and(|t| t <= now) { self.flush_note(); } }
     /// Un seul enregistrement à la fois : sinon le second prendrait le premier pour une modification venue d'ailleurs.
     fn flush_note(&mut self) {
         if self.more.busy || !self.a.note_dirty { return; }
@@ -221,8 +225,11 @@ impl Core {
         (self.a.note_dirty, self.more.note_at, self.more.busy) = (false, None, true);
         self.note(notes::Ask::Save(n));
     }
-    pub(super) fn more_closed(&mut self) { if self.brush.take().is_some() { self.pen_up(); } self.flush_note(); }
+    pub(super) fn save_postit(&mut self) { self.more.postit_at = Some(Instant::now() + Duration::from_millis(600)); }
+    fn flush_postit(&mut self) { if self.more.postit_at.take().is_some() { config::write(&postit_file(), &self.a.postit.text); } }
+    pub(super) fn more_closed(&mut self) { self.flush_postit(); if self.brush.take().is_some() { self.pen_up(); } self.flush_note(); }
     pub(super) fn end_note(&mut self) {
+        self.flush_postit();
         while self.more.busy { match self.work.rx.recv_timeout(Duration::from_secs(2)) { Ok(Msg::Notes(m)) => self.noted(m), Ok(_) => {} Err(_) => break } }
         // le fil des notes est peut-être occupé par Claude
         if let (true, Some(n)) = (self.a.note_dirty || self.more.busy, self.on_screen()) { let _ = notes::save(n); }
@@ -256,6 +263,7 @@ impl Core {
                     Ok(_) => {}
                 }
             }
+            notes::Out::Kept(t, name) => { if a.postit.text == t { a.postit.clear(); self.save_postit(); } self.a.notice = Some(("Gardé dans tes notes".into(), name, self.a.clock + 6.)); }
             notes::Out::Dir(d) => { a.cfg.notes = Some(d.clone()); a.note = None; self.save(); self.note(self.all_notes()); }
             notes::Out::Error(e) => { self.more.busy = false; if a.note.as_ref().is_some_and(|n| !n.path.exists()) && !a.note_dirty { a.note = None; let _ = self.work.notes.send(notes::Ask::List(a.cfg.notes_dir(), a.cfg.draw_dir())); } self.a.note_error = e; }
         }
@@ -299,23 +307,25 @@ impl Core {
         self.flush_note();
         self.note(notes::Ask::Rename(p, n));
     }
-    fn long(&self, w: f32) -> Option<Long> { self.g.long(&self.a.note_text.text, NOTE, w) }
+    /// Texte en cours : la note ouverte, ou le pense-bête.
+    fn sheet(&mut self) -> &mut Edit { if self.a.focus == Some(Field::Postit) { &mut self.a.postit } else { &mut self.a.note_text } }
+    fn long(&mut self, w: f32) -> Option<Long> { let g = self.g.clone(); g.long(&self.sheet().text, NOTE, w) }
     /// Curseur posé sous la souris ; `select` : la sélection s'étend jusque-là.
     pub(super) fn note_point(&mut self, b: R, m: (f32, f32), select: bool) {
         let y = self.pop.as_ref().and_then(|p| p.v.m.scroll.get(&key("area", 0))).map_or(0., |s| s.0);
         let Some(l) = self.long(b.w - 2. * S4) else { return };
-        self.a.note_text.put(l.at(m.0 - b.x - S4, m.1 - b.y - S3 + y), select);
+        self.sheet().put(l.at(m.0 - b.x - S4, m.1 - b.y - S3 + y), select);
         self.dirty();
     }
     pub(super) fn note_go(&mut self, k: VIRTUAL_KEY, ctrl: bool, shift: bool) {
-        let Some(l) = self.long(crate::panels::width(&Panel::Notes) - 2. * crate::panels::P - 2. * S4) else { return };
-        let mut n = self.a.note_text.caret;
+        let Some(l) = self.long(if self.a.focus == Some(Field::Postit) { crate::panels::width(&Panel::Postit, &self.a) + 8. } else { crate::panels::width(&Panel::Notes, &self.a) } - 2. * crate::panels::P - 2. * S4) else { return };
+        let mut n = self.sheet().caret;
         match k {
             VK_UP => n = l.line(n, -1), VK_DOWN => n = l.line(n, 1),
             VK_PRIOR => for _ in 0..15 { n = l.line(n, -1); }, VK_NEXT => for _ in 0..15 { n = l.line(n, 1); },
             VK_HOME => n = if ctrl { 0 } else { l.edge(n, false) }, _ => n = if ctrl { usize::MAX } else { l.edge(n, true) },
         }
-        self.a.note_text.put(n, shift);
+        self.sheet().put(n, shift);
         self.dirty();
     }
 
@@ -359,7 +369,10 @@ impl Core {
         match act {
             Act::NoteOpen(p) => self.note(notes::Ask::Read(p)),
             Act::NoteNew => self.note(notes::Ask::New(self.a.cfg.notes_dir())),
-            Act::NoteBack => { self.flush_note(); (self.a.note, self.a.paint, self.a.paint_img) = (None, None, None); self.a.focus = None; self.note(self.all_notes()); }
+            Act::NoteBack => self.all_my_notes(),
+            Act::NoticeOff => self.a.notice = None,
+            Act::PostitKeep => self.note(notes::Ask::Keep(self.a.cfg.notes_dir(), self.a.postit.text.clone())),
+            Act::PostitClear => { self.a.postit.clear(); self.save_postit(); self.a.focus = Some(Field::Postit); }
             Act::NoteDel(p) => { (self.a.note, self.a.paint, self.a.paint_img) = (None, None, None); self.a.note_dirty = false; self.more.note_at = None; self.a.focus = None; self.note(notes::Ask::Delete(p)); self.note(self.all_notes()); }
             a @ (Act::Ai(_) | Act::AiFirst(_) | Act::AiHide(_) | Act::AiShow | Act::AiLogin(_) | Act::AiAdd | Act::ChatStop | Act::ChatNew | Act::ChatCopy(_) | Act::Export | Act::Import | Act::Install | Act::Update | Act::Relaunch) => self.ai(a, from, bar),
             Act::Score(id) => self.a.score.push(id),
@@ -373,6 +386,7 @@ impl Core {
             Act::Restore => if let Some(u) = self.a.undo.take() {
                 let c = &mut self.a.cfg;
                 (c.pins, c.deck, c.teams, c.feeds, self.a.todos, self.a.alarms) = (u.pins, u.deck, u.teams, u.feeds, u.todos, u.alarms);
+                if self.a.postit.text.is_empty() && !u.postit.is_empty() { self.a.postit.set(&u.postit); self.save_postit(); }
                 self.save_alarms();
                 self.pins_changed();
                 (self.more.foot_at, self.more.cal_at) = (Instant::now(), Instant::now());
@@ -385,7 +399,9 @@ impl Core {
             Act::SpeedTest => if self.a.speed.take().is_some() { crate::sys::speed::stop(); } else { (self.a.speed, self.a.speed_bad) = (Some(Default::default()), false); crate::sys::worker::speed(&self.work); },
             Act::PlaylistDel(i) => { if i < self.a.cfg.playlists.len() { self.a.cfg.playlists.remove(i); } self.save(); self.close(); }
             Act::NoteClear => { if let Some(n) = self.a.note.as_ref().filter(|_| !self.a.note_busy && !self.a.note_text.text.trim().is_empty()) { let a = notes::Ask::Clear(n.path.clone(), self.a.note_text.text.clone(), self.main_account()); self.a.note_error.clear(); self.a.note_busy = true; self.flush_note(); self.note(a); } }
-            Act::NoteDraw => { let n = format!("Dessin du {}", self.a.now.day.long()); self.note(notes::Ask::Draw(self.a.cfg.draw_dir(), n)); }
+            Act::NoteDraw => {
+                if self.pop.as_ref().is_some_and(|p| p.p != Panel::Notes) { self.open(Panel::Notes, from, bar); }
+                let n = format!("Dessin du {}", self.a.now.day.long()); self.note(notes::Ask::Draw(self.a.cfg.draw_dir(), n)); }
             Act::Tool(t) => self.a.pen.tool = t,
             Act::Ink(c) => self.ink(c),
             Act::PenSize(i) => self.a.pen.size = i,

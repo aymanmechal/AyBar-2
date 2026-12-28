@@ -1,4 +1,4 @@
-# De 52 widgets à 15 tuiles
+# De 52 widgets à 18 tuiles
 
 Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentiel, son panneau a le reste.
 
@@ -6,16 +6,19 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 |---|---|
 | **Démarrer** | Démarrer, Recherche, Everything, Calculatrice, questions à l'IA de Google, Corbeille, bouton Réglages, alimentation |
 | **Apps** | Apps, dossiers, aperçus |
-| **En ce moment** | En ce moment, Musique, playlists Spotify, Minuteur, Chronomètre, Focus, Réveils (aube sur les LED de Lueur, arrêt en deux temps, sortie de veille), Tâches, Notes rapides (une tâche sans date) |
+| **Musique** | Musique, playlists Spotify |
+| **Minuteur** | Minuteur, Chronomètre, Focus, Réveils (aube sur les LED de Lueur, arrêt en deux temps, sortie de veille) |
+| **Tâches** | Tâches, Notes rapides (une tâche sans date), rappels |
 | **Limites d'IA** | Claude : plusieurs comptes, petit chat, relance de la session |
 | **Ressources** | Processeur, Mémoire, Carte graphique, Disques, Apps gourmandes, Boost |
 | **Presse-papiers** | Presse-papiers, Extraits |
 | **Temps d'écran** | Temps d'écran |
-| **Système** | Système, Icônes cachées, Son, Micro, Réseau (et test de débit), Batterie, Thème, Notifications, Rester éveillé, Capture d'écran, Bluetooth, AirPods, Luminosité, Mode cinéma, Langue du clavier |
+| **Son** | Son, mélangeur des apps, sortie, Micro. Molette : volume ; clic du milieu : couper |
+| **Système** | Système, Icônes cachées, Réseau (et test de débit), Batterie, Thème, Notifications, Rester éveillé, Capture d'écran, Bluetooth, AirPods, Luminosité, Mode cinéma, Langue du clavier |
 | **Horloge** | Horloge, Agenda (iCloud avec les anniversaires des contacts, liens .ics), Météo |
 | **Foot** | Foot, scores cachés si tu veux |
 | **Raccourcis** | Raccourcis (deck) |
-| **Notes** | Notes : chaque note est un fichier .md du dossier choisi, chaque dessin un .png du leur |
+| **Notes** | Pense-bête (s'ouvre d'abord : on écrit, c'est gardé), puis Notes : chaque note est un fichier .md du dossier choisi, chaque dessin un .png du leur |
 | **Discord** | Discord (vocal ; les messages non lus restent sur l'icône de l'app) |
 | **Lueur** | Lueur |
 | **Bureau** | Afficher le bureau |
@@ -26,11 +29,15 @@ Vue des tâches et Gestionnaire des tâches : clic droit sur la barre. Espace et
 
 Chaque écran peut avoir sa propre barre (Réglages → Tuiles). Celles d'AyBar 1 sont reprises.
 
-Supprimer une app, un dossier, une tâche, un réveil, un calendrier, une équipe ou un raccourci : « En ce moment » propose d'annuler pendant 8 secondes.
+Supprimer une app, un dossier, une tâche, un réveil, un calendrier, une équipe ou un raccourci : la tuile Tâches propose d'annuler pendant 8 secondes. Elle montre aussi les avis et l'événement qui approche ; la tuile Minuteur montre ce qui sonne.
 
 Clic droit sur une app : fenêtre privée (navigateurs), fichiers récents, renommer. Ctrl+clic : fenêtre suivante. Maj+clic : nouvelle fenêtre.
 
 Réglages → Comportement : installer AyBar, mises à jour, sauvegarde (réglages, tâches et réveils ; jamais un mot de passe).
+
+## Une tuile montre son état
+
+L'ampoule de Lueur prend les couleurs des LED, le pense-bête devient jaune quand quelque chose y est écrit, la musique prend la couleur de la pochette, l'anneau des tâches se remplit avec ce qui est fait aujourd'hui, celui du minuteur se vide, l'icône météo est coloriée.
 
 ## Pas repris, faute d'usage
 
@@ -39,7 +46,7 @@ Réglages → Comportement : installer AyBar, mises à jour, sauvegarde (réglag
 ## Retiré exprès
 
 - **8 styles sur 9.** Un seul style, la DA « Ay », en clair, sombre ou auto. L'accent se choisit : corail, framboise, menthe ou fond d'écran.
-- **Les doublons** : Everything (dans Recherche), Calculatrice (dans Recherche), les tuiles Son, Micro et Réseau séparées.
+- **Les doublons** : Everything (dans Recherche), Calculatrice (dans Recherche), les tuiles Micro et Réseau séparées.
 - **Quotas de Gemini CLI** : Google y refuse les comptes personnels depuis juin 2026. La barre « Demander à Google IA » est reprise dans Démarrer.
 - **WhatsApp** : son app s'épingle comme les autres et montre sa pastille. AyBar 2 n'a pas de moteur web pour l'afficher lui-même.
 - **Modes Dev et Jeu** : remplacés par « Performances élevées », dans Ressources.

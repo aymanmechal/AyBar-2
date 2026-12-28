@@ -46,6 +46,14 @@ impl Alarm {
         if self.dawn > 0 { format!("{r} · aube de {} min", self.dawn) } else { r.into() }
     }
 }
+pub enum Typed { Timer(u32), Alarm(Alarm) }
+/// Tapé dans le panneau du minuteur : « 12 », « 12 min », « 1h30 » : minuteur ; « réveil 7h » : réveil.
+pub fn typed(s: &str, n: Now) -> Option<Typed> {
+    if let Some(a) = parse_alarm(s, n) { return Some(Typed::Alarm(a)); }
+    let s: String = s.to_lowercase().split_whitespace().collect();
+    let m = match s.split_once('h') { Some((h, m)) => h.parse::<u32>().ok()? * 60 + if m.is_empty() { 0 } else { m.trim_end_matches("min").parse().ok()? }, None => s.trim_end_matches("minutes").trim_end_matches("min").trim_end_matches('m').parse().ok()? };
+    (1..=1440).contains(&m).then_some(Typed::Timer(m))
+}
 /// « réveil 6h50 en semaine » ; « tous les jours » : chaque jour ; sinon une fois.
 pub fn parse_alarm(s: &str, n: Now) -> Option<Alarm> {
     let low = s.trim().to_lowercase();

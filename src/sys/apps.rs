@@ -66,22 +66,11 @@ pub fn pixels(p: &str, s: i32) -> Option<(u32, u32, Vec<u8>)> {
         r.map(|i| shrink(i, s as u32))
     }
 }
-/// Windows donne souvent 256 × 256 : réduite à `s`, chaque pixel est la moyenne de ceux qu'il couvre.
+/// Windows donne souvent 256 × 256.
 fn shrink((w, h, px): (u32, u32, Vec<u8>), s: u32) -> (u32, u32, Vec<u8>) {
     if w.max(h) <= s { return (w, h, px); }
     let (nw, nh) = ((w * s / w.max(h)).max(1), (h * s / w.max(h)).max(1));
-    // part de chaque pixel d'origine dans la case `i`
-    let part = |i: u32, from: u32, to: u32| {
-        let (a, b) = (i as f32 * from as f32 / to as f32, (i + 1) as f32 * from as f32 / to as f32);
-        (a as u32..(b.ceil() as u32).min(from)).map(move |k| (k, (b.min(k as f32 + 1.) - a.max(k as f32)) / (b - a)))
-    };
-    let mut o = Vec::with_capacity((nw * nh * 4) as usize);
-    for y in 0..nh { for x in 0..nw {
-        let mut c = [0f32; 4];
-        for (j, q) in part(y, h, nh) { for (i, p) in part(x, w, nw) { let k = ((j * w + i) * 4) as usize; for n in 0..4 { c[n] += px[k + n] as f32 * p * q; } } }
-        o.extend(c.map(|v| v.round() as u8));
-    } }
-    (nw, nh, o)
+    (nw, nh, crate::ui::canvas::resize(&px, (w, h), (nw, nh)))
 }
 unsafe fn bitmap(b: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
     let mut i = BITMAP::default();
@@ -165,7 +154,8 @@ mod tests {
     fn icone_reduite() {
         let px: Vec<u8> = (0..36).flat_map(|i| if i % 6 < 3 { [0, 0, 0, 0] } else { [200, 100, 50, 255] }).collect();
         let (w, h, o) = super::shrink((6, 6, px), 4);
-        assert_eq!((w, h, &o[..4], &o[12..16]), (4, 4, &[0, 0, 0, 0][..], &[200, 100, 50, 255][..]));
+        assert_eq!((w, h, &o[..4]), (4, 4, &[0, 0, 0, 0][..]));
+        assert!(o[12..16].iter().zip([200, 100, 50, 255]).all(|(a, b)| a.abs_diff(b) < 5), "{:?}", &o[12..16]);
         assert_eq!(super::shrink((2, 1, vec![9; 8]), 4), (2, 1, vec![9; 8]));
     }
     #[test]

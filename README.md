@@ -10,7 +10,9 @@ La barre des tâches d'Ayman, réécrite en natif (Rust). Un seul programme, san
 
 - **Apps** : épingles, dossiers en couleur (23 couleurs et une teinte libre), aperçus des fenêtres, glisser pour ranger.
 - **Démarrer et rechercher** au même endroit : apps, fichiers (Everything), calculs, conversions, « minuteur 10 », web.
-- **En ce moment** : musique, minuteur, tâches et volume dans une seule tuile. « Dentiste demain 15h » crée la tâche et son rappel.
+- **Musique, Minuteur, Tâches** : trois tuiles qui s'utilisent sans rien ouvrir. « Dentiste demain 15h » crée la tâche et son rappel.
+- **Pense-bête** : un clic, tu écris, c'est gardé.
+- **Son** : le mélangeur des apps en un clic, le volume à la molette.
 - **Système** : son, micro, volume de chaque app, réseau, batterie, thème de Windows.
 - **Ressources**, **limites d'IA** (Claude), **presse-papiers**, **agenda et météo**, **temps d'écran**.
 - **Notes et dessins** : de simples fichiers `.md` et `.png` dans tes dossiers.

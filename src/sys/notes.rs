@@ -16,10 +16,12 @@ pub struct Open { pub path: PathBuf, pub text: String, pub crlf: bool, pub at: O
     pub art: Option<Arc<Art>> }
 pub type Art = (u32, u32, Vec<u8>);
 pub enum Ask { /// Dossiers des notes et des dessins.
-    List(PathBuf, PathBuf), Read(PathBuf), Save(Open), New(PathBuf), Draw(PathBuf, String), Rename(PathBuf, String), Delete(PathBuf), Pick(PathBuf), /// Note, son texte, dossier du compte Claude.
+    List(PathBuf, PathBuf), /// Nouvelle note avec ce texte, nommée d'après sa première ligne.
+    Keep(PathBuf, String), Read(PathBuf), Save(Open), New(PathBuf), Draw(PathBuf, String), Rename(PathBuf, String), Delete(PathBuf), Pick(PathBuf), /// Note, son texte, dossier du compte Claude.
     Clear(PathBuf, String, PathBuf) }
 pub enum Out { List(Vec<Note>), Open(Open), /// Écrite : ancien chemin et note à jour (le chemin change si le fichier a été modifié ailleurs).
-    Saved(PathBuf, Open), Dir(PathBuf), Error(String), /// Note relue par Claude.
+    Saved(PathBuf, Open), Dir(PathBuf), Error(String), /// Texte gardé, et nom de sa note.
+    Kept(String, String), /// Note relue par Claude.
     Clear(PathBuf, String, std::result::Result<String, String>) }
 
 fn when(p: &Path) -> Option<SystemTime> { std::fs::metadata(p).and_then(|m| m.modified()).ok() }
@@ -114,6 +116,12 @@ pub fn run(rx: std::sync::mpsc::Receiver<Ask>, out: impl Fn(Out)) {
             Ask::Read(p) => show(read(&p)),
             Ask::Save(o) => { let was = o.path.clone(); match save(o) { Ok(o) => out(Out::Saved(was, o)), Err(e) => out(Out::Error(e)) } }
             Ask::New(d) => { let _ = std::fs::create_dir_all(&d); let p = free(&d, "Nouvelle note", "md"); show(save(Open { path: p, text: String::new(), crlf: true, at: None, art: None })); }
+            Ask::Keep(d, t) => {
+                let _ = std::fs::create_dir_all(&d);
+                let name: String = clean(t.trim().lines().next().unwrap_or("").trim_start_matches(['#', '-', ' '])).chars().take(40).collect();
+                let p = free(&d, if name.trim().is_empty() { "Note" } else { name.trim() }, "md");
+                match save(Open { path: p, text: t.clone(), crlf: true, at: None, art: None }) { Ok(o) => out(Out::Kept(t, title(&o.path))), Err(e) => out(Out::Error(e)) }
+            }
             Ask::Draw(d, n) => { let _ = std::fs::create_dir_all(&d); let b = crate::core::paint::Paint::blank(); show(save(Open { path: free(&d, &n, "png"), text: String::new(), crlf: false, at: None, art: Some(Arc::new((b.w as u32, b.h as u32, b.bgra()))) })); }
             Ask::Rename(p, n) => {
                 let to = free(p.parent().unwrap_or(Path::new(".")), &n, if drawn(&p) { "png" } else { "md" });

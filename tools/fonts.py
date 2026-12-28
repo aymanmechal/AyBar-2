@@ -1,10 +1,11 @@
-# Prépare les polices embarquées : une fois, à la main (uv run --with fonttools --with brotli tools/fonts.py <dossier des sources>).
+# Prépare les polices embarquées : une fois, à la main (uv run --with fonttools --with brotli --with shapely tools/fonts.py <dossier des sources>).
 import sys, json
 from pathlib import Path
 from fontTools.ttLib import TTFont
 from fontTools.merge import Merger
 from fontTools.subset import Subsetter, Options
 from fontTools.varLib.instancer import instantiateVariableFont
+from arrondi import round_font
 src, out = Path(sys.argv[1]), Path(__file__).parent.parent / 'assets'
 
 def rename(f, family):
@@ -34,7 +35,7 @@ text('InstrumentSans', 'Ay Fort', wght=620)
 icons = json.loads((Path(__file__).parent / 'icons.json').read_text())
 for f_in, fam in (('phosphor.ttf', 'Ay Icones'), ('phosphor-fill.ttf', 'Ay Icones Pleines')):
     f = TTFont(src / f_in); o = Options(); o.layout_features = []; o.glyph_names = False
-    s = Subsetter(o); s.populate(unicodes=[int(c, 16) for c in icons.values()]); s.subset(f); rename(f, fam)
+    s = Subsetter(o); s.populate(unicodes=[int(c, 16) for c in icons.values()]); s.subset(f); round_font(f); rename(f, fam)
     f.save(out / (fam.replace(' ', '') + '.ttf'))
 rs = '// Fait par tools/fonts.py : ne pas modifier à la main.\n' + ''.join(f"pub const {k.upper().replace('-', '_')}: char = '\\u{{{v}}}';\n" for k, v in icons.items())
 (Path(__file__).parent.parent / 'src' / 'ui' / 'icons.rs').write_text('#![allow(dead_code)]\n' + rs, encoding='utf8')

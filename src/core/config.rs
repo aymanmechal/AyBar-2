@@ -14,20 +14,23 @@ pub enum Pin { App(PinApp), Folder(Folder) }
 pub struct Folder { pub id: String, pub name: String, #[serde(default)] pub color: String, #[serde(default)] pub apps: Vec<Pin> }
 
 /// Tuiles de la barre, dans l'ordre. Les autres fonctions vivent dans un panneau (voir docs/WIDGETS.md).
-pub const TILES: [(&str, &str, &str); 15] = [
+pub const TILES: [(&str, &str, &str); 18] = [
     ("start", "Démarrer", "Apps, recherche, calculs, fichiers"),
     ("apps", "Apps", "Tes apps, tes dossiers et les fenêtres ouvertes"),
-    ("now", "En ce moment", "Musique, minuteur, tâches, volume"),
+    ("media", "Musique", "Ce qui joue, tes playlists Spotify"),
+    ("timer", "Minuteur", "Minuteur, chronomètre, Focus, réveils"),
+    ("todos", "Tâches", "La prochaine à cocher, et les rappels"),
     ("foot", "Foot", "Prochain match, score en direct, classement"),
     ("deck", "Raccourcis", "Tes boutons : apps, liens, touches, commandes"),
-    ("notes", "Notes", "Tes notes, rangées dans un dossier"),
+    ("notes", "Notes", "Un pense-bête tout de suite, et tes notes"),
     ("ai", "Limites d'IA", "Ce qu'il te reste sur Claude"),
     ("monitor", "Ressources", "Processeur, mémoire, disques, apps gourmandes"),
     ("clip", "Presse-papiers", "Ce que tu as copié, textes et images"),
     ("discord", "Discord", "Ton salon vocal : micro, casque, personnes"),
     ("lueur", "Lueur", "Tes LED : ambiance, couleur, luminosité"),
     ("time", "Temps d'écran", "Tes apps, heure par heure"),
-    ("system", "Système", "Son, réseau, batterie, thème"),
+    ("sound", "Son", "Volume, mélangeur des apps, sortie, micro"),
+    ("system", "Système", "Réseau, batterie, Bluetooth, thème"),
     ("clock", "Horloge", "Heure, météo, calendrier"),
     ("desktop", "Bureau", "Un clic au bord pour voir le bureau"),
 ];
@@ -109,6 +112,11 @@ impl Default for Config {
 impl Config {
     pub fn clean(mut self) -> Self {
         for l in std::iter::once(&mut self.tiles).chain(self.bars.values_mut()) {
+            // jusqu'à l'alpha.5, une seule tuile montrait tour à tour musique, minuteur, tâches et volume
+            if let Some(i) = l.iter().position(|t| t == "now") {
+                l.splice(i..=i, ["media", "timer", "todos"].map(String::from));
+                if let Some(i) = l.iter().position(|t| t == "system") { l.insert(i, "sound".into()); }
+            }
             let mut seen = std::collections::HashSet::new();
             l.retain(|t| TILES.iter().any(|x| x.0 == t) && seen.insert(t.clone()));
         }
@@ -176,12 +184,12 @@ pub fn load() -> Config {
 fn tile(w: &str) -> Option<&'static str> {
     let t = match w {
         "search" | "everything" | "calc" | "trash" | "settings" => "start",
-        "media" | "todos" | "timer" => "now",
         "claude" => "ai",
         "procs" | "storage" | "cpu" | "ram" | "gpu" => "monitor",
         "snippets" | "clipboard" => "clip",
         "screentime" => "time",
-        "status" | "tray" | "sound" | "mic" | "network" | "battery" | "lang" | "cinema" | "airpods" | "brightness" | "awake" => "system",
+        "mic" => "sound",
+        "status" | "tray" | "network" | "battery" | "lang" | "cinema" | "airpods" | "brightness" | "awake" => "system",
         "agenda" | "weather" => "clock",
         "discordsolo" => "discord",
         w => w,
@@ -251,6 +259,8 @@ mod tests {
         assert_eq!((c.teams[0].remind, c.deck.len(), c.deck[0].steps[0].kind.as_str()), (15, 1, "app"));
         assert!(c.tiles.contains(&"foot".into()) && c.tiles.contains(&"lueur".into()) && !c.tiles.contains(&"deck".into()));
         assert_eq!(c.tiles_at((-1920, -1)), &["start", "apps", "monitor", "time", "system", "clock"]);
+        let old: Config = serde_json::from_str(r#"{"tiles":["apps","now","system"]}"#).unwrap();
+        assert_eq!(old.clean().tiles, ["apps", "media", "timer", "todos", "sound", "system"]);
         assert!(c.tiles_at((0, 0)).contains(&"foot".into()) && !c.tiles.contains(&"time".into()) && c.uses("time"));
         c.edit_tiles(Some((1920, 0))).retain(|t| t != "foot");
         assert!(c.own_bar((1920, 0)) && !c.tiles_at((1920, 0)).contains(&"foot".into()) && c.tiles.contains(&"foot".into()));

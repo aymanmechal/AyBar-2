@@ -5,7 +5,6 @@ pub mod config;
 pub mod deck;
 pub mod foot;
 pub mod ical;
-pub mod now;
 pub mod paint;
 pub mod pods;
 pub mod quick;

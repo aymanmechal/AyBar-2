@@ -1,5 +1,5 @@
 //! État de la barre et liste des actions. Les panneaux lisent `App` pour se dessiner et renvoient des `Act` ; `control.rs` les exécute.
-use crate::core::{config::*, ical::Event, foot::{Follow, Team}, now::*, paint::{Paint, Pen, Tool}, pods::Pods, time::*, usage::Usage};
+use crate::core::{config::*, ical::Event, foot::{Follow, Team}, paint::{Paint, Pen, Tool}, pods::Pods, time::*, usage::Usage};
 use crate::sys::{notes, cal::State as Cals, devices::Gpu, discord::{Ask as Voice, State as VoiceState}, lueur::{Cmd, Lueur}};
 use crate::ui::*;
 use serde::{Deserialize, Serialize};
@@ -8,8 +8,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Panel { Start, Folder(String), Now, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Deck, DeckEdit(String), Calendars, Discord, Notes, Sound, Net, Bluetooth, Chat, Screens, Time, Settings, Welcome, /// Renommer une app : clé et nom d'origine.
+pub enum Panel { Start, Folder(String), Media, Timer, Todos, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Deck, DeckEdit(String), Calendars, Discord, Notes, /// Pense-bête : on écrit, rien à enregistrer.
+    Postit, Sound, Net, Bluetooth, Chat, Screens, Time, Settings, Welcome, /// Renommer une app : clé et nom d'origine.
     Name(String, String), Menu(Vec<Item>) }
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Banner { Ring, Undo, Notice, Next }
 /// Ligne de menu : icône, texte, action. `Act::None` : titre.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item { pub icon: char, pub label: String, pub act: Act, pub danger: bool }
@@ -18,11 +21,11 @@ pub struct Item { pub icon: char, pub label: String, pub act: Act, pub danger: b
 pub enum Sl { Volume, Mic, Hue, Ink, Seek, Glow, Mixer(usize), Voice(usize), Dim, Light(usize) }
 impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Ink => 5, Sl::Seek => 6, Sl::Glow => 3, Sl::Mixer(i) => 10 + i, Sl::Voice(i) => 100 + i, Sl::Dim => 4, Sl::Light(i) => 200 + i } } }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Field { Search, Todo, City, Name, Team, DeckName, DeckValue, Plan, User, Pass, Feed, ClientId, ClientSecret, Note, NoteTitle, Chat }
+pub enum Field { Search, Todo, City, Name, Team, DeckName, DeckValue, Plan, User, Pass, Feed, ClientId, ClientSecret, Note, NoteTitle, Chat, Postit, Time }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum Act {
-    None, Close,
+    #[default] None, Close,
     Open(Panel),
     /// App de la barre, par clé.
     App(String),
@@ -32,14 +35,14 @@ pub enum Act {
     CloseApp(String), KillApp(String), KillAsk(String), Window(isize), CloseWindow(isize),
     Result(usize), Tab(usize),
     Media(i32), Mute, MicMute, MixMute(usize),
-    Timer(u32), Chrono, TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), AlarmSure(usize), AlarmWake(usize), Focus25, Bt(String, bool), Ai(PathBuf), AiFirst(PathBuf), AiHide(PathBuf), AiShow, AiLogin(PathBuf), AiAdd, ChatStop, ChatNew, ChatCopy(usize), Score(String), Export, Import, Install, Update, Relaunch, Restore, Playlist(usize), PlaylistAdd, SpeedTest, PlaylistDel(usize),
+    Timer(u32), Chrono, TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), AlarmSure(usize), AlarmWake(usize), Focus25, Bt(String, bool), Ai(PathBuf), AiFirst(PathBuf), AiHide(PathBuf), AiShow, AiLogin(PathBuf), AiAdd, ChatStop, ChatNew, ChatCopy(usize), Score(String), Export, Import, Install, Update, Relaunch, Restore, NoticeOff, Playlist(usize), PlaylistAdd, SpeedTest, PlaylistDel(usize),
     Todo(u64), TodoDel(u64),
     Month(i32), Day(Day),
     Clip(usize), ClipClear, Kill(u32),
     Set(&'static str, String), Tile(usize), TileMove(usize, i32), TileScreen(usize), TileSame, NameApp(String, String), NameReset,
     Lueur(Cmd), LueurOpen,
     Device(String), Veil(isize, u8), VeilAll, Lang, Boost,
-    NoteOpen(PathBuf), NoteNew, NoteBack, NoteDel(PathBuf), NoteDir, NoteClear, NoteDraw, Canvas, Tool(Tool), Ink(u32), PenSize(usize), Undo(bool), Wipe,
+    NoteOpen(PathBuf), NoteNew, PostitKeep, PostitClear, NoteBack, NoteDel(PathBuf), NoteDir, NoteClear, NoteDraw, Canvas, Tool(Tool), Ink(u32), PenSize(usize), Undo(bool), Wipe,
     Voice(Voice), DiscordLogin, DiscordShow,
     CalLogin, CalLogout, CalToggle(String), CalDelete(String), CalSkip(String, Day), CalEdit(Option<Box<Event>>), FeedDel(String),
     TeamAdd(usize), TeamDel(String), TeamRemind(String, u32),
@@ -54,9 +57,17 @@ pub enum Slot { App { key: String, path: String, name: String, pinned: bool }, F
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Todo { pub id: u64, pub text: String, pub due: Option<Day>, pub min: Option<u32>, pub done: bool, #[serde(default)] pub rung: bool, /// Règle de répétition (iCal) ; vide : une seule fois.
-    #[serde(default)] pub every: String }
+    #[serde(default)] pub every: String, /// Jour où elle a été cochée.
+    #[serde(default)] pub on: Option<Day> }
+impl Todo {
+    /// « Demain 15:00 », « Lun 4 », ou rien.
+    pub fn when(&self, today: Day) -> String {
+        let h = self.min.map(|m| format!("{:02}:{:02}", m / 60, m % 60)).unwrap_or_default();
+        match self.due { Some(d) if d == today && self.min.is_some() => h, Some(d) => format!("{} {h}", d.near(today)).trim().into(), None => String::new() }
+    }
+}
 /// Ce qu'il y avait avant la dernière suppression, le temps de changer d'avis.
-pub struct Removed { pub what: &'static str, pub until: f32, pub pins: Vec<Pin>, pub deck: Vec<crate::core::deck::Button>, pub teams: Vec<Team>, pub feeds: Vec<Feed>, pub todos: Vec<Todo>, pub alarms: Vec<crate::core::alarm::Alarm> }
+pub struct Removed { pub what: &'static str, pub until: f32, pub pins: Vec<Pin>, pub deck: Vec<crate::core::deck::Button>, pub teams: Vec<Team>, pub feeds: Vec<Feed>, pub todos: Vec<Todo>, pub alarms: Vec<crate::core::alarm::Alarm>, pub postit: String }
 #[derive(Clone, Default, PartialEq)]
 pub struct Media { pub title: String, pub artist: String, pub app: String, pub playing: bool, pub pos: f32, pub dur: f32, pub prev: bool, pub next: bool, /// Ce que le lecteur accepte : avancer, aléatoire, répéter (0 non, 1 liste, 2 morceau).
     pub seek: bool, pub shuffle: Option<bool>, pub repeat: Option<u8> }
@@ -119,13 +130,13 @@ pub struct App {
     pub notice: Option<(String, String, f32)>,
     pub net: Net, pub battery: Option<(u8, bool)>,
     pub stats: Stats,
-    pub media: Option<Media>, pub art: Option<Rc<Img>>,
+    pub media: Option<Media>, pub art: Option<Rc<Img>>, /// Couleur de la pochette.
+    pub tint: Option<C>,
     pub weather: Option<Weather>,
     pub accounts: Vec<Account>,
     pub clips: Option<Vec<Clip>>,
     pub todos: Vec<Todo>,
     pub timer: Timer, pub ring: Option<String>,
-    pub pick: Option<(Topic, f32)>,
     pub index: Vec<(String, String)>,
     pub search: Edit, pub found: Vec<Found>, pub sel: usize, pub no_everything: bool,
     pub todo: Edit, pub city: Edit, pub rename: Edit, pub focus: Option<Field>,
@@ -160,7 +171,8 @@ pub struct App {
     pub cal: Cals, pub cal_busy: bool, pub plan: Edit, pub user: Edit, pub pass: Edit, pub feed: Edit,
     pub screens: Vec<Screen>, pub pods: Option<Pods>, /// Langue du clavier, et nombre de langues.
     pub lang: (String, usize), pub usage: Usage, pub use_day: Day,
-    pub notes: Vec<notes::Note>, pub note: Option<notes::Open>, pub note_text: Edit, pub note_title: Edit, pub note_error: String, /// Tapé, pas encore écrit.
+    pub notes: Vec<notes::Note>, pub note: Option<notes::Open>, pub note_text: Edit, pub postit: Edit, /// Heure tapée dans le panneau du minuteur.
+    pub when: Edit, pub note_title: Edit, pub note_error: String, /// Tapé, pas encore écrit.
     /// Dessin ouvert, son image à l'écran et le crayon.
     pub paint: Option<Paint>, pub paint_img: Option<Rc<Img>>, pub pen: Pen,
     pub note_dirty: bool, /// Claude relit la note.
@@ -176,9 +188,9 @@ impl App {
     pub fn new(cfg: Config) -> App {
         App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
-            audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, weather: None, accounts: vec![], clips: None,
-            todos: vec![], timer: Default::default(), ring: None, pick: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
+            audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, tint: None, weather: None, accounts: vec![], clips: None,
+            todos: vec![], timer: Default::default(), ring: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
+            focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }
@@ -222,28 +234,31 @@ impl App {
         l.sort_by_key(|t| (t.due.is_none(), t.due, t.min.unwrap_or(1440), t.id));
         l
     }
-    /// Prochaine chose prévue à une heure précise (tâche ou événement) : minutes restantes.
-    pub fn next(&self) -> Option<(&str, i64)> {
-        let left = |d: Day, m: u32| (d.num() - self.now.day.num()) * 1440 + m as i64 - self.now.min as i64;
-        let t = self.todos.iter().filter(|t| !t.done).filter_map(|t| Some((t.text.as_str(), left(t.due?, t.min?))));
-        t.chain(self.cal.events.iter().filter_map(|e| Some((e.title.as_str(), left(e.day, e.min?))))).filter(|x| x.1 >= -5).min_by_key(|x| x.1)
+    /// Message qui prend la place d'une tuile, le temps qu'il faut : le plus important.
+    pub fn banner(&self) -> Option<Banner> {
+        if self.ring.is_some() { return Some(Banner::Ring); }
+        if self.undo.as_ref().is_some_and(|u| self.clock < u.until) { return Some(Banner::Undo); }
+        if self.notice.as_ref().is_some_and(|n| self.clock < n.2) { return Some(Banner::Notice); }
+        self.soon().map(|_| Banner::Next)
     }
-    pub fn topics(&self) -> Vec<Topic> {
-        rank(&Facts {
-            ringing: self.ring.is_some(), volume: self.clock < self.vol_until, notice: self.notice.as_ref().is_some_and(|n| self.clock < n.2), undo: self.undo.as_ref().is_some_and(|u| self.clock < u.until),
-            timer: self.timer.set().then_some((if self.timer.up { u32::MAX } else { self.timer.shown() }, self.timer.on)),
-            next: self.next().map(|n| n.1), playing: self.media.as_ref().is_some_and(|m| m.playing), late: self.todos.iter().any(|t| self.late(t)),
-        })
+    /// Événement de l'agenda dans moins de 30 minutes, ou qui vient de commencer.
+    pub fn soon(&self) -> Option<(&str, i64)> {
+        self.cal.events.iter().filter(|e| e.day == self.now.day).filter_map(|e| Some((e.title.as_str(), e.min? as i64 - self.now.min as i64))).filter(|x| (-5..=30).contains(&x.1)).min_by_key(|x| x.1)
     }
-    pub fn topic(&self) -> Topic {
-        let l = self.topics();
-        match self.pick { Some((t, until)) if self.clock < until && l.contains(&t) && !matches!(l[0], Topic::Ring | Topic::Undo | Topic::Volume) => t, _ => l[0] }
+    /// Tuile qui montre le message : la sonnerie sur le minuteur, le reste sur les tâches. Aucune des trois : une tuile de passage.
+    pub fn host(&self, tiles: &[String]) -> Option<(Banner, &'static str)> {
+        let b = self.banner()?;
+        let l = if b == Banner::Ring { ["timer", "todos", "media"] } else { ["todos", "timer", "media"] };
+        Some((b, l.into_iter().find(|x| tiles.iter().any(|t| t == x)).unwrap_or("now")))
     }
+    /// Prochain réveil des douze heures à venir.
+    pub fn wake(&self) -> Option<&crate::core::alarm::Alarm> { self.alarms.iter().filter_map(|x| Some((x.left(self.now)?, x))).filter(|x| x.0 <= 720).min_by_key(|x| x.0).map(|x| x.1) }
+    /// Tâches cochées aujourd'hui.
+    pub fn done_today(&self) -> Vec<&Todo> { self.todos.iter().filter(|t| t.done && t.on == Some(self.now.day)).collect() }
     /// Comptes montrés dans la barre.
     pub fn bar_accounts(&self) -> &[Account] { if self.cfg.ai_solo { &self.accounts[..self.accounts.len().min(1)] } else { &self.accounts } }
     /// Score caché tant qu'on ne l'a pas demandé.
     pub fn secret(&self, m: &crate::core::foot::Match) -> bool { self.cfg.no_spoil && m.score.is_some() && !self.score.contains(&m.id) }
-    pub fn greet(&self) -> &'static str { match self.now.min / 60 { 5..=17 => "Bonjour", _ => "Bonsoir" } }
 }
 pub fn clock(s: u32) -> String { if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) } }
 pub fn size(b: f64) -> String {
@@ -253,6 +268,11 @@ pub fn size(b: f64) -> String {
 pub fn wx_icon(code: u32, day: bool) -> char {
     use icons::*;
     match code { 0 | 1 => if day { SUN } else { MOON }, 2 => if day { CLOUD_SUN } else { CLOUD_MOON }, 3 => CLOUD, 45 | 48 => CLOUD_FOG, 71..=77 | 85 | 86 => CLOUD_SNOW, 95.. => CLOUD_LIGHTNING, _ => CLOUD_RAIN }
+}
+/// Couleurs de l'icône météo, de gauche à droite.
+pub fn wx_tint(code: u32, day: bool) -> Vec<C> {
+    let (sun, moon, cloud, rain, snow) = (hex(0xF7B733), hex(0xA9B4EE), hex(0xC3CFDA), hex(0x7DB4F0), hex(0xCBE6F7));
+    match code { 0 | 1 => vec![if day { sun } else { moon }], 2 => vec![if day { sun } else { moon }, cloud, cloud], 71..=77 | 85 | 86 => vec![snow], 95.. => vec![cloud, sun], 3 | 45 | 48 => vec![cloud], _ => vec![rain] }
 }
 pub fn wx_label(code: u32) -> &'static str {
     match code { 0 => "Ciel dégagé", 1 => "Plutôt dégagé", 2 => "Éclaircies", 3 => "Couvert", 45 | 48 => "Brouillard", 51..=57 => "Bruine", 61..=67 => "Pluie", 71..=77 => "Neige", 80..=82 => "Averses", 85 | 86 => "Averses de neige", 95.. => "Orage", _ => "" }

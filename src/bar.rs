@@ -2,7 +2,6 @@
 //! sur toute la largeur quand une fenêtre est agrandie.
 use crate::app::*;
 use crate::sys::discord::Ask as Voice;
-use crate::core::now::Topic;
 use crate::core::time::{cap, DAYS, MONTHS};
 use crate::ui::{icons as ic, *};
 
@@ -14,10 +13,11 @@ const PAD: f32 = 6.;
 pub fn height(size: &str) -> f32 { match size { "s" => 46., "l" => 62., _ => 54. } }
 pub fn window_h(size: &str) -> f32 { height(size) + GAP + HEAD }
 
-fn group(t: &str) -> usize { match t { "start" | "apps" => 0, "system" | "clock" | "desktop" => 2, _ => 1 } }
+fn group(t: &str) -> usize { match t { "start" | "apps" => 0, "sound" | "system" | "clock" | "desktop" => 2, _ => 1 } }
 
 struct Bar<'a, 'b> { ui: &'a mut Ui<'b>, a: &'a App, it: f32, y: f32, top: bool, /// Place manquante : 0 = tout, puis les tuiles se réduisent à leur icône.
-    tight: u8, /// Pas d'une app à la suivante.
+    tight: u8, /// Message en cours, et la tuile qui le montre.
+    host: Option<(Banner, &'static str)>, /// Pas d'une app à la suivante.
     cell: f32 }
 
 /// Dessine la barre dans une fenêtre de largeur `w`. `full` : 0 = pilule, 1 = pleine largeur. Renvoie la boîte de la barre.
@@ -35,22 +35,29 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], w: f32, full: bool, away: bo
         ui.hit(e, Act::None);
         return e;
     }
-    let mut b = Bar { ui, a, it: h - 2. * PAD, y: y0 + PAD, top, tight: 0, cell: h - 2. * PAD + 2. };
+    let mut b = Bar { ui, a, it: h - 2. * PAD, y: y0 + PAD, top, tight: 0, host: a.host(tiles), cell: h - 2. * PAD + 2. };
     // largeur de chaque groupe, et place entre les groupes
     let gap = |t: &str| if t == "start" || t == "desktop" { 4. } else { PAD };
     let sep = 13.;
-    let (tiles, gw, total) = loop {
-        let tiles: Vec<(&str, f32)> = tiles.iter().map(|t| (t.as_str(), b.width(t))).filter(|t| t.1 > 0.).collect();
+    let mut names: Vec<&str> = tiles.iter().map(String::as_str).collect();
+    if let Some((_, "now")) = b.host { names.push("now"); }
+    let tiles = loop {
+        let tiles: Vec<(&str, f32)> = names.iter().map(|t| (*t, b.width(t))).filter(|t| t.1 > 0.).collect();
         let mut gw = [0f32; 3];
         for (t, w) in &tiles { gw[group(t)] += w + gap(t); }
         let used = gw.iter().filter(|g| **g > 0.).count();
         let total = gw.iter().sum::<f32>() + sep * used.saturating_sub(1) as f32 + PAD;
         let over = total - (w - 2. * GAP);
-        if over <= 0. || b.tight == 4 { break (tiles, gw, total); }
+        if over <= 0. || b.tight == 4 { break tiles; }
         b.tight += 1;
         // en dernier, les apps se serrent
         if b.tight == 4 { b.cell = (b.cell - over / a.slots.len().max(1) as f32).max(22.); }
     };
+    // une tuile qui change de taille pousse les autres en douceur
+    let tiles: Vec<(&str, f32)> = tiles.into_iter().map(|(t, w)| (t, b.ui.spring(key(t, 78), w, 24., 0.))).collect();
+    let mut gw = [0f32; 3];
+    for (t, w) in &tiles { gw[group(t)] += w + gap(t); }
+    let total = gw.iter().sum::<f32>() + sep * gw.iter().filter(|g| **g > 0.).count().saturating_sub(1) as f32 + PAD;
     let bw = total + (w - total) * f;
     let bx = (w - bw) / 2.;
     let bar = r(bx, y0, bw, h);
@@ -91,16 +98,20 @@ impl Bar<'_, '_> {
         match id {
             "start" => it,
             "apps" => a.slots.len() as f32 * self.cell - if a.slots.is_empty() { 0. } else { 2. },
-            "now" => [212., 160., 160., it, it][self.tight as usize],
+            _ if self.host.is_some_and(|h| h.1 == id) => [206., 170., 160., 110., it][self.tight as usize],
+            "media" => if a.media.is_some() { [206., 170., 150., it, it][self.tight as usize] } else { it },
+            "timer" => if a.timer.set() { if self.tight < 3 { it + if a.timer.shown() >= 3600 { 62. } else { 48. } } else { it } } else if self.tight < 2 && a.wake().is_some() { it + 38. } else { it },
+            "todos" => if a.open_todos().is_empty() { it } else { [190., 160., 130., it, it][self.tight as usize] },
+            "sound" => it,
             "ai" => { let n = a.bar_accounts().len().max(1) as f32; n * (it - 14.) + (n - 1.) * 6. + 20. }
             "monitor" => 2. * (it - 14.) + 6. + 20.,
             "clip" | "deck" | "notes" => it,
-            "foot" | "discord" | "lueur" | "time" if self.tight > 1 => it,
+            "foot" | "discord" | "time" if self.tight > 1 => it,
             "discord" => if a.voice.channel.is_some() { it + 116. } else { it },
             "time" => 74.,
-            "lueur" => if a.lueur.lit() { it + 30. } else { it },
+            "lueur" => it,
             "foot" => if a.foot.iter().any(|f| f.main(a.unix).is_some()) { it + 78. } else { it },
-            "system" => 20. + 26. * (2 + a.battery.is_some() as i32) as f32 - 6. + if a.battery.is_some() { 24. } else { 0. },
+            "system" => it + if a.battery.is_some() { 46. } else { 0. },
             "clock" => (if a.weather.is_some() { 132. } else { 92. }) + if a.cfg.seconds { 14. } else { 0. },
             "desktop" => 10.,
             _ => 0.,
@@ -123,6 +134,7 @@ impl Bar<'_, '_> {
     }
     fn tile(&mut self, id: &str, b: R) {
         let (t, a) = (self.ui.t, self.a);
+        if let Some((k, _)) = self.host.filter(|h| h.1 == id) { self.banner(id, k, b); return; }
         match id {
             "start" => {
                 let p = self.base(id, b, Act::Open(Panel::Start), "Démarrer et rechercher", false);
@@ -131,7 +143,19 @@ impl Bar<'_, '_> {
                 self.ui.c.glyph(ic::SQUARES_FOUR, k.cx(), k.cy(), k.h * 0.6, t.on_accent, Font::Fill);
             }
             "apps" => self.apps(b),
-            "now" => self.now(b),
+            "media" => self.media(b),
+            "timer" => self.timer(b),
+            "todos" => self.todos(b),
+            "sound" => {
+                let au = &a.audio;
+                let p = self.base(id, b, Act::Open(Panel::Sound), &format!("Son {:.0} %{} · molette : volume", au.vol * 100., if au.mute { ", coupé" } else { "" }), false);
+                // le chiffre, le temps d'un réglage
+                if a.clock < a.vol_until && !au.mute {
+                    let d = self.it - 12.;
+                    self.ui.c.ring(b.cx(), b.cy(), d / 2. - 1.5, 3., au.vol, t.line, t.accent);
+                    self.ui.c.text(&format!("{:.0}", au.vol * 100.), r(b.cx() - d / 2., b.cy() - d / 2., d, d), Font::Strong, 11., t.ink, Al::M);
+                } else { self.ui.c.icon(vol_icon(au), b.cx(), b.cy(), 21. * p, if au.mute { t.warn } else { t.ink }); }
+            }
             "ai" => {
                 self.base(id, b, Act::Open(Panel::Ai), &self.ai_tip(), true);
                 let d = self.it - 14.;
@@ -155,7 +179,12 @@ impl Bar<'_, '_> {
                 }
             }
             "clip" => { let p = self.base(id, b, Act::Open(Panel::Clip), "Presse-papiers", false); self.ui.c.icon(ic::CLIPBOARD_TEXT, b.cx(), b.cy(), 21. * p, t.ink); }
-            "notes" => { let p = self.base(id, b, Act::Open(Panel::Notes), "Notes", false); self.ui.c.icon(ic::NOTE_PENCIL, b.cx(), b.cy(), 21. * p, t.ink); }
+            "notes" => {
+                // coloriée quand quelque chose y est écrit
+                let s = a.postit.text.trim();
+                let p = self.base(id, b, Act::Open(Panel::Postit), if s.is_empty() { "Pense-bête" } else { s.lines().next().unwrap_or("") }, false);
+                if s.is_empty() { self.ui.c.icon(ic::NOTE, b.cx(), b.cy(), 22. * p, t.ink); } else { self.ui.c.tinted(ic::NOTE, b.cx(), b.cy(), 22. * p, &[hex(0xF7D348)], if t.dark { hex(0x2B1B14) } else { t.ink }); }
+            }
             "time" => {
                 let n = crate::core::usage::dur(a.usage.total(crate::core::usage::today(a.now.day, a.now.min, a.cfg.day_end)));
                 self.base(id, b, Act::Open(Panel::Time), &format!("Temps d'écran : {n}"), true);
@@ -183,13 +212,13 @@ impl Bar<'_, '_> {
                 let l = &a.lueur;
                 let on = l.lit();
                 let tip = if !l.up { "Lueur : pas lancé".into() } else if on { format!("Lueur : {:.0} %", l.bright * 100.) } else { "Lueur : éteint".into() };
-                self.base(id, b, Act::Open(Panel::Lueur), &tip, on);
-                self.ui.c.glyph(ic::LIGHTBULB, b.x + self.it / 2., b.cy(), 21., if on { t.accent_ink } else { t.muted }, if on { Font::Fill } else { Font::Icon });
-                if on && self.tight < 2 {
-                    let s = r(b.x + self.it - 4., b.cy() - 5., 26., 10.);
-                    let cs: Vec<C> = crate::panels::pick(&l.leds, 6).into_iter().map(hex).collect();
-                    if cs.len() > 1 { self.ui.c.ramp(s, 5., &cs); } else { self.ui.c.rect(s, 5., parse(&format!("#{}", l.color)).unwrap_or(t.sunk)); }
-                }
+                let p = self.base(id, b, Act::Open(Panel::Lueur), &tip, false);
+                if !on { self.ui.c.icon(ic::LIGHTBULB, b.cx(), b.cy(), 22. * p, t.muted); return; }
+                // l'ampoule prend les couleurs des LED, et son halo leur luminosité
+                let mut cs: Vec<C> = crate::panels::pick(&l.leds, 5).into_iter().map(hex).collect();
+                if cs.is_empty() { cs.push(parse(&format!("#{}", l.color)).unwrap_or(t.accent)); }
+                self.ui.c.glow(b, R_CARD, (b.cx(), b.cy() - 2.), self.it * 0.62, cs[cs.len() / 2].a(0.25 + 0.45 * l.bright));
+                self.ui.c.tinted(ic::LIGHTBULB, b.cx(), b.cy(), 22. * p, &cs, t.ink);
             }
             "foot" => {
                 let Some((f, m)) = a.foot.iter().find_map(|f| Some((f, f.main(a.unix)?))).filter(|_| self.tight < 2) else { self.base(id, b, Act::Open(Panel::Foot), "Foot", false); self.ui.c.icon(ic::SOCCER_BALL, b.cx(), b.cy(), 21., t.ink); return };
@@ -205,13 +234,9 @@ impl Bar<'_, '_> {
                 self.ui.c.text(&crate::panels::when(a, m), r(tx, b.cy() + 0.5, w, 16.), if live { Font::Strong } else { Font::Text }, 11., if live { t.accent_ink } else { t.muted }, Al::L);
             }
             "system" => {
-                let au = &a.audio;
-                let tip = format!("{} · Volume {:.0} %{}", if a.net.on { a.net.name.as_str() } else { "Pas de connexion" }, au.vol * 100., if au.mute { " (coupé)" } else { "" });
-                self.base(id, b, Act::Open(Panel::System), &tip, true);
-                let mut x = b.x + 20.;
-                self.ui.c.icon(net_icon(&a.net), x, b.cy(), 19., if a.net.on { t.ink } else { t.warn });
-                x += 26.;
-                self.ui.c.icon(vol_icon(au), x, b.cy(), 19., if au.mute { t.warn } else { t.ink });
+                self.base(id, b, Act::Open(Panel::System), if a.net.on { &a.net.name } else { "Pas de connexion" }, a.battery.is_some());
+                let mut x = b.x + self.it / 2.;
+                self.ui.c.icon(net_icon(&a.net), x, b.cy(), 21., if a.net.on { t.ink } else { t.warn });
                 if let Some((p, ch)) = a.battery {
                     x += 26.;
                     self.ui.c.icon(bat_icon(p, ch), x, b.cy(), 20., if ch { t.mint } else if p <= 15 { t.danger } else { t.ink });
@@ -225,7 +250,7 @@ impl Bar<'_, '_> {
                 self.base(id, b, Act::Open(Panel::Agenda), &tip, true);
                 let mut x = b.x + 12.;
                 if let Some(w) = wx {
-                    self.ui.c.icon(wx_icon(w.code, w.day), x + 8., b.cy() - 7., 18., t.accent_ink);
+                    self.ui.c.tinted(wx_icon(w.code, w.day), x + 8., b.cy() - 7., 19., &wx_tint(w.code, w.day), t.ink.a(0.8));
                     self.ui.c.text(&format!("{:.0}°", w.temp), r(x - 8., b.cy() + 2., 34., 15.), Font::Strong, 11.5, t.muted, Al::M);
                     x += 34.;
                 }
@@ -315,62 +340,112 @@ impl Bar<'_, '_> {
         }
     }
 
-    fn now(&mut self, b: R) {
+    /// Tuile longue : image ou icône, deux lignes, et ses boutons.
+    fn strip(&mut self, id: &str, b: R, s: Strip) {
         let (t, a) = (self.ui.t, self.a);
-        let topic = a.topic();
-        let (icon, title, sub, right, fill, act): (char, String, String, String, f32, Option<(char, Act, &str)>) = match topic {
-            Topic::Ring => (ic::BELL, a.ring.clone().unwrap_or_default(), if a.sure { "Tu es bien levé ?" } else { "Ça sonne" }.into(), String::new(), 1., Some((ic::STOP, Act::RingStop, if a.sure { "Je suis levé" } else { "Arrêter" }))),
-            Topic::Undo => (ic::TRASH, a.undo.as_ref().map_or("", |u| u.what).into(), "Clique pour annuler".into(), String::new(), 0., Some((ic::ARROW_U_UP_LEFT, Act::Restore, "Annuler"))),
-            Topic::Notice => { let (n, s, _) = a.notice.clone().unwrap_or_default(); (ic::SPARKLE, n, s, String::new(), 0., None) }
-            Topic::Volume => (vol_icon(&a.audio), if a.audio.mute { "Son coupé".into() } else { "Volume".into() }, a.audio.name.clone(), format!("{:.0} %", a.audio.vol * 100.), if a.audio.mute { 0. } else { a.audio.vol }, None),
-            Topic::Timer => {
-                let (tm, l) = (&a.timer, a.timer.shown());
-                let end = (a.now.min * 60 + a.now.sec + l) / 60 % 1440;
-                (ic::TIMER, if tm.focus > 0 { if tm.focus % 2 == 0 { "Pause" } else { "Focus" } } else if tm.up { "Chronomètre" } else { "Minuteur" }.into(), if !tm.on { "En pause".into() } else if tm.up { "En marche".into() } else { format!("Fini à {:02}:{:02}", end / 60, end % 60) }, clock(l), if tm.up { 0. } else { tm.left / tm.total.max(1) as f32 },
-                    Some(if tm.on { (ic::PAUSE, Act::TimerToggle, "Pause") } else { (ic::PLAY, Act::TimerToggle, "Reprendre") }))
-            }
-            Topic::Next => { let (n, m) = a.next().map(|(t, m)| (t.to_string(), m)).unwrap_or_default(); (ic::CALENDAR_CHECK, n, if m <= 0 { "C'est maintenant".into() } else { format!("Dans {m} min") }, String::new(), 0., None) }
-            Topic::Media => {
-                let m = a.media.clone().unwrap_or_default();
-                (ic::MUSIC_NOTE, m.title, if m.artist.is_empty() { m.app } else { m.artist }, String::new(), if m.dur > 1. { m.pos / m.dur } else { 0. }, Some((ic::PAUSE, Act::Media(0), "Pause")))
-            }
-            Topic::Late => { let n = a.todos.iter().filter(|t| a.late(t)).count(); (ic::CHECK_SQUARE, format!("{n} tâche{} en retard", if n > 1 { "s" } else { "" }), "Clic pour les voir".into(), String::new(), 0., None) }
-            Topic::Idle => {
-                let n = a.open_todos().len();
-                (if (7..20).contains(&(a.now.min / 60)) { ic::SUN } else { ic::MOON_STARS }, a.greet().into(), if n == 0 { "Rien à faire".into() } else { format!("{n} tâche{} à faire", if n > 1 { "s" } else { "" }) }, String::new(), 0., None)
-            }
-        };
-        let tip = [title.as_str(), sub.as_str(), right.as_str()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
-        self.base("now", b, if topic == Topic::Undo { Act::Restore } else if topic == Topic::Notice { Act::Open(Panel::Ai) } else { Act::Open(Panel::Now) }, &tip, true);
-        let warn = matches!(topic, Topic::Ring | Topic::Late);
-        // la tuile se remplit : minuteur, morceau, volume
-        // seul le volume glisse : animer une valeur qui change chaque seconde ferait redessiner la barre sans arrêt
-        let v = if topic == Topic::Volume { self.ui.spring(key("nowfill", 0), fill, 34., 0.) } else { fill };
-        if v > 0.003 { let c = t.accent.a(if t.dark { 0.20 } else { 0.22 }); self.ui.c.clip(r(b.x, b.y, b.w * v, b.h), |cv| cv.rect(b, R_CARD, c)); }
-        let k = key("nowin", topic as usize + title.len() * 16);
+        let tip = [s.title.as_str(), s.sub.as_str()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
+        self.base(id, b, s.act, &tip, true);
+        let tint = s.tint.unwrap_or(t.accent);
+        // animer une valeur qui change chaque seconde ferait redessiner la barre sans arrêt
+        if s.fill > 0.003 { self.ui.c.clip(r(b.x, b.y, b.w * s.fill, b.h), |cv| cv.rect(b, R_CARD, tint.a(if t.dark { 0.26 } else { 0.28 }))); }
+        let k = key("strip", key(&s.title, id.len()) as usize);
         self.ui.seed(k, 1.);
         let slide = self.ui.spring(k, 0., 20., 0.15);
         let al = (1. - slide).clamp(0., 1.);
         let d = self.it - 10.;
         let art = r(b.x + 5., b.y + 5., d, d);
-        let img = a.art.clone().filter(|_| topic == Topic::Media);
+        let img = a.art.clone().filter(|_| id == "media" && s.icon == ic::MUSIC_NOTE);
+        let btns = if self.tight > 2 { vec![] } else if self.tight > 0 { s.btns.into_iter().take(1).collect() } else { s.btns };
+        let bw = btns.len() as f32 * 27. + 7.;
         self.ui.c.with(1., (0., 0.), (0., 9. * slide), |cv| {
             match &img {
                 Some(i) => cv.image(i, art, R_CARD - 5., al),
-                None => { cv.rect(art, R_CARD - 5., if warn { t.warn.a(0.16 * al) } else { t.accent_soft.a(al) }); cv.icon(icon, art.cx(), art.cy(), d * 0.58, if warn { t.warn.a(al) } else { t.accent_ink.a(al) }); }
+                None => { cv.rect(art, R_CARD - 5., if s.warn { t.warn.a(0.16 * al) } else { t.accent_soft.a(al) }); cv.icon(s.icon, art.cx(), art.cy(), d * 0.58, if s.warn { t.warn.a(al) } else { t.accent_ink.a(al) }); }
             }
-            let rw = if right.is_empty() { 0. } else { cv.g.measure(&right, Font::Strong, 14.) + 6. };
-            let bw = if act.is_some() { 32. } else { 6. };
             let x = art.right() + 9.;
-            let w = b.right() - bw - rw - 4. - x;
+            let w = b.right() - bw - 2. - x;
             if w < 20. { return; }
-            cv.text(&title, r(x, b.cy() - 17., w, 18.), Font::Strong, 12.5, t.ink.a(al), Al::L);
-            cv.text(&sub, r(x, b.cy() + 0.5, w, 16.), Font::Text, 11.5, t.muted.a(al), Al::L);
-            cv.text(&right, r(b.right() - bw - rw - 2., b.y, rw, b.h), Font::Strong, 14., t.ink.a(al), Al::R);
+            cv.text(&s.title, r(x, b.cy() - 17., w, 18.), Font::Strong, 12.5, t.ink.a(al), Al::L);
+            cv.text(&s.sub, r(x, b.cy() + 0.5, w, 16.), Font::Text, 11.5, t.muted.a(al), Al::L);
         });
-        if let Some((i, ac, tip)) = act.filter(|_| self.tight < 3) { let s = 26.; self.ui.icon_btn_c(r(b.right() - s - 6., b.cy() - s / 2., s, s), i, tip, t.ink, Font::Fill, ac); }
+        let n = btns.len() as f32;
+        for (i, (icon, ac, tip)) in btns.into_iter().enumerate() { self.ui.icon_btn_c(r(b.right() - 6. - 27. * (n - i as f32) + 1., b.cy() - 13., 26., 26.), icon, tip, t.ink, Font::Fill, ac); }
+    }
+    fn banner(&mut self, id: &str, k: Banner, b: R) {
+        let a = self.a;
+        let s = match k {
+            Banner::Ring => Strip { icon: ic::BELL, title: a.ring.clone().unwrap_or_default(), sub: if a.sure { "Tu es bien levé ?" } else { "Ça sonne" }.into(), warn: true, act: Act::Open(Panel::Timer), btns: vec![(ic::STOP, Act::RingStop, if a.sure { "Je suis levé" } else { "Arrêter" })], ..Default::default() },
+            Banner::Undo => Strip { icon: ic::TRASH, title: a.undo.as_ref().map_or("", |u| u.what).into(), sub: "Clique pour annuler".into(), act: Act::Restore, btns: vec![(ic::ARROW_U_UP_LEFT, Act::Restore, "Annuler")], ..Default::default() },
+            Banner::Notice => { let (title, sub, _) = a.notice.clone().unwrap_or_default(); Strip { icon: ic::SPARKLE, title, sub, act: Act::NoticeOff, ..Default::default() } }
+            Banner::Next => { let (n, m) = a.soon().unwrap_or_default(); Strip { icon: ic::CALENDAR_CHECK, title: n.into(), sub: if m <= 0 { "C'est maintenant".into() } else { format!("Dans {m} min") }, act: Act::Open(Panel::Agenda), ..Default::default() } }
+        };
+        self.strip(id, b, s);
+    }
+    fn media(&mut self, b: R) {
+        let a = self.a;
+        let Some(m) = a.media.as_ref().filter(|_| self.tight < 3) else {
+            let p = self.base("media", b, Act::Open(Panel::Media), a.media.as_ref().map_or("Musique", |m| &m.title), false);
+            match &a.art { Some(i) if a.media.is_some() => self.ui.c.image(i, b.pad(6., 6.), R_CTL - 2., 1.), _ => self.ui.c.icon(ic::MUSIC_NOTES, b.cx(), b.cy(), 21. * p, self.ui.t.ink) }
+            return;
+        };
+        let mut btns = vec![(if m.playing { ic::PAUSE } else { ic::PLAY }, Act::Media(0), if m.playing { "Pause" } else { "Lecture" })];
+        if m.next { btns.push((ic::SKIP_FORWARD, Act::Media(1), "Suivant")); }
+        self.strip("media", b, Strip { icon: ic::MUSIC_NOTE, title: m.title.clone(), sub: if m.artist.is_empty() { m.app.clone() } else { m.artist.clone() }, fill: if m.dur > 1. { m.pos / m.dur } else { 0. }, tint: a.tint, act: Act::Open(Panel::Media), btns, warn: false });
+    }
+    /// Au repos : une icône, ou l'heure du prochain réveil. En marche : le temps, et l'anneau qui se vide.
+    fn timer(&mut self, b: R) {
+        let (t, a) = (self.ui.t, self.a);
+        let tm = &a.timer;
+        if !tm.set() {
+            let wake = a.wake().map(|w| format!("{}:{:02}", w.min / 60, w.min % 60));
+            let p = self.base("timer", b, Act::Open(Panel::Timer), &wake.as_ref().map_or("Minuteur, chronomètre, réveil".into(), |w| format!("Réveil à {w}")), wake.is_some() && self.tight < 2);
+            self.ui.c.icon(if wake.is_some() { ic::ALARM } else { ic::TIMER }, b.x + self.it / 2., b.cy(), 21. * p, t.ink);
+            if let Some(w) = wake.filter(|_| self.tight < 2) { self.ui.c.text(&w, r(b.x + self.it - 6., b.y, b.w - self.it - 4., b.h), Font::Strong, 13., t.ink, Al::R); }
+            return;
+        }
+        let rest = tm.focus > 0 && tm.focus % 2 == 0;
+        let name = if rest { "Pause" } else if tm.focus > 0 { "Focus" } else if tm.up { "Chronomètre" } else { "Minuteur" };
+        self.base("timer", b, Act::Open(Panel::Timer), &format!("{name} : {}", clock(tm.shown())), true);
+        let d = self.it - 10.;
+        let (cx, cy) = (b.x + self.it / 2., b.cy());
+        self.ui.c.ring(cx, cy, d / 2. - 1.5, 3., if tm.up { (tm.left / 60.).fract() } else { tm.left / tm.total.max(1) as f32 }, t.sunk, if rest { t.mint } else if !tm.up && tm.left <= 60. { t.warn } else { t.accent });
+        self.ui.icon_btn_c(r(cx - 11., cy - 11., 22., 22.), if tm.on { ic::PAUSE } else { ic::PLAY }, if tm.on { "Pause" } else { "Reprendre" }, t.ink, Font::Fill, Act::TimerToggle);
+        if self.tight < 3 { self.ui.c.text(&clock(tm.shown()), r(b.x + self.it - 6., b.y, b.w - self.it - 4., b.h), Font::Strong, 14., if tm.on { t.ink } else { t.muted }, Al::R); }
+    }
+    /// L'anneau : ce qui est fait aujourd'hui. Puis la prochaine tâche, à cocher sans rien ouvrir.
+    fn todos(&mut self, b: R) {
+        let (t, a) = (self.ui.t, self.a);
+        let (l, done) = (a.open_todos(), a.done_today().len());
+        let late = l.iter().filter(|x| a.late(x)).count();
+        let tip = match (l.len(), late) { (0, _) => "Aucune tâche à faire".into(), (n, 0) => format!("{n} tâche{} à faire", if n > 1 { "s" } else { "" }), (n, k) => format!("{n} à faire, {k} en retard") };
+        let long = !l.is_empty() && self.tight < 3;
+        let p = self.base("todos", b, Act::Open(Panel::Todos), &tip, long);
+        let (cx, cy, d) = (b.x + self.it / 2., b.cy(), self.it - 14.);
+        if l.is_empty() && done == 0 { self.ui.c.icon(ic::CHECK_SQUARE, cx, cy, 21. * p, t.ink); return; }
+        let v = self.ui.spring(key("tdring", 0), done as f32 / (done + l.len()) as f32, 14., 0.);
+        self.ui.c.ring(cx, cy, d / 2. - 1.5, 3., v, if l.is_empty() || long { t.sunk } else { t.line }, if l.is_empty() { t.mint } else { t.accent });
+        let Some(x) = l.first() else { self.ui.c.icon(ic::CHECK, cx, cy, 14., t.mint); return };
+        self.ui.c.text(&l.len().to_string(), r(cx - d / 2., cy - d / 2., d, d), Font::Strong, 12., if late > 0 { t.danger } else { t.ink }, Al::M);
+        if !long { return; }
+        let when = x.when(a.now.day);
+        let tx = b.x + self.it;
+        let end = b.right() - 36.;
+        let k = key("tdname", x.id as usize);
+        self.ui.seed(k, 1.);
+        let slide = self.ui.spring(k, 0., 20., 0.15);
+        let al = (1. - slide).clamp(0., 1.);
+        self.ui.c.with(1., (0., 0.), (0., 9. * slide), |cv| {
+            if when.is_empty() { cv.text(&x.text, r(tx, b.y, end - tx, b.h), Font::Strong, 12.5, t.ink.a(al), Al::L); return; }
+            cv.text(&x.text, r(tx, cy - 17., end - tx, 18.), Font::Strong, 12.5, t.ink.a(al), Al::L);
+            cv.text(&when, r(tx, cy + 0.5, end - tx, 16.), Font::Text, 11.5, if a.late(x) { t.danger.a(al) } else { t.muted.a(al) }, Al::L);
+        });
+        self.ui.check(b.right() - 31., cy, false, key("tdtile", x.id as usize), Act::Todo(x.id));
     }
 }
+/// Contenu d'une tuile longue.
+#[derive(Default)]
+struct Strip { icon: char, title: String, sub: String, /// Part remplie, et sa couleur.
+    fill: f32, tint: Option<C>, warn: bool, act: Act, btns: Vec<(char, Act, &'static str)> }
 
 pub fn flat(l: &[crate::core::config::Pin], o: &mut Vec<crate::core::config::PinApp>) {
     for p in l { match p { crate::core::config::Pin::App(a) => o.push(a.clone()), crate::core::config::Pin::Folder(f) => flat(&f.apps, o) } }

@@ -22,5 +22,7 @@
 - Rien de lent dans le fil de l'interface : disque, réseau, son et icônes passent par `worker.rs`.
 - Une valeur qui change chaque seconde n'est pas animée : la barre se redessinerait sans arrêt.
 - Une fonction, un seul endroit (`docs/WIDGETS.md`).
+- Les captures sont à 100 %, comme son écran (`--net` : 150 %). C'est à 100 % que le crénelage se voit : agrandis-les pour juger une icône.
+- Icônes : Phosphor, coins arrondis par `tools/arrondi.py`.
 - Avant un commit : `cargo clippy --release -- -D warnings`, `cargo test`, puis regarder les captures.
 - LTO seulement avec le compilateur Microsoft (CI). En local, chaîne `x86_64-pc-windows-gnullvm` et llvm-mingw.

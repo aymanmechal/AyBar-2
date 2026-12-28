@@ -22,6 +22,8 @@ pub fn named(uri: String) -> Playlist {
     let name = http::json("open.spotify.com", &format!("/oembed?url={}", http::enc(&u))).and_then(|v| v["title"].as_str().map(str::to_string)).unwrap_or("Spotify".into());
     Playlist { name, uri }
 }
+/// Version classique (« …\\Spotify.exe ») ou du Microsoft Store (« shell:AppsFolder\\SpotifyAB.SpotifyMusic_…!Spotify »).
+fn ours(exe: &str) -> bool { let e = exe.to_lowercase(); e.ends_with("\\spotify.exe") || e.contains("\\spotifyab.") }
 fn verb(label: &str, name: &str) -> bool {
     let l = label.to_lowercase();
     ["lire ", "lecture ", "play ", "reproducir ", "riproduci ", "reproduzir ", "tocar ", "abspielen ", "wiedergeben "].iter().any(|v| l.starts_with(v)) && l.contains(&name.to_lowercase())
@@ -45,7 +47,7 @@ pub fn play(p: &Playlist) {
     let t = Instant::now();
     while t.elapsed() < Duration::from_secs(12) {
         std::thread::sleep(Duration::from_millis(400));
-        let w = wins::list().into_iter().find(|w| w.exe.to_lowercase().ends_with("spotify.exe"));
+        let w = wins::list().into_iter().find(|w| ours(&w.exe));
         if w.is_some_and(|w| press(w.hwnd, &p.name).unwrap_or(false)) { return; }
     }
     super::log("Spotify : page ouverte, bouton de lecture introuvable");
@@ -58,6 +60,7 @@ mod tests {
         let u = Some("spotify:playlist:71Mkd9dYKJv7Dc25aZnzNc".to_string());
         assert_eq!((link("https://open.spotify.com/intl-fr/playlist/71Mkd9dYKJv7Dc25aZnzNc?si=ab"), link(" spotify:playlist:71Mkd9dYKJv7Dc25aZnzNc")), (u.clone(), u));
         assert_eq!((link("https://a.fr/playlist/71Mkd9dYKJv7Dc25aZnzNc"), link("spotify:playlist:../../x"), link("spotify:run:71Mkd9dYKJv7Dc25aZnzNc")), (None, None, None));
+        assert!(ours("C:\\X\\Spotify.exe") && ours("shell:AppsFolder\\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify") && !ours("C:\\X\\chrome.exe"));
         assert!(verb("Lire oui", "Oui") && verb("Play Liked Songs", "liked songs") && !verb("Télécharger oui", "oui") && !verb("Lire non", "oui"));
     }
 }

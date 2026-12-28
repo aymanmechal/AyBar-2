@@ -27,6 +27,34 @@ pub enum Font { Title, Text, Strong, Icon, Fill }
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Al { L, M, R }
 
+/// Réduit une image à `w` × `h`, nette et sans crénelage : filtre de Catmull-Rom élargi à la réduction, en deux passes.
+pub fn resize(px: &[u8], (sw, sh): (u32, u32), (w, h): (u32, u32)) -> Vec<u8> {
+    let taps = |from: u32, to: u32| -> Vec<(usize, Vec<f32>)> {
+        let k = from as f32 / to as f32;
+        (0..to).map(|i| {
+            let c = (i as f32 + 0.5) * k - 0.5;
+            let (a, b) = ((c - 2. * k).ceil().max(0.) as usize, ((c + 2. * k).floor() as usize).min(from as usize - 1));
+            let l: Vec<f32> = (a..=b).map(|j| { let x = (j as f32 - c).abs() / k; if x < 1. { 1.5 * x * x * x - 2.5 * x * x + 1. } else { -0.5 * x * x * x + 2.5 * x * x - 4. * x + 2. } }).collect();
+            let s: f32 = l.iter().sum();
+            (a, l.into_iter().map(|v| v / s).collect())
+        }).collect()
+    };
+    let (tx, ty) = (taps(sw, w), taps(sh, h));
+    let mut mid = Vec::with_capacity((w * sh) as usize);
+    for row in px.chunks_exact(sw as usize * 4) { for (a, l) in &tx {
+        let mut c = [0f32; 4];
+        for (p, k) in row[a * 4..].chunks_exact(4).zip(l) { for n in 0..4 { c[n] += p[n] as f32 * k; } }
+        mid.push(c);
+    } }
+    let mut o = Vec::with_capacity((w * h * 4) as usize);
+    for (a, l) in &ty { for x in 0..w as usize {
+        let mut c = [0f32; 4];
+        for (j, k) in l.iter().enumerate() { let p = mid[(a + j) * w as usize + x]; for n in 0..4 { c[n] += p[n] * k; } }
+        let al = c[3].round().clamp(0., 255.);
+        o.extend([c[0].round().clamp(0., al) as u8, c[1].round().clamp(0., al) as u8, c[2].round().clamp(0., al) as u8, al as u8]);
+    } }
+    o
+}
 /// Image BGRA prémultipliée (icône, pochette).
 pub struct Img { pub id: u64, pub w: u32, pub h: u32, pub px: Vec<u8> }
 impl Img {
@@ -42,7 +70,8 @@ impl Img {
     }
 }
 
-pub struct Gfx { d2d: ID2D1Factory, dw: IDWriteFactory5, fonts: IDWriteFontCollection1, fmts: RefCell<HashMap<(Font, u32, Al, bool), IDWriteTextFormat>>, round: ID2D1StrokeStyle }
+pub struct Gfx { d2d: ID2D1Factory, dw: IDWriteFactory5, fonts: IDWriteFontCollection1, fmts: RefCell<HashMap<(Font, u32, Al, bool), IDWriteTextFormat>>, round: ID2D1StrokeStyle, /// Lissage du texte, et des icônes (jamais calées sur les pixels : leurs courbes restent rondes).
+    smooth: [IDWriteRenderingParams3; 2] }
 impl Gfx {
     pub fn new() -> Result<Rc<Gfx>> {
         unsafe {
@@ -60,7 +89,9 @@ impl Gfx {
             }
             let fonts = dw.CreateFontCollectionFromFontSet(&set.CreateFontSet()?)?;
             let round = d2d.CreateStrokeStyle(&D2D1_STROKE_STYLE_PROPERTIES { startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, lineJoin: D2D1_LINE_JOIN_ROUND, miterLimit: 10., ..Default::default() }, None)?;
-            Ok(Rc::new(Gfx { d2d, dw, fonts, fmts: Default::default(), round }))
+            let smooth = [DWRITE_GRID_FIT_MODE_DEFAULT, DWRITE_GRID_FIT_MODE_DISABLED].map(|fit| dw.CreateCustomRenderingParams(1.8, 0.4, 0.6, 0., DWRITE_PIXEL_GEOMETRY_FLAT, DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC, fit));
+            let [a, b] = smooth;
+            Ok(Rc::new(Gfx { d2d, dw, fonts, fmts: Default::default(), round, smooth: [a?, b?] }))
         }
     }
     fn fmt(&self, f: Font, size: f32, al: Al, wrap: bool) -> IDWriteTextFormat {
@@ -167,7 +198,7 @@ pub struct Canvas {
     pub pw: i32, pub ph: i32,
     pub scale: f32,
     brush: ID2D1SolidColorBrush,
-    imgs: HashMap<u64, (ID2D1Bitmap, u32)>,
+    imgs: HashMap<(u64, u32, u32), (ID2D1Bitmap, u32)>,
     frame: u32,
     base: Matrix3x2,
 }
@@ -305,28 +336,51 @@ impl Canvas {
     fn put(&self, s: &str, b: R, f: Font, size: f32, c: C, al: Al, wrap: bool) {
         if s.is_empty() || c.3 <= 0.002 { return; }
         if let Some(l) = self.g.layout(s, f, size, al, wrap, b.w, b.h) {
-            unsafe { self.rt.DrawTextLayout(Vector2 { X: b.x, Y: b.y }, &l, self.col(c), if wrap { D2D1_DRAW_TEXT_OPTIONS_CLIP } else { D2D1_DRAW_TEXT_OPTIONS_NONE }); }
+            unsafe { self.rt.SetTextRenderingParams(&self.g.smooth[matches!(f, Font::Icon | Font::Fill) as usize]); self.rt.DrawTextLayout(Vector2 { X: b.x, Y: b.y }, &l, self.col(c), if wrap { D2D1_DRAW_TEXT_OPTIONS_CLIP } else { D2D1_DRAW_TEXT_OPTIONS_NONE }); }
         }
     }
     pub fn icon(&self, i: char, cx: f32, cy: f32, size: f32, c: C) { self.glyph(i, cx, cy, size, c, Font::Icon) }
     pub fn glyph(&self, i: char, cx: f32, cy: f32, size: f32, c: C, f: Font) {
         self.text(i.encode_utf8(&mut [0; 4]), r(cx - size, cy - size, size * 2., size * 2.), f, size, c, Al::M);
     }
+    /// Icône pleine en dégradé, de gauche à droite.
+    pub fn glyph_ramp(&self, i: char, cx: f32, cy: f32, size: f32, cs: &[C]) {
+        let (Some(l), Some(a)) = (self.g.layout(i.encode_utf8(&mut [0; 4]), Font::Fill, size, Al::M, false, size * 2., size * 2.), cs.first()) else { return };
+        unsafe {
+            self.rt.SetTextRenderingParams(&self.g.smooth[1]);
+            let at = Vector2 { X: cx - size, Y: cy - size };
+            if cs.len() < 2 { self.rt.DrawTextLayout(at, &l, self.col(*a), D2D1_DRAW_TEXT_OPTIONS_NONE); return; }
+            let st: Vec<_> = cs.iter().enumerate().map(|(i, c)| D2D1_GRADIENT_STOP { position: i as f32 / (cs.len() - 1) as f32, color: D2D1_COLOR_F { r: c.0, g: c.1, b: c.2, a: c.3 } }).collect();
+            let Ok(st) = self.rt.CreateGradientStopCollection(&st, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP) else { return };
+            let p = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: Vector2 { X: cx - size * 0.34, Y: 0. }, endPoint: Vector2 { X: cx + size * 0.34, Y: 0. } };
+            if let Ok(br) = self.rt.CreateLinearGradientBrush(&p, None, &st) { self.rt.DrawTextLayout(at, &l, &br, D2D1_DRAW_TEXT_OPTIONS_NONE); }
+        }
+    }
+    /// Icône coloriée : la couleur dedans, le trait par-dessus.
+    pub fn tinted(&self, i: char, cx: f32, cy: f32, size: f32, cs: &[C], ink: C) { self.glyph_ramp(i, cx, cy, size, cs); self.icon(i, cx, cy, size, ink); }
     pub fn image(&mut self, im: &Img, b: R, rad: f32, a: f32) {
         let f = self.frame;
-        if !self.imgs.contains_key(&im.id) {
+        // réduite une fois à sa taille exacte à l'écran, puis posée sur des pixels entiers
+        let k = self.base.M11 * self.scale;
+        let (w, h) = (((b.w * k).round() as u32).max(1), ((b.h * k).round() as u32).max(1));
+        let small = w < im.w && h < im.h && im.w * im.h <= 1 << 19;
+        let (w, h) = if small { (w, h) } else { (im.w, im.h) };
+        let b = if small && self.base.M11 == 1. { let on = |v: f32, m: f32| ((v + m) * self.scale).round() / self.scale - m; r(on(b.x, self.base.M31), on(b.y, self.base.M32), w as f32 / k, h as f32 / k) } else { b };
+        let id = (im.id, w, h);
+        if let std::collections::hash_map::Entry::Vacant(e) = self.imgs.entry(id) {
+            let px = if small { std::borrow::Cow::Owned(resize(&im.px, (im.w, im.h), (w, h))) } else { std::borrow::Cow::Borrowed(&im.px) };
             let p = D2D1_BITMAP_PROPERTIES { pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED }, dpiX: 96., dpiY: 96. };
-            let Ok(bm) = (unsafe { self.rt.CreateBitmap(D2D_SIZE_U { width: im.w, height: im.h }, Some(im.px.as_ptr() as _), im.w * 4, &p) }) else { return };
-            self.imgs.insert(im.id, (bm, f));
+            let Ok(bm) = (unsafe { self.rt.CreateBitmap(D2D_SIZE_U { width: w, height: h }, Some(px.as_ptr() as _), w * 4, &p) }) else { return };
+            e.insert((bm, f));
         }
-        let e = self.imgs.get_mut(&im.id).unwrap();
+        let e = self.imgs.get_mut(&id).unwrap();
         e.1 = f;
         let bm = e.0.clone();
         unsafe {
             if rad <= 0. {
                 self.rt.DrawBitmap(&bm, Some(&b.d2d()), a, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
             } else {
-                let (kx, ky) = (b.w / im.w as f32, b.h / im.h as f32);
+                let (kx, ky) = (b.w / w as f32, b.h / h as f32);
                 let bp = D2D1_BITMAP_BRUSH_PROPERTIES { extendModeX: D2D1_EXTEND_MODE_CLAMP, extendModeY: D2D1_EXTEND_MODE_CLAMP, interpolationMode: D2D1_BITMAP_INTERPOLATION_MODE_LINEAR };
                 let pr = D2D1_BRUSH_PROPERTIES { opacity: a, transform: Matrix3x2 { M11: kx, M12: 0., M21: 0., M22: ky, M31: b.x, M32: b.y } };
                 if let Ok(br) = self.rt.CreateBitmapBrush(&bm, Some(&bp), Some(&pr)) { self.rt.FillRoundedRectangle(&Self::rr(b, rad), &br); }

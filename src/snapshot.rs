@@ -71,7 +71,7 @@ pub fn demo(real: bool) -> App {
     a.alarms = vec![crate::core::alarm::Alarm { dawn: 20, ..crate::core::alarm::Alarm::new(410, crate::core::alarm::Repeat::Week) }, crate::core::alarm::Alarm { on: false, ..crate::core::alarm::Alarm::new(1140, crate::core::alarm::Repeat::Once) }];
     a.media = Some(Media { title: "Nuit blanche".into(), artist: "Les Idoles".into(), app: "Spotify".into(), playing: true, pos: 83., dur: 214., prev: true, next: true, seek: true, shuffle: Some(true), repeat: Some(0) });
     let d = a.now.day;
-    let td = |id, text: &str, due, min| Todo { id, text: text.into(), due, min, done: false, rung: false, every: String::new() };
+    let td = |id, text: &str, due, min| Todo { id, text: text.into(), due, min, done: false, rung: false, on: None, every: String::new() };
     a.todos = vec![td(1, "Rendre le livre à la bibliothèque", Some(d.add(-1)), None), td(2, "Dentiste", Some(d.add(1)), Some(900)), td(3, "Appeler mamie", Some(d), Some(1080)), td(4, "Trier les photos", None, None)];
     a.weather = Some(Weather { temp: 7., feels: 4., code: 2, day: true, hours: (15..21).map(|h| (h, 8. - (h as f32 - 15.) * 0.7, [2, 3, 61, 61, 3, 1][h as usize - 15])).collect(), days: vec![] });
     a.cfg.city = Some(City { name: "Lyon".into(), lat: 45.7, lon: 4.8 });
@@ -83,7 +83,7 @@ pub fn demo(real: bool) -> App {
     use crate::core::{deck, foot::*};
     use crate::sys::lueur::{Device, Lueur};
     a.unix = crate::sys::ai::unix();
-    let team = Team { id: "83".into(), name: "Barcelona".into(), abbr: "BAR".into(), remind: 15, ..Default::default() };
+    let team = Team { id: "83".into(), name: "Barcelona".into(), abbr: "BAR".into(), logo: "https://a.espncdn.com/i/teamlogos/soccer/500/83.png".into(), remind: 15, ..Default::default() };
     let m = |opp: &str, ab: &str, h: i64, state, score| Match { id: opp.into(), comp: "Liga".into(), start: a.unix + h * 3600, timed: true, home: h % 2 == 0, opp: opp.into(), opp_abbr: ab.into(), state, clock: "63'".into(), score, ..Default::default() };
     a.foot = vec![Follow { next: vec![m("Real Madrid", "RMA", 0, State::Live, Some((2, 1))), m("Getafe", "GET", 71, State::Before, None), m("Séville", "SEV", 190, State::Before, None)], past: vec![m("Betis", "BET", -80, State::Done, Some((3, 0))), m("Inter", "INT", -151, State::Done, Some((0, 1)))],
         table: ["Barcelona", "Real Madrid", "Atlético", "Villarreal", "Betis", "Séville"].iter().enumerate().map(|(i, n)| Rank { id: if i == 0 { "83".into() } else { i.to_string() }, name: n.to_string(), rank: i as i64 + 1, played: 17, points: 43 - 3 * i as i64 }).collect(), team: team.clone() }];
@@ -99,6 +99,10 @@ pub fn demo(real: bool) -> App {
     a.voice = Voice { status: Status::Ready, user: "Ayman".into(), channel: Some(("Général".into(), "Les potes".into())), members: ["Ayman", "Léa", "Karim", "Tom"].iter().enumerate().map(|(i, n)| Member { id: i.to_string(), name: n.to_string(), me: i == 0, talks: i == 1, mute: i == 2, volume: 100. - 30. * (i == 3) as i32 as f32, ..Default::default() }).collect(), ..Default::default() };
     let d = |id: &str, label: &str, icon: &str, color: &str, kind: &str, value: &str| deck::Button { id: id.into(), label: label.into(), icon: icon.into(), color: color.into(), steps: vec![deck::Step { kind: kind.into(), value: value.into(), wait: 0 }] };
     a.cfg.deck = vec![d("a", "Mode Partage", "lib:bolt", "#ffcc00", "app", "C:\\x.vbs"), d("b", "Ménage", "lib:note", "#f2f0ea", "app", "C:\\x.vbs"), d("c", "Clip", "lib:dkRec", "#141414", "app", "C:\\x.vbs"), d("d", "Ranger", "lib:folder", "#30d158", "app", "C:\\x.vbs"), d("e", "Jeu Flash", "lib:dkPad", "#0a84ff", "url", "https://absoluflash.co"), d("f", "Muet", "micro", "#9b5de5", "keys", "Ctrl+Maj+Truc")];
+    a.todos.push(Todo { id: 9, text: "Sortir les poubelles".into(), due: Some(a.now.day), min: None, done: true, rung: false, on: Some(a.now.day), every: String::new() });
+    let px: Vec<u8> = (0..96 * 96).flat_map(|i| { let (x, y) = ((i % 96) as f32 / 96., (i / 96) as f32 / 96.); let k = if (x - 0.5).hypot(y - 0.45) < 0.24 { hsl(0.12, 0.9, 0.7) } else { hsl(0.72 + y * 0.12, 0.6, 0.35 + y * 0.2) }; [(k.2 * 255.) as u8, (k.1 * 255.) as u8, (k.0 * 255.) as u8, 255] }).collect();
+    a.tint = crate::sys::wall::dominant(&px);
+    a.art = Some(Img::new(96, 96, px));
     a.cfg.tiles = TILES.iter().map(|t| t.0.to_string()).filter(|t| t != "clip").collect();
     a
 }
@@ -106,14 +110,14 @@ struct Shot<'a> { g: std::rc::Rc<Gfx>, dir: &'a Path, scale: f32 }
 impl Shot<'_> {
     fn icons(&self, a: &mut App) { for p in a.want.take() { let i = crate::sys::apps::icon(&p, 64); a.icons.insert(p, i); } }
     fn bar(&self, name: &str, a: &mut App, full: bool, mouse: Option<(f32, f32)>) {
-        let (w, h) = (1440., bar::window_h(&a.cfg.size));
+        let (w, h) = (1920., bar::window_h(&a.cfg.size));
         let mut m = Mem::default();
         let mut c = Canvas::new(&self.g, w, h, self.scale).unwrap();
         for i in 0..60 { c.begin(); let mut u = Ui::new(&mut c, a.theme(), &mut m, mouse.filter(|_| i > 1), false, 0.03, a.fx()); bar::draw(&mut u, a, &a.cfg.tiles, w, full, false); c.end(); self.icons(a); }
         self.save(name, &c, a.dark());
     }
     fn panel(&self, name: &str, a: &mut App, p: Panel, mouse: Option<(f32, f32)>) {
-        let w = panels::width(&p);
+        let w = panels::width(&p, a);
         let mut m = Mem::default();
         let mut c = Canvas::new(&self.g, w, 760., self.scale).unwrap();
         let mut h = 300.;
@@ -129,10 +133,11 @@ impl Shot<'_> {
 pub fn run(dir: &Path, real: bool) -> Result<()> {
     unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
     let _ = std::fs::create_dir_all(dir);
-    let s = Shot { g: Gfx::new()?, dir, scale: 1.5 };
+    let s = Shot { g: Gfx::new()?, dir, scale: if std::env::args().any(|a| a == "--net") { 1.5 } else { 1. } };
     for mode in ["clair", "sombre"] {
         let mut a = demo(real);
         a.cfg.mode = mode.into();
+        if real { let mut f = crate::sys::foot::Foot::default(); f.read(&a.cfg.teams); a.crests = f.logos.into_iter().filter_map(|(k, v)| v.map(|(w, h, px)| (k, Img::new(w, h, px)))).collect(); }
         let id = match &a.cfg.pins[0] { Pin::Folder(f) => f.id.clone(), _ => "u".into() };
         s.bar(&format!("{mode}-barre"), &mut a, false, None);
         a.cfg.seconds = true;
@@ -141,11 +146,24 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         for i in 0..9 { a.slots.push(Slot::App { key: format!("k{i}"), path: String::new(), name: format!("{i}"), pinned: false }); }
         s.bar(&format!("{mode}-barre-pleine"), &mut a, false, None);
         a.slots.truncate(pins);
-        s.bar(&format!("{mode}-barre-loupe"), &mut a, false, Some((430., 70.)));
+        s.bar(&format!("{mode}-barre-loupe"), &mut a, false, Some((330., 70.)));
         s.panel(&format!("{mode}-demarrer"), &mut a, Panel::Start, None);
         a.hue = Some(id.clone());
         s.panel(&format!("{mode}-dossier"), &mut a, Panel::Folder(id), None);
-        s.panel(&format!("{mode}-moment"), &mut a, Panel::Now, None);
+        for (n, p) in [("musique", Panel::Media), ("minuteur", Panel::Timer), ("taches", Panel::Todos), ("pense-bete-vide", Panel::Postit)] { s.panel(&format!("{mode}-{n}"), &mut a, p, None); }
+        a.timer = Timer { total: 1500, left: 912., on: true, up: false, focus: 1 };
+        a.postit.set("Code du portail : 48B2\nRappeler Karim pour samedi");
+        a.vol_until = 1.;
+        s.panel(&format!("{mode}-minuteur-lance"), &mut a, Panel::Timer, None);
+        s.panel(&format!("{mode}-pense-bete"), &mut a, Panel::Postit, None);
+        s.bar(&format!("{mode}-barre-occupee"), &mut a, false, None);
+        a.ring = Some("Pâtes".into());
+        a.undo = None;
+        s.bar(&format!("{mode}-barre-sonne"), &mut a, false, None);
+        a.ring = None;
+        a.vol_until = -1.;
+        a.timer = Default::default();
+        a.postit.clear();
         s.panel(&format!("{mode}-agenda"), &mut a, Panel::Agenda, None);
         s.panel(&format!("{mode}-systeme"), &mut a, Panel::System, None);
         a.pods = crate::core::pods::decode(&[7, 0x19, 1, 0x14, 0x20, 0x2b, 0x79, 0x45]);

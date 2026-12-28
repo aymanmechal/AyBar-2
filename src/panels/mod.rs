@@ -12,12 +12,12 @@ use crate::ui::{icons as ic, *};
 /// Marge intérieure commune.
 pub const P: f32 = S4;
 
-pub fn width(p: &Panel) -> f32 {
-    match p { Panel::Start => 580., Panel::Settings => 560., Panel::Welcome | Panel::Chat => 460., Panel::Notes => 560., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
+pub fn width(p: &Panel, a: &App) -> f32 {
+    match p { Panel::Start => 580., Panel::Settings => 560., Panel::Welcome | Panel::Chat => 460., Panel::Notes => if a.note.as_ref().is_some_and(|n| n.art.is_some()) { 560. } else { 400. }, Panel::Postit => 320., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
 }
 /// `h` : hauteur connue (celle de l'image d'avant). Renvoie la vraie.
 pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
-    let w = width(p);
+    let w = width(p, a);
     let t = ui.t;
     let b = r(0., 0., w, h);
     ui.c.rect(b, R_WIN, t.bg);
@@ -27,7 +27,10 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
     match p {
         Panel::Start => start::start(ui, a, c),
         Panel::Folder(id) => start::folder(ui, a, c, id),
-        Panel::Now => daily::now(ui, a, c),
+        Panel::Media => daily::media(ui, a, c),
+        Panel::Timer => daily::timer(ui, a, c),
+        Panel::Todos => daily::todos(ui, a, c),
+        Panel::Postit => daily::postit(ui, a, c),
         Panel::Agenda => daily::agenda(ui, a, c),
         Panel::Sound => system::sound(ui, a, c),
         Panel::Net => system::net(ui, a, c),

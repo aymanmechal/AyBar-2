@@ -51,15 +51,12 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
         }
         y = b.bottom() + S4;
     }
-    y = ui.section(c.x, y, c.w, "Son");
-    ui.button(r(c.right() - 118., y - 32., 118., 28.), "Sortie et apps", None, Kind::Ghost, Act::Open(Panel::Sound));
-    let au = &a.audio;
-    let rows = 1 + (!au.mic_name.is_empty()) as usize;
-    let b = r(c.x, y, c.w, rows as f32 * 58.);
-    ui.card(b);
-    level(ui, r(b.x, b.y, b.w, 58.), (if au.name.is_empty() { "Aucune sortie son" } else { &au.name }, vol_icon(au), au.vol, au.mute), Sl::Volume, Act::Mute);
-    if rows > 1 { level(ui, r(b.x, b.y + 58., b.w, 58.), (&au.mic_name, if au.mic_mute { ic::MICROPHONE_SLASH } else { ic::MICROPHONE }, au.mic, au.mic_mute), Sl::Mic, Act::MicMute); }
-    y = b.bottom() + S4;
+    // la tuile Son a déjà tout ça
+    if !a.cfg.uses("sound") {
+        y = ui.section(c.x, y, c.w, "Son");
+        ui.button(r(c.right() - 118., y - 32., 118., 28.), "Mélangeur", None, Kind::Ghost, Act::Open(Panel::Sound));
+        y = levels(ui, a, r(c.x, y, c.w, 0.));
+    }
     if let Some((p, ch)) = a.battery {
         let b = r(c.x, y, c.w, 48.);
         ui.card(b);
@@ -72,6 +69,16 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
     y
 }
 
+/// Volume et micro.
+fn levels(ui: &mut Ui, a: &App, c: R) -> f32 {
+    let au = &a.audio;
+    let rows = 1 + (!au.mic_name.is_empty()) as usize;
+    let b = r(c.x, c.y, c.w, rows as f32 * 58.);
+    ui.card(b);
+    level(ui, r(b.x, b.y, b.w, 58.), (if au.name.is_empty() { "Aucune sortie son" } else { &au.name }, vol_icon(au), au.vol, au.mute), Sl::Volume, Act::Mute);
+    if rows > 1 { level(ui, r(b.x, b.y + 58., b.w, 58.), (&au.mic_name, if au.mic_mute { ic::MICROPHONE_SLASH } else { ic::MICROPHONE }, au.mic, au.mic_mute), Sl::Mic, Act::MicMute); }
+    b.bottom() + S4
+}
 /// Nom, bouton « couper » et curseur.
 fn level(ui: &mut Ui, b: R, (name, icon, v, mute): (&str, char, f32, bool), s: Sl, m: Act) {
     let t = ui.t;
@@ -88,7 +95,7 @@ fn back(ui: &mut Ui, c: R, title: &str, to: Panel, tip: &str) -> f32 {
 pub fn sound(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let au = &a.audio;
-    let mut y = back(ui, c, "Son", Panel::System, "Retour à Système");
+    let mut y = if a.cfg.uses("sound") { ui.head(c, "Son", "") } else { back(ui, c, "Son", Panel::System, "Retour à Système") };
     if let Some(p) = a.pods.as_ref().filter(|_| au.name.contains("AirPods")) {
         let b = r(c.x, y, c.w, 72.);
         ui.card(b);
@@ -102,21 +109,7 @@ pub fn sound(ui: &mut Ui, a: &App, c: R) -> f32 {
         }
         y += 72. + S4;
     }
-    for (title, l, icon) in [("Sortie", &au.outs, ic::SPEAKER_HIGH), ("Micro", &au.mics, ic::MICROPHONE)] {
-        if l.is_empty() { continue; }
-        y = ui.section(c.x, y, c.w, title);
-        let n = l.len().min(5);
-        let b = r(c.x, y, c.w, n as f32 * 38. + 4.);
-        ui.card(b);
-        for (i, (id, name, on)) in l.iter().take(5).enumerate() {
-            let k = r(b.x + 2., b.y + 2. + i as f32 * 38., b.w - 4., 38.);
-            ui.row_bg(key(id, 0), k, *on);
-            ui.c.icon(if *on { ic::CHECK } else { icon }, k.x + 22., k.cy(), 17., if *on { t.accent_ink } else { t.muted });
-            ui.text(name, r(k.x + 44., k.y, k.w - 54., k.h), if *on { Font::Strong } else { Font::Text }, 13.5, t.ink);
-            ui.hit(k, Act::Device(id.clone()));
-        }
-        y = b.bottom() + S4;
-    }
+    y = levels(ui, a, r(c.x, y, c.w, 0.));
     if !au.mix.is_empty() {
         y = ui.section(c.x, y, c.w, "Volume des apps");
         let b = r(c.x, y, c.w, au.mix.len().min(5) as f32 * 40. + 6.);
@@ -130,6 +123,21 @@ pub fn sound(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.hit_tip(ib.pad(-5., -5.), Act::MixMute(i), if m.mute { "Remettre le son" } else { "Couper cette app" });
             ui.text(&m.name, r(b.x + 52., yy, 96., 40.), Font::Text, 13., t.ink);
             ui.slider(r(b.x + 152., yy + 9., b.w - 164., 22.), m.vol, Sl::Mixer(i));
+        }
+        y = b.bottom() + S4;
+    }
+    for (title, l, icon) in [("Sortie", &au.outs, ic::SPEAKER_HIGH), ("Micro", &au.mics, ic::MICROPHONE)] {
+        if l.is_empty() { continue; }
+        y = ui.section(c.x, y, c.w, title);
+        let n = l.len().min(5);
+        let b = r(c.x, y, c.w, n as f32 * 38. + 4.);
+        ui.card(b);
+        for (i, (id, name, on)) in l.iter().take(5).enumerate() {
+            let k = r(b.x + 2., b.y + 2. + i as f32 * 38., b.w - 4., 38.);
+            ui.row_bg(key(id, 0), k, *on);
+            ui.c.icon(if *on { ic::CHECK } else { icon }, k.x + 22., k.cy(), 17., if *on { t.accent_ink } else { t.muted });
+            ui.text(name, r(k.x + 44., k.y, k.w - 54., k.h), if *on { Font::Strong } else { Font::Text }, 13.5, t.ink);
+            ui.hit(k, Act::Device(id.clone()));
         }
         y = b.bottom() + S4;
     }

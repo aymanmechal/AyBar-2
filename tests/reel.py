@@ -134,11 +134,11 @@ time.sleep(3)
 check('la barre de Windows est cachée', not tray())
 shot('01-barre')
 m = psutil.Process(p.pid).memory_full_info(); print(f'MESURE au démarrage : privé {m.private / 1e6:.1f} Mo, occupé à lui seul {m.uss / 1e6:.1f} Mo')
-for i, (act, name) in enumerate([('Open(Start)', 'demarrer'), ('Open(Folder', 'dossier'), ('Open(Now)', 'moment'), ('Open(Monitor)', 'ressources'), ('Open(System)', 'systeme'), ('Open(Agenda)', 'agenda'), ('Open(Ai)', 'ia'), ('Open(Foot)', 'foot'), ('Open(Lueur)', 'lueur')]):
+for i, (act, name) in enumerate([('Open(Start)', 'demarrer'), ('Open(Folder', 'dossier'), ('Open(Media)', 'musique'), ('Open(Timer)', 'minuteur'), ('Open(Todos)', 'taches'), ('Open(Postit)', 'pense-bete'), ('Open(Sound)', 'son'), ('Open(Monitor)', 'ressources'), ('Open(System)', 'systeme'), ('Open(Agenda)', 'agenda'), ('Open(Ai)', 'ia'), ('Open(Foot)', 'foot'), ('Open(Lueur)', 'lueur')]):
     z = zone(act, 'barre')
     click(z); time.sleep(0.6)
     check(f'panneau {name} ouvert', until(panel, 3))
-    shot(f'2{i}-{name}')
+    shot(f'2{i:02}-{name}')
     if name == 'foot': check('foot : équipe lue sur ESPN', zone('TeamRemind(', 'panneau'))
     if name == 'systeme': check('icônes cachées reprises', zone('Tray(', 'panneau'))
     click(z)
@@ -156,19 +156,29 @@ check('touche Windows : on écrit tout de suite', clip == '42', clip)
 key(91); until(panel, 3); time.sleep(0.4); key(91); check('touche Windows : une seconde fois referme', until(lambda: not panel(), 3))
 key(91, 66); check('Win+B : Système', until(lambda: zone('Open(Screens)', 'panneau'), 3)); close()
 # tâche en français
-click(zone('Open(Now)', 'barre')); click(zone('Focus(Todo)')); text('Dentiste demain 15h'); time.sleep(0.4); shot('11-tache'); key(13); time.sleep(0.9); close()
+click(zone('Open(Todos)', 'barre')); text('Dentiste demain 15h'); time.sleep(0.4); shot('11-tache'); key(13); time.sleep(0.9); close()
 todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
 check('tâche datée enregistrée', len(todo) == 1 and todo[0]['text'] == 'Dentiste' and todo[0]['min'] == 900, todo)
+# cochée puis décochée depuis la barre, sans ouvrir de panneau
+todos = lambda: json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
+click(zone('Todo(1)', 'barre')); check('tâche cochée dans la barre', until(lambda: todos()[0]['done'] and not panel(), 4), todos()); click(zone('Open(Todos)', 'barre')); click(zone('Todo(1)', 'panneau')); check('tâche décochée', until(lambda: not todos()[0]['done'], 4)); close()
+# minuteur tapé, mis en pause depuis la barre
+click(zone('Open(Timer)', 'barre')); text('12 min'); time.sleep(0.3); shot('67-minuteur'); key(13); time.sleep(0.6); check('minuteur tapé', zone('TimerStop', 'panneau')); close(); click(zone('TimerToggle', 'barre')); time.sleep(0.4); shot('68-pause'); click(zone('Open(Timer)', 'barre')); click(zone('TimerStop', 'panneau')); close()
+# pense-bête : un clic, on écrit, il est encore là ensuite ; puis gardé en note
+pb = lambda: json.loads((DIR / 'pense-bete.json').read_text(encoding='utf8')) if (DIR / 'pense-bete.json').exists() else None
+click(zone('Open(Postit)', 'barre')); text('code 48'); key(13); text('suite'); time.sleep(0.4); shot('69-pense-bete'); close(); check('pense-bête gardé', until(lambda: pb() == 'code 48\nsuite', 4), pb())
+click(zone('Open(Postit)', 'barre')); text(' et fin'); click(zone('PostitClear', 'panneau')); close(); check('pense-bête effacé', until(lambda: pb() == '', 4), pb()); click(zone('Restore', 'barre')); check('pense-bête rendu', until(lambda: pb() == 'code 48\nsuite et fin', 4), pb())
+click(zone('Open(Postit)', 'barre')); click(zone('PostitKeep', 'panneau')); check('gardé en note', until(lambda: (OUT / 'notes' / 'code 48.md').exists() and pb() == '', 5), pb()); close()
 # chronomètre : lancé, il compte, puis arrêté
-click(zone('Open(Now)', 'barre')); click(zone('Chrono', 'panneau')); time.sleep(1.2); shot('52-chrono'); ok = zone('TimerToggle', 'panneau'); click(zone('TimerStop', 'panneau')); check('chronomètre', ok and zone('Chrono', 'panneau')); close()
+click(zone('Open(Timer)', 'barre')); click(zone('Chrono', 'panneau')); time.sleep(1.2); shot('52-chrono'); ok = zone('TimerToggle', 'panneau'); click(zone('TimerStop', 'panneau')); check('chronomètre', ok and zone('Chrono', 'panneau')); close()
 # test de débit : un vrai, chez Cloudflare
 click(zone('Open(System)', 'barre')); click(zone('Open(Net)', 'panneau')); click(zone('SpeedTest', 'panneau')); time.sleep(4); shot('54-debit')
 tests = lambda: json.loads((DIR / 'debits.json').read_text(encoding='utf8')); check('test de débit', until(lambda: (DIR / 'debits.json').exists() and tests()[-1]['down'] > 1e6 and tests()[-1]['up'] > 1e6, 25), tests() if (DIR / 'debits.json').exists() else 'rien'); time.sleep(0.5); shot('55-debit-fini'); close()
 print('MESURE débit :', tests()[-1] if (DIR / 'debits.json').exists() else '')
 # réveil : même champ, puis il sonne à la minute suivante
-soon = time.localtime(time.time() + 90); click(zone('Open(Now)', 'barre')); click(zone('Focus(Todo)')); text(f'alarme {soon.tm_hour}h{soon.tm_min:02}'); key(13); time.sleep(0.8); shot('49-reveil')
-click(zone('Alarm(0)', 'panneau'), right=True); shot('60-menu-reveil'); click(zone('AlarmWake(0)', 'panneau')); click(zone('Open(Now)', 'barre')); click(zone('Alarm(0)', 'panneau'), right=True); click(zone('AlarmSure(0)', 'panneau'))
-click(zone('Open(Now)', 'barre')); click(zone('Focus25', 'panneau')); time.sleep(1.2); shot('61-focus'); ok = zone('TimerToggle', 'panneau'); click(zone('TimerStop', 'panneau')); check('Focus', ok); close()
+soon = time.localtime(time.time() + 90); click(zone('Open(Timer)', 'barre')); text(f'alarme {soon.tm_hour}h{soon.tm_min:02}'); key(13); time.sleep(0.8); shot('49-reveil')
+click(zone('Alarm(0)', 'panneau'), right=True); shot('60-menu-reveil'); click(zone('AlarmWake(0)', 'panneau')); click(zone('Open(Timer)', 'barre')); click(zone('Alarm(0)', 'panneau'), right=True); click(zone('AlarmSure(0)', 'panneau'))
+click(zone('Open(Timer)', 'barre')); click(zone('Focus25', 'panneau')); time.sleep(1.2); shot('61-focus'); ok = zone('TimerToggle', 'panneau'); click(zone('TimerStop', 'panneau')); check('Focus', ok); close()
 click(zone('Open(System)', 'barre')); click(zone('Open(Bluetooth)', 'panneau')); time.sleep(1); shot('62-bluetooth'); check('panneau Bluetooth', zone('Set("pods_pause"', 'panneau')); close()
 al = json.loads((DIR / 'reveils.json').read_text(encoding='utf8')); check('réveil ajouté', len(al) == 1 and al[0]['min'] == soon.tm_hour * 60 + soon.tm_min and al[0]['sure'] and al[0]['wake'], al)
 # agenda : sans iCloud, l'ajout devient une tâche du jour dit
@@ -192,7 +202,7 @@ check('iCloud : événement supprimé', until(lambda: not has('SUMMARY:Rdv') and
 close()
 # notes : créer, écrire sur plusieurs lignes, cliquer dans le texte, renommer
 NOTES = OUT / 'notes'
-click(zone('Open(Notes)', 'barre')); click(zone('NoteNew', 'panneau')); time.sleep(0.6); text('un'); key(13); text('deux'); key(13); text('trois')
+click(zone('Open(Postit)', 'barre')); click(zone('Open(Notes)', 'panneau')); click(zone('NoteNew', 'panneau')); time.sleep(0.6); text('un'); key(13); text('deux'); key(13); text('trois')
 x, y = zone('Focus(Note)', 'panneau'); key(38); key(36); text('ici '); key(17, 90); key(17, 89); time.sleep(1.4); shot('36-note')
 n = NOTES / 'Nouvelle note.md'
 check('note écrite toute seule', n.exists() and n.read_bytes() == b'un\r\nici deux\r\ntrois', n.read_bytes() if n.exists() else 'absente')
@@ -202,9 +212,7 @@ click(zone('Focus(NoteTitle)', 'panneau')); key(17, 65); text('courses'); key(13
 check('note renommée', (NOTES / 'courses.md').exists() and not n.exists(), list(NOTES.iterdir()))
 # dessin : un trait à la souris, enregistré tout seul, puis annulé
 from PIL import Image
-click(zone('Open(Notes)', 'barre')); time.sleep(0.6)
-if zone('NoteBack', 'panneau'): click(zone('NoteBack', 'panneau')); time.sleep(0.6)
-click(zone('NoteDraw', 'panneau')); time.sleep(0.8)
+click(zone('Open(Postit)', 'barre')); time.sleep(0.6); click(zone('NoteDraw', 'panneau')); time.sleep(0.8)
 x, y = zone('Canvas', 'panneau'); move(x - 60, y); u.mouse_event(2, 0, 0, 0, 0)
 for i in range(-60, 61, 12): move(x + i, y)
 u.mouse_event(4, 0, 0, 0, 0); time.sleep(1.4); shot('43-dessin')
@@ -321,7 +329,7 @@ was = v1.read_bytes(); ZONES.unlink()
 p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(DATA), 'AYBAR_DIR': str(DATA / 'AyBar 2')})
 check('premier lancement : accueil', until(lambda: ZONES.exists() and zone('Close', 'panneau'), 15)); time.sleep(0.8); shot('45-accueil')
 check('premier lancement : la barre de Windows reste', tray())
-check('limite à 85 % : avis dans En ce moment', until(lambda: not zone('Open(Now)', 'barre'), 8)); shot('53-avis')
+check('limite à 85 % : avis dans la barre', until(lambda: zone('NoticeOff', 'barre'), 8)); shot('53-avis')
 click(zone('Close', 'panneau')); check('accueil refermé', until(lambda: not panel(), 3)); shot('46-au-dessus')
 new = json.loads((DATA / 'AyBar 2' / 'reglages.json').read_text(encoding='utf8'))
 check('note rapide et playlists reprises', (OUT / 'notes' / "Note d'AyBar 1.md").exists() and new['playlists'] == [{'name': 'Route', 'uri': 'spotify:playlist:71Mkd9dYKJv7Dc25aZnzNc'}], new['playlists'])

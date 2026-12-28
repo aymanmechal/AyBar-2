@@ -3,47 +3,54 @@ use super::*;
 use super::start::hue_of;
 use crate::core::{paint::{Paint, Tool}, time::*};
 
-pub fn now(ui: &mut Ui, a: &App, c: R) -> f32 {
+/// Ce qui sonne : arrêter, ou cinq minutes de plus.
+fn ringing(ui: &mut Ui, a: &App, c: R, y: f32) -> f32 {
     let t = ui.t;
-    let mut y = ui.head(c, a.greet(), &a.now.day.long());
-    gear(ui, c);
-    if let Some(l) = &a.ring {
-        let b = r(c.x, y, c.w, 56.);
-        ui.c.rect(b, R_CARD, t.warn.a(0.16));
-        ui.c.glyph(ic::BELL, b.x + 26., b.cy(), 22., t.warn, Font::Fill);
-        let w = if a.sure { 118. } else { 86. };
-        ui.text(if a.sure { "Tu es bien levé ?" } else { l }, r(b.x + 48., b.y, b.w - 130. - w, b.h), Font::Strong, 14., t.ink);
-        ui.button(r(b.right() - w - 78., b.y + 10., 62., 36.), "5 min", None, Kind::Soft, Act::Snooze);
-        ui.button(r(b.right() - w - 10., b.y + 10., w, 36.), if a.sure { "Je suis levé" } else { "Arrêter" }, None, Kind::Main, Act::RingStop);
-        y += 56. + S2;
-    }
+    let Some(l) = &a.ring else { return y };
+    let b = r(c.x, y, c.w, 56.);
+    ui.c.rect(b, R_CARD, t.warn.a(0.16));
+    ui.c.glyph(ic::BELL, b.x + 26., b.cy(), 22., t.warn, Font::Fill);
+    let w = if a.sure { 118. } else { 86. };
+    ui.text(if a.sure { "Tu es bien levé ?" } else { l }, r(b.x + 48., b.y, b.w - 130. - w, b.h), Font::Strong, 14., t.ink);
+    ui.button(r(b.right() - w - 78., b.y + 10., 62., 36.), "5 min", None, Kind::Soft, Act::Snooze);
+    ui.button(r(b.right() - w - 10., b.y + 10., w, 36.), if a.sure { "Je suis levé" } else { "Arrêter" }, None, Kind::Main, Act::RingStop);
+    y + 56. + S2
+}
+pub fn media(ui: &mut Ui, a: &App, c: R) -> f32 {
+    let t = ui.t;
+    let mut y = c.y;
     if let Some(m) = &a.media {
-        let b = r(c.x, y, c.w, 84.);
+        let b = r(c.x, y, c.w, if m.dur > 1. { 160. } else { 124. });
         ui.card(b);
-        let art = r(b.x + 12., b.y + 12., 60., 60.);
-        match &a.art { Some(i) => ui.c.image(i, art, R_CTL - 2., 1.), None => { ui.c.rect(art, R_CTL - 2., t.accent_soft); ui.c.icon(ic::MUSIC_NOTES, art.cx(), art.cy(), 28., t.accent_ink); } }
-        let x = art.right() + 12.;
-        ui.text(&m.title, r(x, b.y + 11., b.right() - 116. - x, 20.), Font::Strong, 14., t.ink);
-        ui.text(if m.artist.is_empty() { &m.app } else { &m.artist }, r(x, b.y + 30., b.right() - 116. - x, 18.), Font::Text, 12.5, t.muted);
-        let mut bx = b.right() - 108.;
-        for (i, tip, d, on) in [(ic::SKIP_BACK, "Précédent", -1, m.prev), (if m.playing { ic::PAUSE } else { ic::PLAY }, if m.playing { "Pause" } else { "Lecture" }, 0, true), (ic::SKIP_FORWARD, "Suivant", 1, m.next)] {
-            let k = r(bx, b.y + 13., 32., 32.);
-            if on { ui.icon_btn_c(k, i, tip, t.ink, Font::Fill, Act::Media(d)); } else { ui.c.glyph(i, k.cx(), k.cy(), 18., t.muted.a(0.35), Font::Fill); }
-            bx += 34.;
+        // la carte prend la couleur de la pochette
+        if let Some(k) = a.tint { ui.c.rect(b, R_CARD, k.a(if t.dark { 0.16 } else { 0.18 })); }
+        let art = r(b.x + 12., b.y + 12., 100., 100.);
+        match &a.art { Some(i) => ui.c.image(i, art, R_CTL - 2., 1.), None => { ui.c.rect(art, R_CTL - 2., t.accent_soft); ui.c.icon(ic::MUSIC_NOTES, art.cx(), art.cy(), 40., t.accent_ink); } }
+        let x = art.right() + 14.;
+        let w = b.right() - 12. - x;
+        ui.text(&m.title, r(x, b.y + 14., w, 22.), Font::Strong, 15., t.ink);
+        ui.text(if m.artist.is_empty() { &m.app } else { &m.artist }, r(x, b.y + 36., w, 18.), Font::Text, 13., t.muted);
+        let k = r(x, b.y + 66., 40., 40.);
+        for (i, icon, tip, d, on) in [(0., ic::SKIP_BACK, "Précédent", -1, m.prev), (2., ic::SKIP_FORWARD, "Suivant", 1, m.next)] {
+            let k = r(x + i * 46., k.y + 2., 36., 36.);
+            if on { ui.icon_btn_c(k, icon, tip, t.ink, Font::Fill, Act::Media(d)); } else { ui.c.glyph(icon, k.cx(), k.cy(), 20., t.muted.a(0.35), Font::Fill); }
         }
+        let k = r(x + 44., k.y, 40., 40.);
+        ui.c.rect(k, R_CARD, t.accent);
+        ui.icon_btn_c(k, if m.playing { ic::PAUSE } else { ic::PLAY }, if m.playing { "Pause" } else { "Lecture" }, t.on_accent, Font::Fill, Act::Media(0));
+        let mut end = b.right() - 10.;
+        if let Some(k) = m.repeat { end -= 30.; ui.icon_btn_c(r(end, b.y + 71., 30., 30.), if k == 2 { ic::REPEAT_ONCE } else { ic::REPEAT }, ["Répéter la liste", "Répéter ce morceau", "Ne plus répéter"][k as usize % 3], if k > 0 { t.accent_ink } else { t.muted }, Font::Icon, Act::Media(4 + (k as i32 + 1) % 3)); }
+        if let Some(on) = m.shuffle { end -= 30.; ui.icon_btn_c(r(end, b.y + 71., 30., 30.), ic::SHUFFLE, if on { "Remettre dans l'ordre" } else { "Lecture aléatoire" }, if on { t.accent_ink } else { t.muted }, Font::Icon, Act::Media(if on { 2 } else { 3 })); }
         if m.dur > 1. {
-            let mut end = b.right() - 10.;
-            if let Some(k) = m.repeat { end -= 26.; ui.icon_btn_c(r(end, b.y + 47., 26., 26.), if k == 2 { ic::REPEAT_ONCE } else { ic::REPEAT }, ["Répéter la liste", "Répéter ce morceau", "Ne plus répéter"][k as usize % 3], if k > 0 { t.accent_ink } else { t.muted }, Font::Icon, Act::Media(4 + (k as i32 + 1) % 3)); }
-            if let Some(on) = m.shuffle { end -= 26.; ui.icon_btn_c(r(end, b.y + 47., 26., 26.), ic::SHUFFLE, if on { "Remettre dans l'ordre" } else { "Lecture aléatoire" }, if on { t.accent_ink } else { t.muted }, Font::Icon, Act::Media(if on { 2 } else { 3 })); }
-            let s = format!("{} / {}", clock(m.pos as u32), clock(m.dur as u32));
-            let tw = ui.c.g.measure(&s, Font::Text, 11.5) + 8.;
-            ui.c.text(&s, r(end - tw, b.y + 51., tw - 4., 18.), Font::Text, 11.5, t.muted, Al::R);
-            let k = r(x, b.y + 50., end - tw - 6. - x, 20.);
+            let ty = b.y + 126.;
+            ui.text(&clock(m.pos as u32), r(b.x + 14., ty, 44., 20.), Font::Text, 11.5, t.muted);
+            ui.c.text(&clock(m.dur as u32), r(b.right() - 58., ty, 44., 20.), Font::Text, 11.5, t.muted, Al::R);
+            let k = r(b.x + 56., ty, b.w - 112., 20.);
             if m.seek { ui.slider(k, (m.pos / m.dur).clamp(0., 1.), Sl::Seek); } else { ui.bar(r(k.x, k.cy() - 2., k.w, 4.), m.pos / m.dur, t.accent); }
         }
-        y += 84. + S2;
-    }
-    if !a.cfg.playlists.is_empty() || a.media.as_ref().is_some_and(|m| m.app.to_lowercase().contains("spotify")) {
+        y += b.h + S2;
+    } else { ui.empty(r(c.x, y, c.w, 120.), ic::MUSIC_NOTES, "Rien ne joue", "Lance un morceau, il s'affiche ici"); y += 120. + S2; }
+    {
         let b = r(c.x, y, c.w, 52.);
         ui.card(b);
         ui.c.glyph(ic::SPOTIFY_LOGO, b.x + 26., b.cy(), 21., t.accent_ink, Font::Fill);
@@ -58,23 +65,44 @@ pub fn now(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.icon_btn(r(b.right() - 44., b.y + 9., 34., 34.), ic::PLUS, "Épingler le lien Spotify copié", Act::PlaylistAdd);
         y += 52. + S2;
     }
-    let b = r(c.x, y, c.w, if a.timer.set() { 60. } else { 96. });
-    ui.card(b);
-    ui.c.icon(ic::TIMER, b.x + 26., b.y + 30., 21., t.accent_ink);
-    if a.timer.set() {
-        ui.text(&clock(a.timer.shown()), r(b.x + 48., b.y + 8., 120., 26.), Font::Title, 21., t.ink);
-        ui.text(if !a.timer.on { "En pause" } else if a.timer.focus > 0 { if a.timer.focus % 2 == 0 { "Focus : pause" } else { "Focus : travail" } } else if a.timer.up { "Chronomètre" } else { "Minuteur en marche" }, r(b.x + 48., b.y + 34., 140., 16.), Font::Text, 12., t.muted);
-        ui.button(r(b.right() - 92., b.y + 12., 82., 36.), "Arrêter", None, Kind::Soft, Act::TimerStop);
-        ui.icon_btn_c(r(b.right() - 134., b.y + 12., 36., 36.), if a.timer.on { ic::PAUSE } else { ic::PLAY }, if a.timer.on { "Pause" } else { "Reprendre" }, t.ink, Font::Fill, Act::TimerToggle);
+    y + P - S2
+}
+pub fn timer(ui: &mut Ui, a: &App, c: R) -> f32 {
+    let t = ui.t;
+    let tm = &a.timer;
+    let mut y = ringing(ui, a, c, c.y);
+    if tm.set() {
+        let b = r(c.x, y, c.w, 172.);
+        ui.card(b);
+        let rest = tm.focus > 0 && tm.focus % 2 == 0;
+        let (cx, cy) = (b.x + 86., b.cy());
+        ui.c.ring(cx, cy, 66., 8., if tm.up { (tm.left / 60.).fract() } else { tm.left / tm.total.max(1) as f32 }, t.sunk, if rest { t.mint } else { t.accent });
+        ui.c.text(&clock(tm.shown()), r(cx - 60., cy - 20., 120., 40.), Font::Title, if tm.shown() >= 3600 { 24. } else { 30. }, t.ink, Al::M);
+        let x = b.x + 172.;
+        let w = b.right() - 14. - x;
+        ui.text(if rest { "Pause" } else if tm.focus > 0 { "Focus" } else if tm.up { "Chronomètre" } else { "Minuteur" }, r(x, b.y + 22., w, 22.), Font::Strong, 15., t.ink);
+        let end = (a.now.min * 60 + a.now.sec + tm.shown()) / 60 % 1440;
+        ui.text(&if !tm.on { "En pause".into() } else if tm.up { "En marche".into() } else { format!("Fini à {:02}:{:02}", end / 60, end % 60) }, r(x, b.y + 44., w, 18.), Font::Text, 13., t.muted);
+        ui.button(r(x, b.y + 76., w, 36.), if tm.on { "Pause" } else { "Reprendre" }, Some(if tm.on { ic::PAUSE } else { ic::PLAY }), Kind::Main, Act::TimerToggle);
+        ui.button(r(x, b.y + 118., w, 34.), "Arrêter", None, Kind::Soft, Act::TimerStop);
+        y += b.h + S2;
     } else {
-        let w = (b.w - 48. - 40.) / 4.;
-        for (i, m) in [5, 10, 25, 45].into_iter().enumerate() { ui.button(r(b.x + 48. + i as f32 * w, b.y + 13., w - 4., 34.), &format!("{m}"), None, Kind::Soft, Act::Timer(m)); }
-        ui.text("min", r(b.x + 50. + 4. * w, b.y, 34., 60.), Font::Text, 12., t.muted);
-        let w = (b.w - 48. - 10. - 4.) / 2.;
-        ui.button(r(b.x + 48., b.y + 53., w, 34.), "Chronomètre", None, Kind::Ghost, Act::Chrono);
-        ui.button(r(b.x + 52. + w, b.y + 53., w, 34.), "Focus 25 / 5", None, Kind::Ghost, Act::Focus25);
+        let w = (c.w - 2. * S2) / 3.;
+        for (i, m) in [5, 10, 15, 25, 45, 60].into_iter().enumerate() { ui.button(r(c.x + (i % 3) as f32 * (w + S2), y + (i / 3) as f32 * 46., w, 38.), &if m == 60 { "1 h".to_string() } else { format!("{m} min") }, None, Kind::Soft, Act::Timer(m)); }
+        y += 92.;
+        let w = (c.w - S2) / 2.;
+        ui.button(r(c.x, y, w, 38.), "Chronomètre", Some(ic::TIMER), Kind::Ghost, Act::Chrono);
+        ui.button(r(c.x + w + S2, y, w, 38.), "Focus 25 / 5", Some(ic::HOURGLASS), Kind::Ghost, Act::Focus25);
+        y += 38. + S2;
     }
-    y += b.h + S2;
+    ui.field(r(c.x, y, c.w, 40.), Some(ic::PLUS), &a.when, a.focus == Some(Field::Time), "12 min, ou réveil 7h en semaine", Field::Time);
+    y += 40.;
+    if let Some(x) = crate::core::alarm::typed(&a.when.text, a.now) {
+        use crate::core::alarm::Typed;
+        ui.text(&match x { Typed::Timer(m) => format!("Minuteur de {m} min"), Typed::Alarm(x) => format!("Réveil à {:02}:{:02} · {}", x.min / 60, x.min % 60, x.label().to_lowercase()) }, r(c.x + 4., y + 6., c.w, 18.), Font::Text, 12.5, t.accent_ink);
+        y += 24.;
+    }
+    y += S2;
     if !a.alarms.is_empty() {
         let b = r(c.x, y, c.w, a.alarms.len().min(4) as f32 * 52.);
         ui.card(b);
@@ -91,28 +119,13 @@ pub fn now(ui: &mut Ui, a: &App, c: R) -> f32 {
         }
         y += b.h + S2;
     }
-    y += S2;
-    y = ui.section(c.x, y, c.w, "Tâches");
+    y + P - S2
+}
+pub fn todos(ui: &mut Ui, a: &App, c: R) -> f32 {
+    let t = ui.t;
     let l = a.open_todos();
-    let rh = 38.;
-    let h = (l.len() as f32 * rh).min(rh * if a.alarms.len() > 1 { 4. } else { 6. });
-    if l.is_empty() { ui.text("Rien à faire pour l'instant.", r(c.x, y, c.w, 30.), Font::Text, 13.5, t.muted); y += 34.; }
-    else {
-        ui.scroll("todos", r(c.x, y, c.w, h), l.len() as f32 * rh, |ui, y0| {
-            for (i, d) in l.iter().enumerate() {
-                let b = r(c.x, y0 + i as f32 * rh, c.w, rh);
-                if i > 0 { ui.filet(b.x + 32., b.y, b.w - 32.); }
-                let hot = ui.hot(b);
-                ui.check(b.x + 2., b.cy(), d.done, key("tdc", d.id as usize), Act::Todo(d.id));
-                let when = match (d.due, d.min) { (Some(x), m) => format!("{}{}", if x == a.now.day && m.is_some() { String::new() } else { x.near(a.now.day) }, m.map(|m| format!(" {:02}:{:02}", m / 60, m % 60)).unwrap_or_default()).trim().to_string(), _ => String::new() };
-                let ww = if hot { 34. } else { ui.c.g.measure(&when, Font::Text, 12.) + 6. };
-                ui.text(&d.text, r(b.x + 32., b.y, b.w - 40. - ww, b.h), Font::Text, 14., t.ink);
-                if hot { ui.icon_btn(r(b.right() - 32., b.y + 4., 30., 30.), ic::TRASH, "Supprimer la tâche", Act::TodoDel(d.id)); }
-                else { ui.c.text(&when, r(b.right() - ww, b.y, ww, b.h), if a.late(d) { Font::Strong } else { Font::Text }, 12., if a.late(d) { t.danger } else { t.muted }, Al::R); }
-            }
-        });
-        y += h + S2;
-    }
+    let done = a.done_today();
+    let mut y = ui.head(c, "Tâches", &if done.is_empty() { cap(&a.now.day.long()) } else { format!("{} faite{} aujourd'hui", done.len(), if done.len() > 1 { "s" } else { "" }) });
     ui.field(r(c.x, y, c.w, 40.), Some(ic::PLUS), &a.todo, a.focus == Some(Field::Todo), "Dentiste demain 15h, réveil 7h en semaine", Field::Todo);
     y += 40.;
     if !a.todo.text.trim().is_empty() {
@@ -123,7 +136,25 @@ pub fn now(ui: &mut Ui, a: &App, c: R) -> f32 {
             y += 24.;
         }
     }
-    y + P
+    y += S2;
+    if l.is_empty() && done.is_empty() { ui.empty(r(c.x, y, c.w, 120.), ic::CHECK_SQUARE, "Rien à faire", "Écris une tâche, puis Entrée"); return y + 120. + P; }
+    let rh = 40.;
+    // celles du jour restent en bas, pour en décocher une
+    let n = l.len() + done.len();
+    let h = n.min(9) as f32 * rh;
+    ui.card(r(c.x, y, c.w, h));
+    ui.scroll("todos", r(c.x, y, c.w, h), n as f32 * rh, |ui, y0| for (i, d) in l.iter().chain(&done).enumerate() {
+        let b = r(c.x, y0 + i as f32 * rh, c.w, rh);
+        if i > 0 { ui.filet(b.x + 44., b.y, b.w - 44. - S3); }
+        let hot = ui.hot(b);
+        ui.check(b.x + 13., b.cy(), d.done, key("tdc", d.id as usize), Act::Todo(d.id));
+        let when = if d.done { String::new() } else { d.when(a.now.day) };
+        let ww = if hot { 38. } else { ui.c.g.measure(&when, Font::Text, 12.) + 14. };
+        ui.text(&d.text, r(b.x + 44., b.y, b.w - 48. - ww, b.h), Font::Text, 14., if d.done { t.muted } else { t.ink });
+        if hot { ui.icon_btn(r(b.right() - 36., b.y + 5., 30., 30.), ic::TRASH, "Supprimer la tâche", Act::TodoDel(d.id)); }
+        else { ui.c.text(&when, r(b.right() - ww - 2., b.y, ww - 10., b.h), if a.late(d) { Font::Strong } else { Font::Text }, 12., if a.late(d) { t.danger } else { t.muted }, Al::R); }
+    });
+    y + h + P
 }
 
 pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
@@ -132,7 +163,7 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
     if let Some(w) = &a.weather {
         let b = r(c.x, y, c.w, 134.);
         ui.card(b);
-        ui.c.icon(wx_icon(w.code, w.day), b.x + 34., b.y + 36., 38., t.accent_ink);
+        ui.c.tinted(wx_icon(w.code, w.day), b.x + 34., b.y + 36., 38., &wx_tint(w.code, w.day), t.ink.a(0.8));
         ui.text(&format!("{:.0}°", w.temp), r(b.x + 64., b.y + 12., 80., 34.), Font::Title, 30., t.ink);
         let city = a.cfg.city.as_ref().map(|x| x.name.as_str()).unwrap_or("");
         ui.text(&format!("{} · ressenti {:.0}°", wx_label(w.code), w.feels), r(b.x + 64., b.y + 45., b.w - 74., 16.), Font::Text, 12., t.muted);
@@ -141,7 +172,8 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
         for (i, (h, temp, code)) in w.hours.iter().take(6).enumerate() {
             let x = b.x + 8. + i as f32 * cw;
             ui.c.text(&format!("{h} h"), r(x, b.y + 72., cw, 14.), Font::Text, 11., t.muted, Al::M);
-            ui.c.icon(wx_icon(*code, (7..21).contains(h)), x + cw / 2., b.y + 96., 17., t.ink);
+            let day = (7..21).contains(h);
+            ui.c.tinted(wx_icon(*code, day), x + cw / 2., b.y + 96., 18., &wx_tint(*code, day), t.ink.a(0.8));
             ui.c.text(&format!("{temp:.0}°"), r(x, b.y + 107., cw, 18.), Font::Strong, 12., t.ink, Al::M);
         }
         y += 134. + S4;
@@ -277,6 +309,19 @@ fn drawing(ui: &mut Ui, a: &App, p: &Paint, c: R) -> f32 {
     ui.text(s, r(c.x + 4., y, c.w - 8., 20.), Font::Text, 12.5, col);
     y + 20. + S3
 }
+/// Pense-bête : le curseur est prêt, le texte reste là tant qu'on ne l'efface pas.
+pub fn postit(ui: &mut Ui, a: &App, c: R) -> f32 {
+    let c = r(c.x - 4., c.y - 4., c.w + 8., 0.);
+    ui.area(r(c.x, c.y, c.w, 190.), &a.postit, a.focus == Some(Field::Postit), "Écris, c'est gardé tout seul.", Field::Postit);
+    let y = c.y + 190. + S2;
+    let empty = a.postit.text.trim().is_empty();
+    ui.button(r(c.x, y, 96., 32.), "Mes notes", None, Kind::Ghost, Act::Open(Panel::Notes));
+    if !empty {
+        ui.icon_btn(r(c.right() - 32., y, 32., 32.), ic::TRASH, "Effacer", Act::PostitClear);
+        ui.button(r(c.right() - 38. - 130., y, 130., 32.), "Garder en note", None, Kind::Soft, Act::PostitKeep);
+    } else { ui.icon_btn(r(c.right() - 32., y, 32., 32.), ic::PAINT_BRUSH, "Nouveau dessin", Act::NoteDraw); }
+    y + 32. + S3
+}
 pub fn notes(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let mut y = c.y;
@@ -287,21 +332,22 @@ pub fn notes(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.icon_btn(r(c.right() - 34., y + 3., 32., 32.), ic::TRASH, "Mettre à la corbeille", Act::NoteDel(n.path.clone()));
         y += 38. + S3;
         if let (Some(_), Some(p)) = (&n.art, &a.paint) { return drawing(ui, a, p, r(c.x, y, c.w, 0.)); }
-        ui.area(r(c.x, y, c.w, 420.), &a.note_text, a.focus == Some(Field::Note), "Écris ici. C'est enregistré tout seul.", Field::Note);
-        y += 420. + S2;
+        ui.area(r(c.x, y, c.w, 300.), &a.note_text, a.focus == Some(Field::Note), "Écris ici. C'est enregistré tout seul.", Field::Note);
+        y += 300. + S2;
         let (s, col) = saved(a, t);
         ui.text(s, r(c.x + 4., y, c.w - 160., 32.), Font::Text, 12.5, col);
         ui.button(r(c.right() - 150., y, 150., 32.), "Mettre au clair", Some(ic::SPARKLE), Kind::Soft, Act::NoteClear);
         return y + 32. + S3;
     }
-    y = ui.head(c, "Notes", "");
-    ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::FOLDER_SIMPLE, "Changer de dossier", Act::NoteDir);
-    ui.button(r(c.right() - 168., c.y, 128., 32.), "Nouvelle note", None, Kind::Main, Act::NoteNew);
-    ui.button(r(c.right() - 168. - S2 - 140., c.y, 140., 32.), "Nouveau dessin", None, Kind::Soft, Act::NoteDraw);
+    ui.icon_btn(r(c.x - 4., c.y, 32., 32.), ic::CARET_LEFT, "Pense-bête", Act::Open(Panel::Postit));
+    y = ui.head(r(c.x + 34., y, c.w, 0.), "Notes", "");
+    ui.icon_btn(r(c.right() - 104., c.y, 32., 32.), ic::FOLDER_SIMPLE, "Changer de dossier", Act::NoteDir);
+    ui.icon_btn(r(c.right() - 68., c.y, 32., 32.), ic::PAINT_BRUSH, "Nouveau dessin", Act::NoteDraw);
+    ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::PLUS, "Nouvelle note", Act::NoteNew);
     if a.notes.is_empty() { ui.empty(r(c.x, y, c.w, 150.), ic::NOTE, "Aucune note ici", "Tes notes et tes dessins s'affichent ici"); y += 150.; }
     else {
         let n = a.notes.len();
-        let b = r(c.x, y, c.w, n.min(7) as f32 * 56.);
+        let b = r(c.x, y, c.w, n.min(6) as f32 * 56.);
         ui.card(b);
         ui.scroll("notes", b, n as f32 * 56., |ui, y0| for (i, x) in a.notes.iter().enumerate() {
             let k = r(b.x + 2., y0 + i as f32 * 56. + 1., b.w - 8., 54.);
