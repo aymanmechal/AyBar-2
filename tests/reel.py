@@ -56,6 +56,7 @@ def move(x, y): u.SetCursorPos(x, y); u.mouse_event(1, 1, 0, 0, 0); u.mouse_even
 def click(p, right=False):
     move(*p); d, up = (8, 16) if right else (2, 4)
     u.mouse_event(d, 0, 0, 0, 0); time.sleep(0.05); u.mouse_event(up, 0, 0, 0, 0); time.sleep(0.7)
+def go(act, where='panneau'): click(until(lambda: zone(act, where), 10))  # attend que ce soit affiché
 def key(*k):
     for v in k: u.keybd_event(v, 0, 0, 0)
     for v in reversed(k): u.keybd_event(v, 0, 2, 0)
@@ -274,7 +275,8 @@ text('encore'); key(13); check('chat : la suite', until(lambda: zone('ChatCopy(3
 clip = subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard'], capture_output=True, text=True).stdout.strip(); check('chat : copié, discussion reprise', 'encore' in clip and clip.endswith('--resume'), clip)
 # sauvegarde : enregistrer, changer le fichier, le reprendre
 SAVE = OUT / 'sauvegarde.json'; conf = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))
-def settings(act): click(zone('Open(Start)', 'barre')); click(zone('Open(Settings)', 'panneau')); click(zone('Tab(2)', 'panneau')); click(zone(act, 'panneau')); time.sleep(2.5); key(17, 65); text(str(SAVE)); time.sleep(0.4); shot('64-' + act); key(13)
+def options(): go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(2)')
+def settings(act): options(); go(act); time.sleep(2.5); key(17, 65); text(str(SAVE)); time.sleep(0.4); shot('64-' + act); key(13)
 settings('Export'); check('sauvegarde enregistrée', until(SAVE.exists, 6)); time.sleep(0.5)
 v = json.loads(SAVE.read_text(encoding='utf8')); v['fichiers']['reglages.json']['seconds'] = True; v['fichiers']['taches.json'][0]['text'] = 'Reprise'; SAVE.write_text(json.dumps(v), encoding='utf8'); close()
 settings('Import'); check('sauvegarde reprise', until(lambda: conf()['seconds'] and conf()['replace'] and 'Reprise' in (DIR / 'taches.json').read_text(encoding='utf8'), 6), conf()); close(); time.sleep(1)
@@ -313,7 +315,7 @@ if p.poll() is None: p.kill()
 # tout premier lancement, avec les réglages d'un faux AyBar 1 : l'accueil s'ouvre seul, l'original ne bouge pas
 DATA = OUT / 'neuf'; (DATA / 'AyBar').mkdir(parents=True, exist_ok=True); v1 = DATA / 'AyBar' / 'config.json'
 (v1.parent / 'notes.md').write_text('à ne pas perdre', encoding='utf8')
-(v1.parent / 'claude-cache.json').write_text(json.dumps({'accounts': [{'name': 'Essai', 'plan': 'Pro', 'session': {'pct': 85, 'resetsAt': (time.time() + 7200) * 1000}}]}), encoding='utf8')
+(v1.parent / 'claude-cache.json').write_text(json.dumps({'accounts': [{'dir': str(Path.home() / '.claude'), 'name': 'Essai', 'plan': 'Pro', 'session': {'pct': 85, 'resetsAt': (time.time() + 7200) * 1000}}]}), encoding='utf8')
 v1.write_text(json.dumps({'mode': 'light', 'spotifyPins': [{'uri': 'spotify:playlist:71Mkd9dYKJv7Dc25aZnzNc', 'type': 'playlist', 'name': 'Route', 'art': ''}], 'notesDir': str(OUT / 'notes'), 'widgets': ['start', 'apps', 'notes', 'clock'], 'pins': [{'type': 'folder', 'id': 'd1', 'name': 'Outils', 'color': '#3478f6', 'apps': [{'name': 'Regedit', 'path': W + r'\regedit.exe'}]}, {'name': 'Explorateur', 'path': W + r'\explorer.exe'}]}), encoding='utf8')
 was = v1.read_bytes(); ZONES.unlink()
 p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(DATA), 'AYBAR_DIR': str(DATA / 'AyBar 2')})
@@ -341,11 +343,10 @@ def key_there():
 def running():
     for q in psutil.process_iter(['exe', 'cmdline']):
         if (q.info['exe'] or '').lower() == str(INST).lower() and '--garde' not in (q.info['cmdline'] or []): return q.pid
-def options(): click(zone('Open(Start)', 'barre')); click(zone('Open(Settings)', 'panneau')); click(zone('Tab(2)', 'panneau'))
 ZONES.unlink(missing_ok=True); p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(DATA), 'AYBAR_DIR': str(DATA / 'AyBar 2'), 'AYBAR_MAJ': f'http://127.0.0.1:{maj.server_port}/'})
-until(lambda: ZONES.exists() and zone('Open(Start)', 'barre'), 15); time.sleep(1.5); options(); shot('65-installer'); click(zone('Install', 'panneau'))
+until(lambda: ZONES.exists() and zone('Open(Start)', 'barre'), 15); time.sleep(1.5); options(); shot('65-installer'); go('Install')
 one = until(running, 10); check('installé et relancé', one and p.poll() is not None and LNK.exists() and key_there(), (one, LNK.exists(), key_there()))
-check('mise à jour téléchargée et vérifiée', until(lambda: hashlib.sha256(INST.read_bytes()).hexdigest() == sha, 25)); time.sleep(1.5); options(); time.sleep(0.4); shot('66-mise-a-jour'); z = zone('Relaunch', 'panneau'); z and click(z)
+check('mise à jour téléchargée et vérifiée', until(lambda: hashlib.sha256(INST.read_bytes()).hexdigest() == sha, 25)); time.sleep(1.5); options(); time.sleep(0.4); shot('66-mise-a-jour'); go('Relaunch')
 two = until(lambda: (q := running()) and q != one and q, 12); check('redémarré sur la nouvelle version', two, (one, two)); time.sleep(3)
 check('ancien fichier effacé', not (HOME / 'ancien.exe').exists())
 subprocess.run([str(INST), '--desinstaller', '--sans-question'], env={**os.environ, 'APPDATA': str(DATA)}); check('désinstallé', until(lambda: not running() and not HOME.exists() and not LNK.exists() and not key_there(), 15), (running(), HOME.exists(), LNK.exists(), key_there()))

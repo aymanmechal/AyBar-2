@@ -1,4 +1,4 @@
-//! Limites Claude, avec la connexion de Claude Code. Si AyBar 1 tourne, reprend ses derniers chiffres pour ne pas interroger
+//! Limites Claude, avec la connexion de Claude Code. Si AyBar 1 vient de les lire, reprend ses chiffres pour ne pas interroger
 //! Anthropic deux fois, et lui laisse le renouvellement des connexions.
 use super::http;
 use crate::app::{Account, Limit};
@@ -16,11 +16,11 @@ fn read(p: &Path) -> Option<Value> { serde_json::from_slice(&std::fs::read(p).ok
 pub fn load(list: &[Claude], renew: bool) -> Vec<Account> {
     let v1 = super::shell::v1_running();
     let cache = env("APPDATA").join("AyBar").join("claude-cache.json");
-    let fresh = v1 && std::fs::metadata(&cache).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 900);
+    let fresh = std::fs::metadata(&cache).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 900);
     let known: Vec<Value> = if fresh { read(&cache).and_then(|v| v["accounts"].as_array().cloned()).unwrap_or_default() } else { vec![] };
     list.iter().filter(|c| !c.hidden).enumerate().filter_map(|(i, c)| {
         let name = if !c.name.is_empty() { c.name.clone() } else if i == 0 { "Claude".into() } else { format!("Compte {}", i + 1) };
-        let mut a = match known.iter().find(|a| a["dir"].as_str().is_some_and(|d| Path::new(d) == c.dir)) { Some(a) => from_v1(a), None => account(&c.dir, renew && !v1)? };
+        let mut a = match known.iter().find(|a| !a["error"].is_string() && a["dir"].as_str().is_some_and(|d| Path::new(d) == c.dir)) { Some(a) => from_v1(a), None => account(&c.dir, renew && !v1)? };
         (a.name, a.dir) = (name, c.dir.clone());
         Some(a)
     }).collect()
