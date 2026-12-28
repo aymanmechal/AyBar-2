@@ -157,6 +157,9 @@ fn zones(core: &Core) {
         unsafe { let _ = GetWindowRect(v.h, &mut w); }
         for h in &v.hits { o += &format!("{n}\t{:?}\t{}\t{}\n", h.act, w.left + (h.r.cx() * v.scale) as i32, w.top + (h.r.cy() * v.scale) as i32); }
     }
+    thread_local!(static LAST: std::cell::RefCell<String> = std::cell::RefCell::default());
+    if LAST.with_borrow(|l| *l == o) { return; }
+    LAST.set(o.clone());
     let t = std::path::PathBuf::from(&f).with_extension("tmp");
     if std::fs::write(&t, o).is_ok() { let _ = std::fs::rename(t, f); }
 }

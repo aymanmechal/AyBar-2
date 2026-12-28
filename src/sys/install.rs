@@ -99,8 +99,13 @@ pub fn update() -> std::result::Result<Option<String>, String> {
     swap().map_err(|e| format!("Mise à jour impossible ({e})."))?;
     Ok(Some(v))
 }
-/// Au démarrage : la fiche suit la version, l'ancien fichier s'en va.
-pub fn tidy() { if installed() { register(); let _ = std::fs::remove_file(dir().join("ancien.exe")); } }
+/// Au démarrage : la fiche suit la version, l'ancien fichier s'en va dès que Windows le lâche.
+pub fn tidy() {
+    if !installed() { return; }
+    register();
+    let old = dir().join("ancien.exe");
+    std::thread::spawn(move || for _ in 0..20 { if !old.exists() || std::fs::remove_file(&old).is_ok() { return; } std::thread::sleep(std::time::Duration::from_secs(1)); });
+}
 #[cfg(test)]
 mod tests {
     use super::*;
