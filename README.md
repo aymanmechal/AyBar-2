@@ -23,7 +23,7 @@ Le détail de ce qui a été fusionné ou retiré : [docs/WIDGETS.md](docs/WIDGE
 
 ## Installer
 
-Le guide d'une page : [docs/AyBar-2-guide.pdf](docs/AyBar-2-guide.pdf). Plus de détails : [docs/INSTALLER.md](docs/INSTALLER.md).
+Le guide en deux pages : [docs/AyBar-2-guide.pdf](docs/AyBar-2-guide.pdf). Plus de détails : [docs/INSTALLER.md](docs/INSTALLER.md).
 
 1. Télécharge `AyBar-2.exe` depuis la [dernière version](https://github.com/aymanmechal/AyBar-2/releases).
 2. Lance-le. Pour le garder : Réglages → Comportement → installer AyBar. Il se met ensuite à jour tout seul.
