@@ -171,9 +171,9 @@ fn zones(core: &Core) {
     if let Some(t) = core.tip.as_ref().filter(|t| t.thumbs.is_empty()) { o += &format!("bulle\tTexte({})\t0\t0\n", t.text); }
     thread_local!(static LAST: std::cell::RefCell<String> = std::cell::RefCell::default());
     if LAST.with_borrow(|l| *l == o) { return; }
-    LAST.set(o.clone());
     let t = std::path::PathBuf::from(&f).with_extension("tmp");
-    if std::fs::write(&t, o).is_ok() { let _ = std::fs::rename(t, f); }
+    // l'essai lit parfois le fichier à cet instant : raté, on recommence au tour suivant
+    if std::fs::write(&t, &o).and_then(|_| std::fs::rename(t, f)).is_ok() { LAST.set(o); }
 }
 
 impl Core {

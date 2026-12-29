@@ -32,8 +32,9 @@ Un point raté : note ici l'action faite et ce que tu as vu.
 - Essai à deux écrans : « fenêtre agrandie au-dessus de la barre » échoue parfois. Raté sur `main`
   ([passage 52547613084](https://github.com/aymanmechal/AyBar-2/actions/runs/52547613084)), réussi pour l'alpha.19 avec le
   même code. L'essai attend maintenant jusqu'à 12 s au lieu de mesurer une seule fois. À surveiller.
-- Une annonce qui finissait resserrait la barre à l'arrivée de la souris : le clic sur Démarrer tombait à côté. Corrigé dans
-  l'alpha.20 (elle attend que la souris parte). Une annonce qui arrive pendant le clic peut encore le décaler : `ecrans.py` le note.
+- Clics perdus au hasard dans les essais (réglages, Démarrer) : le fichier `AYBAR_ZONES` restait périmé si l'essai le lisait
+  pendant son remplacement. Corrigé dans l'alpha.20. Une annonce qui se termine ne bouge plus la barre sous la souris ; une annonce
+  qui arrive pendant un clic le peut encore.
 - La branche `r11` n'existe que sur le PC d'Ayman, avec un commit absent de `main` (`5496c05`, essai de l'alpha.11).
   À garder tant qu'il n'a pas dit si elle sert encore.
 
