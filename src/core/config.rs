@@ -97,6 +97,10 @@ pub struct Config {
     pub relay: Option<bool>,
     /// Jauges de la tuile Ressources, par barre comme `small` : cpu, ram, gpu, ou un disque (« C: »).
     pub gauges: Option<BTreeMap<String, Vec<String>>>,
+    /// Raccourcis posés sur la barre, par barre comme `small`. `None` : pas encore repris d'AyBar 1.
+    pub bar_decks: Option<BTreeMap<String, Vec<String>>>,
+    /// Modèle du petit chat : haiku, sonnet ou opus.
+    pub chat_model: String,
     /// Noms choisis pour les apps, par clé.
     pub names: BTreeMap<String, String>,
     /// Secondes à l'horloge.
@@ -135,6 +139,12 @@ pub struct Config {
     pub game: bool,
     /// Textes gardés en haut du presse-papiers. `None` : pas encore repris d'AyBar 1.
     pub clips: Option<Vec<String>>,
+    /// Agenda : rappel (minutes avant, -1 : aucun) et « en retrait », pour les événements réglés.
+    pub events: BTreeMap<String, (i32, bool)>,
+    /// Rappels déjà donnés, pour ne pas les répéter au redémarrage.
+    pub reminded: Vec<String>,
+    /// Volume du réveil et du minuteur, de 0 à 1.
+    pub chime: f32,
     /// Où s'ouvre chaque app.
     pub places: Vec<super::places::Place>,
     /// Pastilles de Discord.
@@ -172,7 +182,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            playlists: vec![], game: true, places: vec![], clips: None, dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            playlists: vec![], game: true, places: vec![], events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
@@ -198,6 +208,7 @@ impl Config {
         for m in &mut self.focus { *m = (*m).clamp(1, 120); }
         if !crate::ui::ACCENTS.iter().any(|a| a.0 == self.accent) { self.accent = d.accent; }
         if !["s", "m", "l"].contains(&self.size.as_str()) { self.size = d.size; }
+        if !["haiku", "sonnet", "opus"].contains(&self.chat_model.as_str()) { self.chat_model = d.chat_model.clone(); }
         if !["tous", "calme", "aucun"].contains(&self.fx.as_str()) { self.fx = d.fx; }
         self
     }
@@ -210,6 +221,9 @@ impl Config {
     pub fn flip_small(&mut self, at: (i32, i32), id: &str) { let l = self.small_at(at).to_vec(); flip(&mut self.small, l, at, id); }
     pub fn gauges_at(&self, at: (i32, i32)) -> Vec<String> { on_bar(&self.gauges, at).cloned().unwrap_or_else(|| vec!["cpu".into(), "ram".into()]) }
     pub fn flip_gauge(&mut self, at: (i32, i32), id: &str) { let l = self.gauges_at(at); flip(&mut self.gauges, l, at, id); }
+    /// Raccourcis visibles sur cette barre, dans l'ordre du panneau.
+    pub fn decks_at(&self, at: (i32, i32)) -> Vec<&Button> { let l = on_bar(&self.bar_decks, at).map_or(&[][..], |l| l); self.deck.iter().filter(|b| l.contains(&b.id)).collect() }
+    pub fn flip_deck(&mut self, at: (i32, i32), id: &str) { let l = on_bar(&self.bar_decks, at).cloned().unwrap_or_default(); flip(&mut self.bar_decks, l, at, id); }
     /// Au moins une barre montre la carte graphique.
     pub fn gpu(&self) -> bool { self.uses("monitor") && self.gauges.iter().flat_map(|m| m.values()).flatten().any(|g| g == "gpu") }
     /// L'écran principal est toujours en (0, 0).
@@ -235,16 +249,18 @@ impl Config {
     /// Avant un premier changement : la barre de relais part de ce qu'elle montrait.
     pub fn own_relay(&mut self, at: (i32, i32)) {
         if self.has_relay() { return; }
-        let (t, s, g) = (self.relay_tiles(at), self.small_at(at).to_vec(), self.gauges_at(at));
+        let (t, s, g, d) = (self.relay_tiles(at), self.small_at(at).to_vec(), self.gauges_at(at), on_bar(&self.bar_decks, at).cloned().unwrap_or_default());
+        self.bar_decks.get_or_insert_default().insert(place_key(RELAY), d);
         self.bars.insert(place_key(RELAY), t);
         self.small.get_or_insert_default().insert(place_key(RELAY), s);
         self.gauges.get_or_insert_default().insert(place_key(RELAY), g);
     }
-    pub fn reset_relay(&mut self) { let k = place_key(RELAY); self.bars.remove(&k); for m in [&mut self.small, &mut self.gauges].into_iter().flatten() { m.remove(&k); } }
+    pub fn reset_relay(&mut self) { let k = place_key(RELAY); self.bars.remove(&k); for m in [&mut self.small, &mut self.gauges, &mut self.bar_decks].into_iter().flatten() { m.remove(&k); } }
     /// Tuiles montrées sur l'écran `at`, et la barre dont suivre les tailles et les jauges.
     pub fn look(&self, at: (i32, i32), full: bool, relaying: bool) -> (Vec<String>, (i32, i32)) {
         if relaying && at != (0, 0) && self.relay != Some(false) { (self.relay_tiles(at), if self.has_relay() { RELAY } else { at }) } else { (self.shown_at(at, full).clone(), at) }
     }
+    pub fn event(&self, k: &str) -> (i32, bool) { self.events.get(k).copied().unwrap_or((10, false)) }
     pub fn dim_at(&self, at: (i32, i32)) -> f32 { near(&self.dims, at).map_or(self.dim, |k| self.dims[k]).clamp(0.1, 0.95) }
     pub fn set_dim(&mut self, at: (i32, i32), v: f32) { let k = near(&self.dims, at).cloned().unwrap_or(format!("{},{}", at.0, at.1)); self.dims.insert(k, v); }
     /// Tuiles à modifier. Un écran qui suivait la barre principale prend la sienne.
@@ -307,6 +323,7 @@ pub fn load() -> Config {
         if c.from_v1 && !c.bar_pins { bar_pins(&mut c, None, &read(&v1).unwrap_or_default()); write(&p, &c); }
         if c.from_v1 && c.small.is_none() { c.small = Some(small(&read(&v1).unwrap_or_default())); write(&p, &c); }
         if c.from_v1 && c.gauges.is_none() { c.gauges = Some(gauges(&read(&v1).unwrap_or_default(), &drives())); write(&p, &c); }
+        if c.from_v1 && c.bar_decks.is_none() { c.bar_decks = Some(bar_decks(&read(&v1).unwrap_or_default())); write(&p, &c); }
         if c.from_v1 && c.relay.is_none() { relay(&mut c, &read(&v1).unwrap_or_default(), &drives()); write(&p, &c); }
         return c;
     }
@@ -369,6 +386,14 @@ fn small(v: &Value) -> BTreeMap<String, Vec<String>> {
     let mut m: BTreeMap<_, _> = v["widgetsScreens"].as_object().into_iter().flatten().map(|(k, _)| (k.clone(), list(&v["iconWidgetsSecondary"]))).collect();
     m.extend(v["iconWidgetsScreens"].as_object().into_iter().flatten().map(|(k, l)| (k.clone(), list(l))));
     m.insert(String::new(), list(&v["iconWidgets"]));
+    m
+}
+/// AyBar 1 posait les premiers raccourcis sur la barre : combien, par écran.
+fn bar_decks(v: &Value) -> BTreeMap<String, Vec<String>> {
+    let first = |n: &Value| -> Vec<String> { v["deckButtons"].as_array().into_iter().flatten().take(n.as_u64().unwrap_or(0) as usize).filter_map(|b| b["id"].as_str()).map(String::from).collect() };
+    let mut m: BTreeMap<_, _> = v["widgetsScreens"].as_object().into_iter().flatten().map(|(k, _)| (k.clone(), first(&v["deckBarSecondary"]))).collect();
+    m.extend(v["deckBarScreens"].as_object().into_iter().flatten().map(|(k, n)| (k.clone(), first(n))));
+    m.insert(String::new(), first(&v["deckBar"]));
     m
 }
 /// Barre « plein écran » d'AyBar 1, avec ses tuiles en icône et ses jauges.
@@ -503,6 +528,16 @@ mod tests {
         assert_eq!(t.join(" "), "clock start apps media | sound | ai lueur");
         let c = Config { tiles: l("start | nope media media | | sound"), ..Default::default() }.clean();
         assert_eq!(c.tiles.join(" "), "start | media | sound");
+    }
+    #[test]
+    fn decks_per_bar() {
+        let v = serde_json::json!({ "deckButtons": [{ "id": "a" }, { "id": "b" }], "deckBar": 0, "deckBarScreens": { "-1920,0": 1 } });
+        let mut c = Config { bar_decks: Some(bar_decks(&v)), deck: ["a", "b"].map(|i| Button { id: i.into(), label: String::new(), icon: String::new(), color: String::new(), steps: vec![] }).to_vec(), ..Default::default() };
+        let ids = |c: &Config, at| c.decks_at(at).iter().map(|b| b.id.clone()).collect::<String>();
+        assert_eq!((ids(&c, (0, 0)), ids(&c, (-1920, 0))), (String::new(), "a".into()));
+        c.flip_deck((-1920, 0), "b");
+        c.flip_deck((0, 0), "b");
+        assert_eq!((ids(&c, (0, 0)), ids(&c, (-1920, 0))), ("b".into(), "ab".into()));
     }
     #[test]
     fn gauges_per_bar() {

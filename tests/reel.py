@@ -200,10 +200,12 @@ click(zone('Alarm(0)', 'panneau'), right=True); shot('60-menu-reveil'); click(zo
 click(zone('Open(Timer)', 'barre')); go('ClockTab(2)'); go('Focus25'); time.sleep(1.2); shot('61-focus'); ok = until(lambda: zone('TimerToggle', 'panneau')); go('TimerStop'); check('Focus', ok); close()
 click(zone('Open(System)', 'barre')); click(zone('Open(Bluetooth)', 'panneau')); time.sleep(1); shot('62-bluetooth'); check('panneau Bluetooth', zone('Set("pods_pause"', 'panneau')); close()
 al = json.loads((DIR / 'reveils.json').read_text(encoding='utf8')); check('réveil ajouté', len(al) == 1 and al[0]['min'] == soon.tm_hour * 60 + soon.tm_min and al[0]['sure'] and al[0]['wake'], al)
-# agenda : sans iCloud, l'ajout devient une tâche du jour dit
+# agenda : sans iCloud, l'événement reste sur ce PC
 click(zone('Open(Agenda)', 'barre')); click(zone('Focus(Plan)', 'panneau')); text('Piscine demain 18h'); key(13); time.sleep(0.8); shot('32-agenda')
-todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
-check('ajout depuis l\'agenda', len(todo) == 2 and todo[1]['text'] == 'Piscine' and todo[1]['min'] == 1080, todo)
+mine_ev = lambda: (DIR / 'agenda.json').read_text(encoding='utf8') if (DIR / 'agenda.json').exists() else ''
+check('agenda : événement gardé sur ce PC', until(lambda: 'SUMMARY:Piscine' in mine_ev() and 'T180000' in mine_ev(), 5), mine_ev())
+go('CalEdit(Some'); go('PlanRule(2)'); go('PlanRemind(3)'); shot('98-agenda-options'); key(13)
+check('agenda : répétition et rappel', until(lambda: 'RRULE:FREQ=WEEKLY' in mine_ev() and [60, False] in list(json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['events'].values()), 5), mine_ev())
 click(zone('Open(Calendars)', 'panneau')); shot('33-calendriers'); check('écran des calendriers', zone('CalLogin', 'panneau'))
 # iCloud : relier, série, modifier, un jour en moins, supprimer
 click(zone('Focus(User)', 'panneau')); text('ay'); click(zone('Focus(Pass)', 'panneau')); text('pw'); key(13)
@@ -270,6 +272,9 @@ click(zone('Voice(Leave)', 'panneau')); check('Discord : salon quitté', until(l
 click(zone('Open(Deck)', 'barre')); shot('30-raccourcis'); click(zone('Deck("r1")', 'panneau'))
 check('raccourci : les deux étapes sont faites', until(lambda: (OUT / 'commande.txt').exists() and (OUT / 'commande2.txt').exists(), 5))
 click(zone('Open(Deck)', 'barre')); click(zone('DeckNew', 'panneau')); text('Essai'); click(zone('DeckKind(2)', 'panneau')); text('ctrl+truc'); time.sleep(0.8); shot('31-raccourci'); close(); time.sleep(0.6)
+go('Open(Deck)', 'barre'); time.sleep(0.4); click(zone('Deck("r1")', 'panneau'), right=True); go('DeckBar("r1")'); check('raccourci posé sur la barre', until(lambda: zone('Deck("r1")', 'barre'), 5)); shot('100-raccourci-barre')
+(OUT / 'commande.txt').unlink(missing_ok=True); go('Deck("r1")', 'barre'); check('raccourci lancé depuis la barre', until(lambda: (OUT / 'commande.txt').exists(), 5)); time.sleep(1)
+click(zone('Deck("r1")', 'barre'), right=True); go('DeckBar("r1")'); check('raccourci retiré de la barre', until(lambda: not zone('Deck("r1")', 'barre'), 5))
 deck = json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['deck']
 check('raccourci créé et gardé', len(deck) == 2 and deck[1]['label'] == 'Essai' and deck[1]['steps'][0] == {'type': 'keys', 'value': 'ctrl+truc', 'wait': 0}, deck)
 # couleur de dossier
@@ -285,6 +290,11 @@ drag(first, second); shot('78-deplace'); drop(); check('dossier : une app change
 go('Rename("outils")'); check('dossier : couleurs avec le stylo', until(lambda: zone('Color(', 'panneau'))); time.sleep(0.4)
 click(zone('Color("outils", "#9b5de5")')); time.sleep(0.8); shot('12-couleur'); go('FolderDone'); check('dossier : stylo refermé', until(lambda: not zone('Color(', 'panneau')))
 spot = zone('Run(', 'panneau'); name = inside()[0]; drag(spot, (spot[0], spot[1] - 300)); drop(); check('dossier : une app sortie va dans la barre', until(lambda: name not in inside() and name in [p['name'] for p in pins()]), pins()); close(); time.sleep(0.6)
+# une app posée sur une autre : un dossier
+reg_at = until(lambda: zone('App("' + (W + r'\regedit.exe').lower().replace('\\', '\\\\'), 'barre'), 5); other = zone('App("' + (W + r'\explorer.exe').lower().replace('\\', '\\\\'), 'barre')
+both = lambda: [sorted(x['name'] for x in p['apps']) for p in pins() if p.get('name') == 'Dossier']
+drag(reg_at, other); time.sleep(0.5); shot('99-pose-sur-app'); drop(); check('app posée sur une autre : dossier', until(lambda: both() == [['Explorateur', 'Regedit']], 5), pins()); shot('99-dossier-cree'); close(); time.sleep(0.4)
+click(until(lambda: zone('Open(Folder("d', 'barre'), 5) or (0, 0), right=True); go('DeleteFolder('); check('dossier défait', until(lambda: not both() and 'Regedit' in [p['name'] for p in pins()], 5), pins()); time.sleep(0.6)
 drag(until(lambda: zone('App("' + (W + r'\regedit.exe').lower().replace('\\', '\\\\'), 'barre'), 5), zone('Open(Folder', 'barre')); drop(); check('dossier : rangée de nouveau', until(lambda: name in inside()), pins()); move(600, 300)
 check('couleur du dossier enregistrée', '#9b5de5' in (DIR / 'reglages.json').read_text(encoding='utf8'))
 # une tuile en icône seule, puis en grand
@@ -327,7 +337,7 @@ click(zone('Open(Deck)', 'barre')); time.sleep(0.4); click(zone('Deck("r1")', 'p
 check('raccourci supprimé', until(lambda: decks() == 1, 4), decks()); shot('51-annuler')
 click(zone('Restore', 'barre')); check('suppression annulée', until(lambda: decks() == 2, 4), decks())
 # petit chat (faux Claude) : deux questions, la seconde reprend la discussion
-click(zone('Open(Ai)', 'barre')); time.sleep(0.4); click(zone('Open(Chat)', 'panneau')); text('salut'); key(13); check('chat : réponse', until(lambda: zone('ChatCopy(1)', 'panneau'), 10)); time.sleep(1.5)
+click(zone('Open(Ai)', 'barre')); time.sleep(0.4); click(zone('Open(Chat)', 'panneau')); go('ChatModel(0)'); check('chat : modèle choisi', until(lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['chat_model'] == 'haiku', 4)); go('Focus(Chat)'); text('salut'); key(13); check('chat : réponse', until(lambda: zone('ChatCopy(1)', 'panneau'), 10)); time.sleep(1.5)
 text('encore'); key(13); check('chat : la suite', until(lambda: zone('ChatCopy(3)', 'panneau'), 10)); time.sleep(1); shot('63-chat'); click(zone('ChatCopy(3)', 'panneau')); close()
 clip = subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard'], capture_output=True, text=True).stdout.strip(); check('chat : copié, discussion reprise', 'encore' in clip and clip.endswith('--resume'), clip)
 # sauvegarde : enregistrer, changer le fichier, le reprendre

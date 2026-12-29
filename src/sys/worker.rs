@@ -28,7 +28,7 @@ pub enum Msg {
 /// Demandes au fil « système ».
 pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), /// Volume de ce qui joue : lecteur, et de combien.
     MediaTurn(String, f32), /// Rien que Discord ; avec une liste : rend le son à ces apps.
-    Solo(Option<Vec<String>>), Device(String), Media(i32), Seek(f32), Watch(Watch), ClipPut(String), ClipDel(usize), ClipClear }
+    Solo(Option<Vec<String>>), Device(String), Media(i32), Source(String), Seek(f32), Watch(Watch), ClipPut(String), ClipDel(usize), ClipClear }
 /// Ce que le panneau ouvert a besoin de lire en plus.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Watch { pub mix: bool, pub net: bool, pub procs: bool, pub gpu: bool, pub clips: bool, pub calm: bool }
@@ -75,7 +75,7 @@ pub fn bluetooth(w: &Work, link: Option<(String, bool)>) {
 }
 pub fn ears(w: &Work, keep: std::sync::Arc<std::sync::atomic::AtomicBool>) { let o = w.out.clone(); devices::ears(keep, move |e| o.send(Msg::Ear(e))); }
 /// Une question du petit chat : compte, texte, discussion à reprendre.
-pub fn chat(w: &Work, who: std::path::PathBuf, text: String, id: String) { let o = w.out.clone(); thread(move || super::claude::ask(&who, &text, &id, |e| o.send(Msg::Chat(e)))); }
+pub fn chat(w: &Work, who: std::path::PathBuf, model: String, text: String, id: String) { let o = w.out.clone(); thread(move || super::claude::ask(&who, &model, &text, &id, |e| o.send(Msg::Chat(e)))); }
 pub fn login(w: &Work, who: std::path::PathBuf) { let o = w.out.clone(); thread(move || { let ok = super::claude::login(&who); o.send(Msg::Login(ok)); }); }
 /// Relance la session de ces comptes, puis relit les limites.
 pub fn wake(w: &Work, who: Vec<std::path::PathBuf>, all: Vec<Claude>) { let o = w.out.clone(); thread(move || { for d in &who { let ok = super::claude::wake(d); super::log(if ok { "Claude : session relancée" } else { "Claude : session pas relancée" }); } o.send(Msg::Ai(ai::load(&all, true))); }); }
@@ -207,6 +207,7 @@ fn system(rx: Receiver<Ask>, o: Out) {
                     Ask::AppMute(p) => { if let Some(s) = &snd { s.app(&p, None); } }
                     Ask::Device(i) => { if let Some(s) = &snd { s.choose(&i); } }
                     Ask::Media(d) => { if let Some(p) = &player { p.act(d); } next = Instant::now() + Duration::from_millis(120); }
+                    Ask::Source(id) => { if let Some(p) = &mut player { p.follow(id); } next = Instant::now() + Duration::from_millis(60); }
                     Ask::Seek(s) => { if let Some(p) = &player { p.seek(s); } next = Instant::now() + Duration::from_millis(250); }
                     Ask::Watch(x) => { if x.clips && !w.clips { ids = clips(&o); } w = x; n = 0; next = Instant::now(); }
                     Ask::ClipPut(i) => { if let Some(i) = i.parse::<usize>().ok().and_then(|i| ids.get(i)) { clip::restore(i); } }

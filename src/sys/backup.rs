@@ -1,11 +1,11 @@
-//! Sauvegarde : réglages, tâches et réveils dans un seul fichier. Jamais un mot de passe ni une connexion.
+//! Sauvegarde : réglages, tâches, réveils et agenda de ce PC dans un seul fichier. Jamais un mot de passe ni une connexion.
 use crate::core::config::{self, Config};
 use serde_json::{json, Value};
 use windows::core::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::{Common::COMDLG_FILTERSPEC, *};
 
-const FILES: [&str; 3] = ["reglages.json", "taches.json", "reveils.json"];
+const FILES: [&str; 4] = ["reglages.json", "taches.json", "reveils.json", "agenda.json"];
 pub enum Event { Saved(String), /// Réglages, puis les autres fichiers, déjà vérifiés.
     Read(Box<Config>, Vec<(&'static str, Value)>), Bad(String) }
 

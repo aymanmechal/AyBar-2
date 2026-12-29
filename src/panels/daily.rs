@@ -20,6 +20,12 @@ pub fn media(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let mut y = c.y;
     if let Some(m) = &a.media {
+        // deux lecteurs ouverts : lequel commander
+        if m.from.len() > 1 {
+            let l: Vec<(&str, Option<char>)> = m.from.iter().take(4).map(|x| (x.1.as_str(), None)).collect();
+            ui.segments(r(c.x, y, c.w, 34.), "lecteurs", &l, m.from.iter().position(|x| x.0 == m.id).unwrap_or(0), |i| Act::MediaFrom(m.from[i].0.clone()));
+            y += 34. + S2;
+        }
         let long = m.dur > 1.;
         let b = r(c.x, y, c.w, if long { 198. } else { 164. });
         ui.card(b);
@@ -27,6 +33,7 @@ pub fn media(ui: &mut Ui, a: &App, c: R) -> f32 {
         if let Some(k) = a.tint { ui.c.rect(b, R_CARD, k.a(if t.dark { 0.16 } else { 0.18 })); }
         let art = r(b.x + 12., b.y + 12., 100., 100.);
         match &a.art { Some(i) => ui.c.image(i, art, R_CTL - 2., 1.), None => { ui.c.rect(art, R_CTL - 2., t.accent_soft); ui.c.icon(ic::MUSIC_NOTES, art.cx(), art.cy(), 40., t.accent_ink); } }
+        ui.hit_tip(art, Act::MediaShow, &format!("Ouvrir {}", m.app));
         let x = art.right() + 14.;
         let w = b.right() - 12. - x;
         ui.text(&m.title, r(x, b.y + 14., w, 22.), Font::Strong, 15., t.ink);
@@ -121,7 +128,9 @@ pub fn todos(ui: &mut Ui, a: &App, c: R) -> f32 {
 pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let mut y = c.y;
-    if let Some(w) = &a.weather {
+    // la météo laisse sa place aux options de l'événement qu'on écrit
+    let writing = a.cal_edit.is_some() || !a.plan.text.trim().is_empty();
+    if let Some(w) = a.weather.as_ref().filter(|_| !writing) {
         let b = r(c.x, y, c.w, 134.);
         ui.card(b);
         ui.c.tinted(wx_icon(w.code, w.day), b.x + 34., b.y + 36., 38., &wx_tint(w.code, w.day), t.ink.a(0.8));
@@ -185,7 +194,7 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
                 let hot = ui.hot(b);
                 ui.c.rect(r(c.x + 10., y + 8., 4., 18.), 2., parse(&e.color).unwrap_or(t.accent));
                 let when = match e.min { Some(m) if e.day == a.day => format!("{:02}:{:02}", m / 60, m % 60), Some(_) => "suite".into(), None => "journée".into() };
-                ui.text(&if e.place.is_empty() { e.title.clone() } else { format!("{} · {}", e.title, e.place) }, r(c.x + 32., y, c.w - 100., 34.), Font::Text, 13.5, t.ink);
+                ui.text(&if e.place.is_empty() { e.title.clone() } else { format!("{} · {}", e.title, e.place) }, r(c.x + 32., y, c.w - 100., 34.), Font::Text, 13.5, if a.cfg.event(e.key()).1 { t.muted } else { t.ink });
                 if !e.href.is_empty() { ui.hit_tip(b, Act::CalEdit(Some(Box::new((*e).clone()))), "Modifier ; clic droit : supprimer"); }
                 if hot && !e.href.is_empty() && !e.repeats { ui.icon_btn(r(c.right() - 38., y + 2., 30., 30.), ic::TRASH, "Supprimer de l'agenda", Act::CalDelete(e.href.clone())); }
                 else { ui.c.text(&when, r(c.right() - 66., y, 58., 34.), Font::Text, 12., t.muted, Al::R); }
@@ -205,9 +214,22 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.button(r(c.right() - 88., y, 88., 28.), "Annuler", None, Kind::Ghost, Act::CalEdit(None));
         y += 32.;
     }
-    let hint = if a.cal.cals.iter().any(|c| c.on) { "iCloud : « Yoga chaque lundi 19h »" } else { "« Yoga chaque lundi 19h »" };
+    let hint = if a.cal.cals.iter().any(|c| c.on) { "iCloud : « Yoga lundi 19h »" } else { "« Yoga lundi 19h »" };
     ui.field(r(c.x, y, c.w, 38.), Some(if a.cal_edit.is_some() { ic::PENCIL_SIMPLE } else { ic::PLUS }), &a.plan, a.focus == Some(Field::Plan), hint, Field::Plan);
     y += 38.;
+    if writing {
+        use crate::core::ical::REMIND;
+        let (rule, remind, quiet) = a.plan_opt;
+        y += S2;
+        for (name, k, l, cur, act) in [("Répéter", "prep", ["Non", "Jour", "Sem.", "Mois", "An"], rule, Act::PlanRule as fn(usize) -> Act), ("Rappel", "prap", ["Non", "Pile", "10 min", "1 h", "Veille"], REMIND.iter().position(|x| *x == remind).unwrap_or(2), Act::PlanRemind)] {
+            ui.text(name, r(c.x + 4., y, 60., 32.), Font::Strong, 12.5, t.muted);
+            ui.segments(r(c.x + 64., y, c.w - 64., 32.), k, &l.map(|x| (x, None)), cur, act);
+            y += 32. + 6.;
+        }
+        ui.text("Le montrer sur la barre avant l'heure", r(c.x + 4., y, c.w - 60., 32.), Font::Text, 13., t.ink);
+        ui.toggle(c.right() - 4., y + 16., !quiet, "planq", Act::PlanQuiet);
+        y += 32.;
+    }
     if !a.cal.error.is_empty() { ui.text(&a.cal.error, r(c.x + 4., y + 5., c.w - 8., 18.), Font::Text, 12., t.danger); y += 22.; }
     y + P
 }

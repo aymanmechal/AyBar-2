@@ -33,11 +33,17 @@ impl Core {
         }
         if self.has("foot") && self.more.foot_at <= now && !self.a.cfg.teams.is_empty() { self.foot_soon(60); }
         if self.more.cal_at <= now && self.has("clock") { self.cal_soon(300); }
-        // rappel dix minutes avant un événement
+        // rappel d'un événement : dix minutes avant, sauf choix contraire. Une journée entière compte à partir de 9 h.
         let n = self.a.now;
-        if let Some(e) = self.a.cal.events.iter().find(|e| e.day == n.day && e.min.is_some_and(|m| m > n.min && m <= n.min + 10)) {
-            let k = format!("{}{:?}", e.title, e.min);
-            if !self.more.told.contains(&k) { let s = format!("{} dans {} min", e.title, e.min.unwrap_or(0) - n.min); self.more.told.push(k); self.ring(s); }
+        let mark = |e: &crate::core::ical::Event| format!("{}|{}|{:?}", e.key(), e.day.num(), e.min);
+        let left = |e: &crate::core::ical::Event| (e.day.num() - n.day.num()) * 1440 + e.min.unwrap_or(540) as i64 - n.min as i64;
+        let due = self.a.cal.events.iter().find(|e| { let (r, l) = (self.a.cfg.event(e.key()).0 as i64, left(e)); (e.min.is_some() || r >= 1440) && r >= 0 && l <= r && l >= 0 && (l > 0 || r == 0) && !self.a.cfg.reminded.contains(&mark(e)) });
+        if let Some((k, s)) = due.map(|e| (mark(e), format!("{} {}", e.title, match (left(e), e.min) { (_, None) => e.day.near(n.day), (0, _) => "maintenant".into(), (l, Some(m)) if e.day != n.day => { let _ = l; format!("{} à {:02}:{:02}", e.day.near(n.day), m / 60, m % 60) } (l, _) if l < 60 => format!("dans {l} min"), (l, _) => format!("dans {} h {:02}", l / 60, l % 60) }))) {
+            self.a.cfg.reminded.push(k);
+            let l = self.a.cfg.reminded.len();
+            if l > 60 { self.a.cfg.reminded.drain(..l - 60); }
+            self.ring(s);
+            self.save();
         }
         // rappel avant le match
         for f in &self.a.foot {
@@ -61,7 +67,7 @@ impl Core {
         (self.more.ears, self.more.listen) = (Default::default(), Some(k));
     }
     // ---------- réveils ----------
-    fn save_alarms(&self) { config::write(&alarms_file(), &self.a.alarms); }
+    pub(super) fn save_alarms(&self) { config::write(&alarms_file(), &self.a.alarms); }
     pub(super) fn alarms(&mut self, now: Instant) {
         if let Some((s, _)) = self.more.later.take_if(|l| l.1 <= now) { self.ring(s); }
         let n = self.a.now;
@@ -101,6 +107,12 @@ impl Core {
         self.a.alarms.sort_by_key(|a| a.min);
         self.a.form.edit = None;
         self.save_alarms();
+    }
+    /// Rappel et « en retrait » de l'événement écrit, gardés s'ils changent de l'habitude.
+    fn keep_event(&mut self, k: &str) {
+        let (_, r, q) = self.a.plan_opt;
+        if (r, q) == (10, false) { self.a.cfg.events.remove(k); } else { self.a.cfg.events.insert(k.into(), (r, q)); }
+        self.save();
     }
     pub(super) fn stop_ring(&mut self) {
         // premier clic : il demande si tu es levé, et continue de sonner
@@ -155,22 +167,30 @@ impl Core {
         if let Some(p) = &mut self.pop { p.v.dirty = true; }
     }
     fn foot_soon(&mut self, next: u64) { self.more.foot_at = Instant::now() + Duration::from_secs(next); let _ = self.work.foot.send(Match::Follow(self.a.cfg.teams.clone())); }
-    fn cal_soon(&mut self, next: u64) { self.more.cal_at = Instant::now() + Duration::from_secs(next); self.cal(cal::Ask::Read(self.a.cfg.feeds.clone())); }
+    pub(super) fn cal_soon(&mut self, next: u64) { self.more.cal_at = Instant::now() + Duration::from_secs(next); self.cal(cal::Ask::Read(self.a.cfg.feeds.clone())); }
     fn cal(&self, a: cal::Ask) { let _ = self.work.cal.send(a); }
-    /// Entrée dans l'agenda : un événement iCloud si le compte est relié, sinon une tâche. Ou un lien .ics.
     fn in_menu(&self) -> bool { self.pop.as_ref().is_some_and(|p| matches!(p.p, Panel::Menu(_))) }
+    /// Entrée dans l'agenda : iCloud si le compte est relié, sinon l'agenda de ce PC. Ou un lien .ics.
     pub(super) fn planned(&mut self, f: Field) {
         if f == Field::Plan {
-            let (mut q, rule) = every(&self.a.plan.text, self.a.now);
+            use crate::core::ical::{rule_at, RULES};
+            let (q, rule) = every(&self.a.plan.text, self.a.now);
             if q.text.is_empty() { return; }
             let mut d = q.due.unwrap_or(self.a.day);
             if let Some(e) = self.a.cal_edit.take() {
                 // « 10/12 » relu en fin d'année ne doit pas sauter à l'an prochain
                 if e.repeats || (d.m, d.d) == (e.day.m, e.day.d) { d = e.day; }
                 self.a.cal_busy = true;
-                self.cal(cal::Ask::Edit(e.href.clone(), q.text, d, q.min));
-            } else if self.a.cal.cals.iter().any(|c| c.on && c.url != cal::BIRTHS) { self.a.cal_busy = true; self.cal(cal::Ask::Add(q.text, d, q.min, rule)); }
-            else { q.due = Some(d); self.add((q, rule)); }
+                self.keep_event(e.key());
+                let rule = if !rule.is_empty() { Some(rule) } else { (self.a.plan_opt.0 != rule_at(&e.rule)).then(|| RULES[self.a.plan_opt.0].into()) };
+                self.cal(cal::Ask::Edit(e.href.clone(), q.text, d, q.min, rule));
+            } else {
+                let id = format!("aybar-{}-{}", unix(), std::process::id());
+                self.keep_event(&id);
+                self.a.cal_busy = true;
+                self.cal(cal::Ask::Add(id, q.text, d, q.min, if rule.is_empty() { RULES[self.a.plan_opt.0].into() } else { rule }));
+            }
+            self.a.plan_opt = (0, 10, false);
             (self.a.day, self.a.month) = (d, d);
             self.a.plan.clear();
         } else {
@@ -387,10 +407,12 @@ impl Core {
             Act::PostitKeep => self.note(notes::Ask::Keep(self.a.cfg.notes_dir(), self.a.postit.text.clone())),
             Act::PostitClear => { self.a.postit.clear(); self.save_postit(); self.a.focus = Some(Field::Postit); }
             Act::NoteDel(p) => { (self.a.note, self.a.paint, self.a.paint_img) = (None, None, None); self.a.note_dirty = false; self.more.note_at = None; self.a.focus = None; self.note(notes::Ask::Delete(p)); self.note(self.all_notes()); }
-            a @ (Act::Ai(_) | Act::AiFirst(_) | Act::AiHide(_) | Act::AiShow | Act::AiLogin(_) | Act::AiAdd | Act::ChatStop | Act::ChatNew | Act::ChatCopy(_) | Act::Export | Act::Import | Act::Install | Act::Update | Act::Relaunch) => self.ai(a, from, bar),
+            a @ (Act::Ai(_) | Act::AiName(_) | Act::ChatModel(_) | Act::AiFirst(_) | Act::AiHide(_) | Act::AiShow | Act::AiLogin(_) | Act::AiAdd | Act::ChatStop | Act::ChatNew | Act::ChatCopy(_) | Act::Export | Act::Import | Act::Install | Act::Update | Act::Relaunch) => self.ai(a, from, bar),
             Act::Score(id) => self.a.score.push(id),
             Act::Snooze => { if let Some(s) = self.a.ring.clone() { self.more.later = Some((s, Instant::now() + Duration::from_secs(300))); } let sure = self.more.awake.as_ref().is_some_and(|a| a.sure); self.end_ring(); if let Some(a) = &mut self.more.awake { a.sure = sure; } }
             Act::Alarm(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.on = !a.on; a.rung = None; } self.save_alarms(); }
+            Act::DawnTime(n) => { if let Some(a) = self.a.form.edit.and_then(|i| self.a.alarms.get_mut(i)) { a.dawn = crate::core::alarm::DAWN[n]; } self.save_alarms(); }
+            Act::DawnColor(n) => { if let Some(a) = self.a.form.edit.and_then(|i| self.a.alarms.get_mut(i)) { let k = crate::core::alarm::SKIES[n]; (a.from, a.to) = (k.1, k.2); } self.save_alarms(); }
             Act::AlarmDawn(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.dawn = match a.dawn { 0 => 20, 20 => 40, _ => 0 }; } self.save_alarms(); }
             Act::AlarmSure(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.sure = !a.sure; } self.save_alarms(); self.close(); }
             Act::AlarmWake(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.wake = !a.wake; } self.save_alarms(); self.close(); }
@@ -463,12 +485,17 @@ impl Core {
             Act::CalToggle(u) => { if let Some(c) = self.a.cal.cals.iter_mut().find(|c| c.url == u) { c.on = !c.on; } self.cal(cal::Ask::Toggle(u)); }
             Act::CalDelete(h) => { self.a.cal.events.retain(|e| e.href != h); self.cal(cal::Ask::Delete(h)); if self.in_menu() { self.close(); } }
             Act::CalSkip(h, d) => { self.a.cal.events.retain(|e| e.href != h || e.day != d); self.cal(cal::Ask::Skip(h, d)); if self.in_menu() { self.close(); } }
-            Act::CalEdit(None) => { self.a.cal_edit = None; self.a.plan.clear(); }
+            Act::PlanRule(i) => { self.a.plan_opt.0 = i; self.a.focus = Some(Field::Plan); }
+            Act::PlanRemind(i) => { self.a.plan_opt.1 = crate::core::ical::REMIND[i]; self.a.focus = Some(Field::Plan); }
+            Act::PlanQuiet => { self.a.plan_opt.2 = !self.a.plan_opt.2; self.a.focus = Some(Field::Plan); }
+            Act::CalEdit(None) => { self.a.cal_edit = None; self.a.plan_opt = (0, 10, false); self.a.plan.clear(); }
             Act::CalEdit(Some(e)) => {
                 if self.in_menu() { self.open(Panel::Agenda, from, bar); }
                 (self.a.day, self.a.month) = (e.day, e.day);
                 let at = e.min.map(|m| format!(" {}h{:02}", m / 60, m % 60)).unwrap_or_default();
                 self.a.plan.set(&format!("{} {}/{:02}{at}", e.title, e.day.d, e.day.m));
+                let (r, q) = self.a.cfg.event(e.key());
+                self.a.plan_opt = (crate::core::ical::rule_at(&e.rule), r, q);
                 (self.a.cal_edit, self.a.focus) = (Some(e), Some(Field::Plan));
             }
             Act::FeedDel(u) => { self.a.cfg.feeds.retain(|f| f.url != u); self.save(); self.cal_soon(300); }

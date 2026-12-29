@@ -159,6 +159,32 @@ fn alarms(ui: &mut Ui, a: &App, c: R, y: f32) -> f32 {
     ui.button(r(b.right() - 12. - w, b.y + 124., w, 38.), if edit { "Enregistrer" } else { "Ajouter ce réveil" }, None, Kind::Main, Act::AlarmSave);
     if edit { ui.button(r(b.x + 12., b.y + 124., w, 38.), "Annuler", None, Kind::Ghost, Act::AlarmCancel); }
     let mut y = b.bottom() + S2;
+    // réveil modifié : son aube sur les LED
+    if let Some(x) = f.edit.and_then(|i| a.alarms.get(i)).filter(|_| a.lueur.installed) {
+        use crate::core::alarm::{DAWN, SKIES};
+        let b = r(c.x, y, c.w, if x.dawn > 0 { 154. } else { 78. });
+        ui.card(b);
+        ui.text("Aube sur tes LED, avant l'heure", r(b.x + S4, b.y + 8., b.w - 24., 22.), Font::Strong, 13., t.muted);
+        ui.segments(r(b.x + 12., b.y + 34., b.w - 24., 34.), "aube", &[("Aucune", None), ("10 min", None), ("20 min", None), ("40 min", None)], DAWN.iter().position(|d| *d >= x.dawn).unwrap_or(3), Act::DawnTime);
+        if x.dawn > 0 {
+            for (i, (name, from, to)) in SKIES.into_iter().enumerate() {
+                let k = r(b.x + 14. + i as f32 * 46., b.y + 78., 38., 28.);
+                ui.c.ramp(k, 8., &[hex(from), hex(to)]);
+                if (x.from, x.to) == (from, to) { ui.c.rect(r(k.x + 8., k.bottom() + 3., k.w - 16., 3.), 1.5, t.accent); }
+                ui.hit_tip(k, Act::DawnColor(i), name);
+            }
+            ui.c.icon(ic::SUN, b.x + 26., b.y + 132., 19., t.muted);
+            ui.slider(r(b.x + 48., b.y + 121., b.w - 110., 22.), x.high as f32 / 100., Sl::Dawn);
+            ui.c.text(&format!("{} %", x.high), r(b.right() - 58., b.y + 121., 44., 22.), Font::Strong, 12., t.ink, Al::R);
+        }
+        y = b.bottom() + S2;
+    }
+    let k = r(c.x, y, c.w, 44.);
+    ui.card(k);
+    ui.c.icon(ic::BELL, k.x + 26., k.cy(), 19., t.muted);
+    ui.slider(r(k.x + 48., k.cy() - 11., k.w - 110., 22.), a.cfg.chime, Sl::Chime);
+    ui.c.text(&format!("{:.0} %", a.cfg.chime * 100.), r(k.right() - 58., k.y, 44., k.h), Font::Strong, 12., t.ink, Al::R);
+    y += 44. + S2;
     if !a.alarms.is_empty() {
         let n = a.alarms.len() as f32;
         let b = r(c.x, y, c.w, n.min(4.) * 52.);

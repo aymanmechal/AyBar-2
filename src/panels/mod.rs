@@ -3,7 +3,7 @@ mod ai;
 mod daily;
 pub mod discord;
 mod lighten;
-mod more;
+pub mod more;
 mod places;
 mod settings;
 mod start;

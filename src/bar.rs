@@ -21,7 +21,7 @@ struct Bar<'a, 'b> { ui: &'a mut Ui<'b>, a: &'a App, it: f32, y: f32, top: bool,
     tight: u8, /// Message en cours, et la tuile qui le montre.
     host: Option<(Banner, &'static str)>, /// Pas d'une app à la suivante.
     cell: f32, /// Tuiles que tu veux en icône seule.
-    small: &'a [String], /// Jauges de cette barre.
+    small: &'a [String], decks: Vec<&'a crate::core::deck::Button>, /// Jauges de cette barre.
     shown: Vec<String> }
 /// Une jauge de la tuile Ressources. `free` : place libre d'un disque ; `text` : largeur de sa valeur.
 struct Gauge { id: String, name: String, v: f32, icon: Option<char>, free: Option<f64>, text: f32 }
@@ -41,7 +41,7 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], at: (i32, i32), w: f32, full
         ui.hit(e, Act::None);
         return e;
     }
-    let mut b = Bar { ui, a, it: h - 2. * PAD, y: y0 + PAD, top, tight: 0, small: a.cfg.small_at(at), shown: a.cfg.gauges_at(at), host: a.host(tiles), cell: h - 2. * PAD + 2. };
+    let mut b = Bar { ui, a, it: h - 2. * PAD, y: y0 + PAD, top, tight: 0, small: a.cfg.small_at(at), decks: a.cfg.decks_at(at), shown: a.cfg.gauges_at(at), host: a.host(tiles), cell: h - 2. * PAD + 2. };
     // largeur de chaque groupe, et place entre les groupes
     let gap = |t: &str| if t == "start" || t == "desktop" { 4. } else { PAD };
     let sep = 13.;
@@ -129,7 +129,8 @@ impl Bar<'_, '_> {
             "sound" => it,
             "ai" => { let (n, d) = (a.bar_accounts().len() as f32, it - 14.); if tight == 4 || n == 0. { it } else if self.ai_long(tight) { n * (d + 7. + AI_TEXT) + (n - 1.) * 8. + 16. } else { n * d + (n - 1.) * 6. + 20. } }
             "monitor" => { let l = self.gauges(); if l.is_empty() { it } else { let text: f32 = if self.wide_gauges(tight) { l.iter().map(|g| g.text + 5.).sum() } else { 0. }; l.len() as f32 * (it - 14. + 6.) - 6. + 16. + text } }
-            "clip" | "deck" | "notes" => it,
+            "deck" => it + if tight > 2 { 0. } else { self.decks.len() as f32 * (it - 4.) },
+            "clip" | "notes" => it,
             "foot" | "discord" | "time" if tight > 1 => it,
             "discord" => if a.voice.channel.is_some() { it + 116. } else { it },
             "time" => 74.,
@@ -240,7 +241,21 @@ impl Bar<'_, '_> {
                 self.ui.c.icon(ic::HOURGLASS, b.x + 17., b.cy(), 18., t.muted);
                 self.ui.c.text(&n.replace(" min", "'").replace(" h ", "h"), r(b.x + 26., b.y, b.w - 34., b.h), Font::Strong, 13., t.ink, Al::R);
             }
-            "deck" => { let p = self.base(id, b, Act::Open(Panel::Deck), "Raccourcis", false); self.ui.c.icon(ic::LIGHTNING, b.cx(), b.cy(), 21. * p, t.ink); }
+            "deck" => {
+                let (it, w) = (self.it, self.it - 4.);
+                let n = if b.w > it + 1. { self.decks.len() } else { 0 };
+                for (i, d) in self.decks.clone().into_iter().take(n).enumerate() {
+                    let k = r(b.x + i as f32 * w, b.y, w, it);
+                    let p = self.base(&d.id, k, Act::Deck(d.id.clone()), if d.label.is_empty() { "Sans nom" } else { &d.label }, false);
+                    let col = parse(&d.color).unwrap_or(t.accent);
+                    let q = r(k.cx() - it * 0.32, k.cy() - it * 0.32, it * 0.64, it * 0.64).zoom(p);
+                    self.ui.c.rect(q, R_CTL, col);
+                    self.ui.c.glyph(crate::panels::more::deck_icon(&d.icon), q.cx(), q.cy(), q.h * 0.58, crate::panels::more::on(col), Font::Fill);
+                }
+                let k = r(b.right() - it, b.y, it, it);
+                let p = self.base(id, k, Act::Open(Panel::Deck), "Raccourcis", false);
+                self.ui.c.icon(ic::LIGHTNING, k.cx(), k.cy(), 21. * p, t.ink);
+            }
             "discord" => {
                 let v = &a.voice;
                 let on = v.channel.is_some();
@@ -362,6 +377,13 @@ impl Bar<'_, '_> {
             }
             let dx = pull.unwrap_or(0.);
             if pull.is_some() { dy += dir * 8.; }
+            if let Some((_, since)) = a.drag_on.as_ref().filter(|d| d.0 == id) {
+                // assez longtemps au-dessus : lâcher fait un dossier
+                let ready = a.clock - since >= DWELL;
+                let v = self.ui.spring(k ^ 11, if ready { 1. } else { 0. }, 26., 0.2);
+                self.ui.c.rect(c, R_CARD, t.accent.a(0.32 * v.clamp(0., 1.)));
+                if !ready { self.ui.busy = true; }
+            }
             if a.flash.contains(&id) { self.ui.c.rect(c, R_CARD, t.warn.a(0.28)); }
             let s = (it * 0.72).min(cw - 2.);
             let box_ = r(c.cx() - s / 2., c.cy() - s / 2. - 2., s, s);

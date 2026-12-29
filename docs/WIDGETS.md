@@ -15,9 +15,9 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Temps d'écran** | Temps d'écran |
 | **Son** | Son, mélangeur des apps, sortie, Micro. Molette : volume ; clic du milieu : couper |
 | **Réglages rapides** | Système, Icônes cachées, Réseau (et test de débit), Batterie, Thème, Notifications, Rester éveillé, Capture d'écran, Bluetooth, AirPods, Luminosité, Mode cinéma, Langue du clavier |
-| **Horloge** | Horloge, Agenda (iCloud avec les anniversaires des contacts, liens .ics), Météo |
+| **Horloge** | Horloge, Agenda (sur ce PC, iCloud avec les anniversaires des contacts, liens .ics), Météo |
 | **Foot** | Foot, scores cachés si tu veux |
-| **Raccourcis** | Raccourcis (deck) |
+| **Raccourcis** | Raccourcis (deck) ; clic droit : le poser sur la barre |
 | **Notes** | Pense-bête (s'ouvre d'abord : on écrit, c'est gardé), puis Notes : chaque note est un fichier .md du dossier choisi, chaque dessin un .png du leur |
 | **Discord** | Discord (vocal ; les messages non lus restent sur l'icône de l'app) |
 | **Lueur** | Lueur |
@@ -33,7 +33,7 @@ Supprimer une app, un dossier, une tâche, un réveil, un calendrier, une équip
 
 Clic droit sur une app : fenêtre privée (navigateurs), fichiers récents, renommer. Ctrl+clic : fenêtre suivante. Maj+clic : nouvelle fenêtre.
 
-Réglages → Comportement : installer AyBar, mises à jour, sauvegarde (réglages, tâches et réveils ; jamais un mot de passe).
+Réglages → Comportement : installer AyBar, mises à jour, sauvegarde (réglages, tâches, réveils et agenda de ce PC ; jamais un mot de passe).
 
 ## Une tuile montre son état
 

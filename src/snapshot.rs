@@ -75,7 +75,7 @@ pub fn demo(real: bool) -> App {
     a.speeds = [(138e6, 187.9e6, 71.), (230e6, 230.8e6, 50.), (938e6, 612e6, 9.)].iter().enumerate().map(|(i, x)| crate::sys::speed::Test { down: x.0, up: x.1, ping: x.2, jitter: 2., at: (a.unix - (2 - i as i64) * 90000) * 1000 }).collect();
     a.cal_edit = None;
     a.alarms = vec![crate::core::alarm::Alarm { dawn: 20, ..crate::core::alarm::Alarm::new(410, crate::core::alarm::Repeat::Week) }, crate::core::alarm::Alarm { on: false, ..crate::core::alarm::Alarm::new(1140, crate::core::alarm::Repeat::Once) }];
-    a.media = Some(Media { title: "Nuit blanche".into(), artist: "Les Idoles".into(), app: "Spotify".into(), playing: true, pos: 83., dur: 214., prev: true, next: true, seek: true, shuffle: Some(true), repeat: Some(0) });
+    a.media = Some(Media { title: "Nuit blanche".into(), artist: "Les Idoles".into(), app: "Spotify".into(), id: "s".into(), from: vec![("s".into(), "Spotify".into()), ("c".into(), "Chrome".into())], playing: true, pos: 83., dur: 214., prev: true, next: true, seek: true, shuffle: Some(true), repeat: Some(0) });
     let d = a.now.day;
     let td = |id, text: &str, due, min| Todo { id, text: text.into(), due, min, done: false, rung: false, on: None, prio: (id == 2) as u8 + 2 * (id == 3) as u8, every: String::new() };
     a.todos = vec![td(1, "Rendre le livre à la bibliothèque", Some(d.add(-1)), None), td(2, "Dentiste", Some(d.add(1)), Some(900)), td(3, "Appeler mamie", Some(d), Some(1080)), td(4, "Trier les photos", None, None)];
@@ -170,6 +170,10 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.bar(&format!("{mode}-barre-icones"), &mut a, false, None);
         a.cfg.small = None;
         s.bar_on(&format!("{mode}-barre-blocs"), &mut a, (1920., &["start", "apps", "clock", "|", "media", "sound", "|", "lueur", "monitor", "system"].map(String::from)), true, None);
+        a.cfg.bar_decks = Some([(String::new(), vec!["a".to_string(), "d".into(), "e".into()])].into());
+        a.drag_on = a.slots.iter().find_map(|s| match s { Slot::App { key, .. } => Some((key.clone(), -9.)), _ => None });
+        s.bar_on(&format!("{mode}-barre-raccourcis"), &mut a, (1920., &["start", "apps", "deck", "media", "sound", "clock"].map(String::from)), false, None);
+        (a.cfg.bar_decks, a.drag_on) = (None, None);
         a.cfg.gauges = Some([(String::new(), ["cpu", "ram", "gpu", "C:", "D:"].map(String::from).to_vec())].into());
         s.bar_on(&format!("{mode}-barre-ressources"), &mut a, (1920., &["start", "apps", "media", "monitor", "sound", "clock"].map(String::from)), false, None);
         a.cfg.small = Some([(String::new(), vec!["monitor".to_string()])].into());
@@ -194,7 +198,9 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         (a.hue, a.editing, a.focus) = (None, false, None);
         for (n, p) in [("musique", Panel::Media), ("minuteur", Panel::Timer), ("taches", Panel::Todos), ("pense-bete-vide", Panel::Postit)] { s.panel(&format!("{mode}-{n}"), &mut a, p, None); }
         for (i, n) in [(1, "chrono"), (2, "focus"), (3, "reveil")] { a.clock_tab = i; s.panel(&format!("{mode}-minuteur-{n}"), &mut a, Panel::Timer, None); }
-        a.clock_tab = 1;
+        (a.clock_tab, a.form.edit) = (3, Some(0));
+        s.panel(&format!("{mode}-reveil-modifier"), &mut a, Panel::Timer, None);
+        (a.clock_tab, a.form.edit) = (1, None);
         a.timer = Timer { total: 0, left: 83.42, on: false, up: true, focus: 0 };
         a.laps = vec![21.4, 40.05, 62.8];
         s.panel(&format!("{mode}-minuteur-tours"), &mut a, Panel::Timer, None);
@@ -217,6 +223,12 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.timer = Default::default();
         a.postit.clear();
         s.panel(&format!("{mode}-agenda"), &mut a, Panel::Agenda, None);
+        a.plan.set("Dîner chez Léa 28/12 20h");
+        a.cal_edit = a.cal.events.get(1).cloned().map(Box::new);
+        a.plan_opt = (2, 60, false);
+        s.panel(&format!("{mode}-agenda-modifier"), &mut a, Panel::Agenda, None);
+        a.plan.clear();
+        (a.cal_edit, a.plan_opt) = (None, (0, 10, false));
         s.panel(&format!("{mode}-systeme"), &mut a, Panel::System, None);
         let net = std::mem::replace(&mut a.net, Net { on: true, name: "Ethernet".into(), down: 2.4e6, ..Default::default() });
         s.panel(&format!("{mode}-systeme-cable"), &mut a, Panel::System, None);

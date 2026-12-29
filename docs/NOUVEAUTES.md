@@ -5,6 +5,12 @@
 - Tâches : clique sur une tâche pour la modifier. Clic droit pour sa priorité, ou écris « ! » ou « !! » en l'ajoutant. Un bouton efface les terminées.
 - Presse-papiers : épingle un texte pour le garder en haut, ou efface un seul élément.
 - Rester éveillé : 30 min, 1 h, 2 h ou sans limite.
+- Raccourcis : clic droit sur l'un d'eux pour le mettre directement sur la barre.
+- Dossiers : garde une app un instant au-dessus d'une autre, lâche, le dossier est créé.
+- Agenda : tes événements marchent aussi sans iCloud, gardés sur ce PC. Choisis la répétition, le rappel, et s'il se montre sur la barre.
+- Musique : si deux lecteurs sont ouverts, choisis lequel commander. Un clic sur la pochette ouvre sa fenêtre.
+- Claude : renomme un compte d'un clic droit, et choisis le modèle du petit chat.
+- Réveil : volume réglable, couleurs et force de l'aube.
 
 ## 2.0.0-alpha.11 · 29 décembre 2026
 

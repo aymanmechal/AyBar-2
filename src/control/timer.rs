@@ -44,7 +44,7 @@ impl Core {
         if n % 2 == 0 { let d = self.a.now.day.long(); let f = &mut self.a.cfg.focus_done; *f = (d.clone(), if f.0 == d { f.1 + 1 } else { 1 }); }
         self.count_down(min * 60, n);
         self.keep_timer();
-        crate::sys::chime::play();
+        crate::sys::chime::play(self.a.cfg.chime);
         self.a.notice = Some((format!("{name}, {min} min"), format!("Focus, tour {}", n.div_ceil(2)), self.a.clock + 10.));
         self.dirty();
     }

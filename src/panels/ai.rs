@@ -10,7 +10,7 @@ pub fn ai(ui: &mut Ui, a: &App, c: R) -> f32 {
     for (i, x) in a.accounts.iter().enumerate() {
         let b = r(c.x, y, c.w, 46. + if x.error.is_empty() { x.limits.len() as f32 * 52. } else { 30. });
         ui.card(b);
-        ui.hit_tip(b, Act::Ai(x.dir.clone()), "Discuter ; clic droit : ordre et affichage");
+        ui.hit_tip(b, Act::Ai(x.dir.clone()), "Discuter ; clic droit : nom, ordre, affichage");
         ui.c.icon(ic::CLAUDE_LOGO, b.x + 22., b.y + 22., 19., if t.dark { t.accent } else { hex(0xD97757) });
         ui.text(&x.name, r(b.x + 40., b.y + 8., b.w - 130., 28.), Font::Strong, 14., t.ink);
         ui.c.text(&x.plan, r(b.right() - 100., b.y + 8., 88., 28.), Font::Text, 12.5, t.muted, Al::R);
@@ -56,7 +56,10 @@ pub fn chat(ui: &mut Ui, a: &App, c: R) -> f32 {
     let who = a.accounts.iter().find(|x| x.dir == a.chat_with).or(a.accounts.first()).map_or("", |x| x.name.as_str());
     let mut y = ui.head(c, "Claude", who);
     ui.icon_btn(r(c.right() - 34., c.y, 34., 34.), ic::PLUS, "Nouvelle discussion", Act::ChatNew);
-    let h = 380.;
+    let m = crate::sys::claude::MODELS;
+    ui.segments(r(c.x, y, c.w, 34.), "modele", &m.map(|x| (x.0, None)), m.iter().position(|x| x.1 == a.cfg.chat_model).unwrap_or(1), Act::ChatModel);
+    y += 34. + S2;
+    let h = 340.;
     let b = r(c.x, y, c.w, h);
     if a.chat.is_empty() { ui.empty(b, ic::CHAT_CIRCLE, "Pose ta question", "La réponse passe par ton Claude Code"); }
     else {

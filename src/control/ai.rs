@@ -17,6 +17,15 @@ impl Core {
             Act::Ai(d) => { if self.a.chat_with != d { self.a.chat_id.clear(); self.a.chat.clear(); self.a.chat_with = d; } self.open(Panel::Chat, from, bar); }
             Act::AiFirst(d) => { self.a.cfg.claude.sort_by_key(|c| c.dir != d); self.accounts_changed(); self.open(Panel::Ai, from, bar); }
             Act::AiHide(d) => { if let Some(c) = self.a.cfg.claude.iter_mut().find(|c| c.dir == d) { c.hidden = true; } self.accounts_changed(); self.open(Panel::Ai, from, bar); }
+            Act::AiName(d) => {
+                let i = self.a.cfg.claude.iter().position(|c| c.dir == d).unwrap_or(0);
+                let own = if i == 0 { "Claude".into() } else { format!("Compte {}", i + 1) };
+                self.a.rename.set(&self.a.accounts.iter().find(|a| a.dir == d).map_or(own.clone(), |a| a.name.clone()));
+                self.a.rename.all();
+                self.open(Panel::Name(format!("ia:{}", d.display()), own), from, bar);
+                self.a.focus = Some(Field::Name);
+            }
+            Act::ChatModel(i) => { self.a.cfg.chat_model = claude::MODELS[i].1.into(); self.save(); }
             Act::AiShow => { for c in &mut self.a.cfg.claude { c.hidden = false; } self.accounts_changed(); self.open(Panel::Ai, from, bar); }
             Act::AiLogin(d) => { self.a.ai_login = Some(d.clone()); worker::login(&self.work, d); }
             Act::AiAdd => {
@@ -66,7 +75,7 @@ impl Core {
         self.a.chat_text.clear();
         self.a.chat_error.clear();
         self.a.chat_busy = true;
-        worker::chat(&self.work, self.a.chat_with.clone(), t, self.a.chat_id.clone());
+        worker::chat(&self.work, self.a.chat_with.clone(), self.a.cfg.chat_model.clone(), t, self.a.chat_id.clone());
     }
     pub(super) fn chat(&mut self, e: claude::Event) {
         // réponse arrêtée à la main : la suite est ignorée
@@ -88,7 +97,7 @@ impl Core {
                 self.a.cfg = *c;
                 (self.a.cfg.replace, self.a.cfg.login, self.a.cfg.plan) = keep;
                 for (n, v) in rest {
-                    if n == "taches.json" { if let Ok(l) = serde_json::from_value(v) { self.a.todos = l; } } else if let Ok(l) = serde_json::from_value(v) { self.a.alarms = l; }
+                    if n == "taches.json" { if let Ok(l) = serde_json::from_value(v) { self.a.todos = l; } } else if n == "agenda.json" { if let Ok(l) = serde_json::from_value::<Vec<_>>(v) { crate::sys::cal::keep(&l); self.cal_soon(300); } } else if let Ok(l) = serde_json::from_value(v) { self.a.alarms = l; }
                 }
                 config::write(&more::alarms_file(), &self.a.alarms);
                 (self.ai_at, self.wx_at, self.wall_at) = (Instant::now(), Instant::now(), Instant::now());

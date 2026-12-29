@@ -45,9 +45,11 @@ static RUN: AtomicU32 = AtomicU32::new(0);
 /// Arrête la réponse en cours, avec les processus qu'elle a lancés.
 pub fn stop() { let p = RUN.swap(0, Relaxed); if p != 0 { let _ = Command::new("taskkill").args(["/pid", &p.to_string(), "/t", "/f"]).creation_flags(NO_WINDOW).status(); } }
 
-pub fn ask(account: &Path, text: &str, session: &str, out: impl Fn(Event)) {
+/// Modèles du petit chat, du plus rapide au plus fort.
+pub const MODELS: [(&str, &str); 3] = [("Haiku", "haiku"), ("Sonnet", "sonnet"), ("Opus", "opus")];
+pub fn ask(account: &Path, model: &str, text: &str, session: &str, out: impl Fn(Event)) {
     let r = (|| -> Result<(), String> {
-        let mut c = command(account, "sonnet")?;
+        let mut c = command(account, model)?;
         c.args(["--output-format", "stream-json", "--verbose", "--include-partial-messages", "--setting-sources", "", "--system-prompt", "Tu es Claude. Tu reponds dans le petit chat de la barre des taches AyBar : reponses courtes et directes, dans la langue de la question, sans titres."]);
         if !session.is_empty() { c.args(["--resume", session]); }
         let mut p = c.spawn().map_err(|e| format!("Claude Code ne démarre pas ({e})."))?;

@@ -19,6 +19,10 @@ pub struct Alarm {
     /// Dernier jour où il a sonné.
     #[serde(default)] pub rung: Option<Day>,
 }
+/// Durées d'aube proposées, en minutes.
+pub const DAWN: [u32; 4] = [0, 10, 20, 40];
+/// Couleurs de l'aube : nom, début, fin.
+pub const SKIES: [(&str, u32, u32); 4] = [("Soleil", 0xFF4500, 0xFFD4C2), ("Blanc doux", 0xFF8A3D, 0xFFF1E0), ("Ciel", 0x2040C0, 0xDDEBFF), ("Rose", 0xC2185B, 0xFFD6E7)];
 impl Alarm {
     pub fn new(min: u32, repeat: Repeat) -> Alarm { Alarm { min, repeat, on: true, dawn: 0, from: 0xFF4500, to: 0xFFD4C2, low: 5, high: 100, hold: 15, sure: false, wake: false, rung: None } }
     fn day(&self, d: Day) -> bool { self.repeat != Repeat::Week || d.weekday() < 5 }

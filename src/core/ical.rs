@@ -6,8 +6,16 @@ use std::collections::HashMap;
 pub struct Event { pub title: String, pub place: String, pub day: Day, /// Minutes depuis minuit ; rien : toute la journée.
     pub min: Option<u32>, /// Durée en minutes.
     pub len: i64, pub cal: String, pub color: String, /// Adresse sur le serveur, pour supprimer.
-    pub href: String, pub repeats: bool }
+    pub href: String, pub repeats: bool, pub rule: String }
+/// Choix de répétition : la règle iCal de chacun.
+pub const RULES: [&str; 5] = ["", "FREQ=DAILY", "FREQ=WEEKLY", "FREQ=MONTHLY", "FREQ=YEARLY"];
+/// Rappels, en minutes avant ; -1 : aucun.
+pub const REMIND: [i32; 5] = [-1, 0, 10, 60, 1440];
+/// Le choix le plus proche de cette règle.
+pub fn rule_at(r: &str) -> usize { RULES.iter().skip(1).position(|x| r.starts_with(x)).map_or(0, |i| i + 1) }
 impl Event {
+    /// Nom stable de l'événement : son fichier, sinon son titre.
+    pub fn key(&self) -> &str { let k = self.href.rsplit(['/', ':']).next().unwrap_or("").trim_end_matches(".ics"); if k.is_empty() { &self.title } else { k } }
     pub fn on(&self, d: Day) -> bool { let last = self.day.add((self.min.unwrap_or(0) as i64 + self.len - 1).max(0) / 1440); self.day <= d && d <= last }
 }
 type At = (Day, Option<u32>);
@@ -57,7 +65,7 @@ pub fn parse(t: &str, from: Day, to: Day, local: Local) -> Vec<Event> {
         let Some(start) = date(g("DTSTART"), local) else { continue };
         if g("RECURRENCE-ID").is_empty() { skip.extend(moved.iter().filter(|x| x.0 == g("UID")).map(|x| x.1)); }
         let len = match date(g("DTEND"), local) { Some(e) => (e.0.num() - start.0.num()) * 1440 + e.1.unwrap_or(0) as i64 - start.1.unwrap_or(0) as i64, None if !g("DURATION").is_empty() => duration(g("DURATION")), None => if start.1.is_none() { 1440 } else { 0 } }.max(0);
-        let ev = |d: Day, repeats| Event { title: if g("SUMMARY").is_empty() { "Sans titre".into() } else { plain(g("SUMMARY")) }, place: plain(g("LOCATION")), day: d, min: start.1, len, repeats, ..Default::default() };
+        let ev = |d: Day, repeats| Event { rule: g("RRULE").into(), title: if g("SUMMARY").is_empty() { "Sans titre".into() } else { plain(g("SUMMARY")) }, place: plain(g("LOCATION")), day: d, min: start.1, len, repeats, ..Default::default() };
         let span = from.add(-len / 1440 - 1);
         let days = if g("RRULE").is_empty() { vec![start.0] } else { repeat(g("RRULE"), start.0, to, local) };
         o.extend(days.into_iter().filter(|d| *d >= span && *d <= to && !skip.contains(&(*d, start.1))).map(|d| ev(d, !g("RRULE").is_empty())).filter(|e| (0..=len / 1440 + 1).any(|i| { let d = e.day.add(i); d >= from && d <= to && e.on(d) })));
@@ -102,6 +110,8 @@ fn repeat(rule: &str, start: Day, to: Day, local: Local) -> Vec<Day> {
 }
 /// Prochain jour d'une répétition, après `after`.
 pub fn next(rule: &str, start: Day, after: Day) -> Option<Day> { repeat(rule, start, after.add(800), &|_| (start, 0)).into_iter().find(|d| *d > after) }
+/// Change la répétition ; vide : une seule fois.
+pub fn rule(t: &str, rule: &str) -> Option<String> { rewrite(t, &|m| { m.retain(|x| !x.starts_with("RRULE")); if !rule.is_empty() { m.push(format!("RRULE:{rule}")); } }) }
 /// Fichier d'un nouvel événement. Heures d'ici, sans fuseau.
 fn esc(s: &str) -> String { s.replace('\\', "\\\\").replace(';', "\\;").replace(',', "\\,") }
 pub fn write(uid: &str, title: &str, d: Day, min: Option<u32>, len: u32, rule: &str) -> String {
@@ -246,5 +256,13 @@ mod tests {
         let t = write("u", "Café, thé", d(2026, 12, 29), Some(615), 60, "");
         let e = parse(&t, d(2026, 12, 29), d(2026, 12, 29), &|_| (d(2026, 1, 1), 0));
         assert_eq!((e[0].title.as_str(), e[0].min, e[0].len), ("Café, thé", Some(615), 60));
+    }
+    #[test]
+    fn repeat_changed() {
+        let t = write("a", "Yoga", Day { y: 2026, m: 12, d: 28 }, Some(600), 60, "");
+        let t = rule(&t, RULES[2]).unwrap();
+        assert!(t.contains("RRULE:FREQ=WEEKLY") && !rule(&t, "").unwrap().contains("RRULE"));
+        assert_eq!((rule_at("FREQ=WEEKLY;BYDAY=MO"), rule_at("")), (2, 0));
+        assert_eq!(Event { href: "https://x/a-1.ics".into(), ..Default::default() }.key(), "a-1");
     }
 }
