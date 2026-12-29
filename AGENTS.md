@@ -27,7 +27,7 @@ cargo run --release -- --lire lire.txt                        # ce que lit chaqu
 | `src/win.rs` | fenêtres et boucle principale |
 | `src/snapshot.rs`, `src/probe.rs` | `--captures` et `--lire` |
 | `tests/` | essais réels, pour GitHub seulement : `reel.py` (un écran), `ecrans.py` (deux écrans) |
-| `tools/` | vérification, polices, icônes, logo |
+| `tools/` | vérification, polices, icônes, logo, guide d'une page (`guide.py`, à refaire à chaque version : il contient le lien) |
 
 ## Règles
 

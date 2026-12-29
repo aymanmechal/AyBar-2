@@ -99,9 +99,10 @@ unsafe extern "system" fn seen(_: HWINEVENTHOOK, e: u32, h: HWND, obj: i32, chil
 }
 
 thread_local!(static UNSEEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
-/// Les fenêtres d'AyBar restent à l'écran, mais ni une capture ni un direct ne les voit.
-pub fn unseen(on: bool, l: impl Iterator<Item = HWND>) { UNSEEN.set(on); for h in l { hide(h, on); } }
-fn hide(h: HWND, on: bool) { if let Err(e) = unsafe { SetWindowDisplayAffinity(h, if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) } { log(&format!("direct : fenêtre encore visible à l'image ({e})")); } }
+/// Pendant un direct, une nouvelle fenêtre naît cachée : `hide` montre ensuite ce qui n'est pas perso.
+pub fn unseen(on: bool) { UNSEEN.set(on); }
+/// La fenêtre reste à l'écran, mais ni une capture ni un direct ne la voit.
+pub fn hide(h: HWND, on: bool) { if let Err(e) = unsafe { SetWindowDisplayAffinity(h, if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) } { log(&format!("direct : fenêtre encore visible à l'image ({e})")); } }
 pub fn create(class: PCWSTR, ex: WINDOW_EX_STYLE) -> Option<HWND> {
     let h = unsafe { CreateWindowExW(ex, class, w!("AyBar 2"), WS_POPUP, 0, 0, 1, 1, None, None, Some(GetModuleHandleW(None).ok()?.into()), None).ok() }?;
     if UNSEEN.get() { hide(h, true); }

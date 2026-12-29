@@ -17,13 +17,13 @@ La barre des tâches d'Ayman, réécrite en natif (Rust). Un seul programme, san
 - **Ressources**, **limites d'IA** et petit chat (Claude), **presse-papiers**, **agenda et météo**, **temps d'écran**.
 - **Notes et dessins** : de simples fichiers `.md` et `.png` dans tes dossiers.
 - **Écrans** (luminosité, mode cinéma), **vocal Discord**, **Twitch** (tes chaînes en direct), **foot**, **raccourcis**, **Lueur**.
-- **Pendant un direct** (OBS ouvert), tes spectateurs ne voient pas AyBar.
+- **Pendant un direct** (OBS ouvert), AyBar peut cacher tes infos perso : agenda, notes, tâches, messages. À activer dans Réglages → Apparence.
 
 Le détail de ce qui a été fusionné ou retiré : [docs/WIDGETS.md](docs/WIDGETS.md).
 
 ## Installer
 
-Pas à pas, avec l'avertissement de Windows : [docs/INSTALLER.md](docs/INSTALLER.md).
+Le guide d'une page : [docs/AyBar-2-guide.pdf](docs/AyBar-2-guide.pdf). Plus de détails : [docs/INSTALLER.md](docs/INSTALLER.md).
 
 1. Télécharge `AyBar-2.exe` depuis la [dernière version](https://github.com/aymanmechal/AyBar-2/releases).
 2. Lance-le. Pour le garder : Réglages → Comportement → installer AyBar. Il se met ensuite à jour tout seul.

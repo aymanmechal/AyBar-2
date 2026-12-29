@@ -2,12 +2,11 @@
 
 Mis à jour le 29 décembre 2026. Dernière version publiée : **2.0.0-alpha.19**. Moins de 80 lignes : retire ce qui est terminé.
 
-**Prête, pas publiée : l'alpha.20**, sur la branche `claakecode/rlm-1a2c290330f`. Pour les amis d'Ayman : copies du jour,
-retour après une version ratée, accueil par usages, Twitch, Discord en un clic, invisible en direct, résumé du matin.
+**En cours** : publication de l'alpha.20, avec l'accord d'Ayman du 29 décembre. Pour ses amis : copies du jour, retour après
+une version ratée, accueil par usages, Twitch, Discord en un clic, infos perso cachées en direct (en option), résumé du matin.
 
-**Prochaine action** : Ayman crée les deux apps et donne leurs Client ID (jamais les secrets), à mettre dans `src/core/ids.rs`.
-Tant qu'ils sont vides, Twitch et le Discord en un clic restent éteints. Il dit aussi s'il veut publier, et s'il veut le
-découpage de `src/control.rs` ([PLAN.md](PLAN.md), étape 3).
+**Prochaine action** : Ayman invite ses amis comme testeurs de l'app Discord, puis essaie l'alpha.20 (liste ci-dessous). Il dit
+aussi s'il veut le découpage de `src/control.rs` ([PLAN.md](PLAN.md), étape 3).
 
 ## À vérifier par Ayman
 
@@ -23,8 +22,8 @@ Testé sur GitHub avec une souris simulée. Aucun retour noté ici pour l'instan
 Alpha.20, impossible à essayer sur GitHub :
 
 - [ ] LoL et Valorant avec leur anti-triche, AyBar ouvert.
-- [ ] Vrai OBS : AyBar absent de l'aperçu.
-- [ ] Vraies connexions Discord et Twitch, une fois les Client ID en place.
+- [ ] Vrai OBS, option activée : barre visible, agenda et notes absents de l'aperçu.
+- [ ] Vraies connexions Discord et Twitch.
 
 Un point raté : note ici l'action faite et ce que tu as vu.
 

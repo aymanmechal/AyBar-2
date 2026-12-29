@@ -37,8 +37,8 @@ pub struct Core {
     settled: bool,
 }
 /// Réglages et panneaux qu'on trouve depuis Démarrer : nom, autres mots, où ça mène.
-const PLACES: [(&str, &str, Act); 13] = [
-    ("Couleur et thème d'AyBar", "sombre clair accent taille effets direct obs stream résumé matin", Act::Tab(0)), ("Tuiles de la barre", "widgets écran", Act::Tab(1)), ("Comportement de la barre", "démarrage mise à jour sauvegarde ville", Act::Tab(2)),
+const PLACES: [(&str, &str, Act); 14] = [
+    ("Couleur et thème d'AyBar", "sombre clair accent taille effets résumé matin", Act::Tab(0)), ("Cacher mes infos perso en direct", "obs stream live twitch privé", Act::Tab(0)), ("Tuiles de la barre", "widgets écran", Act::Tab(1)), ("Comportement de la barre", "démarrage mise à jour sauvegarde ville", Act::Tab(2)),
     ("Pastilles de Discord", "notifications messages", Act::Open(Panel::DiscordSet)), ("Où s'ouvrent les apps", "fenêtres place écran", Act::Open(Panel::Places)), ("Alléger ce PC", "démarrage lent jeu", Act::Open(Panel::Lighten)),
     ("Ménage", "ranger nettoyer corbeille", Act::Open(Panel::Tidy)), ("Luminosité des écrans", "cinéma", Act::Open(Panel::Screens)), ("Bluetooth", "casque manette", Act::Open(Panel::Bluetooth)),
     ("Calendriers", "icloud agenda google", Act::Open(Panel::Calendars)), ("Twitch", "direct live stream chaînes", Act::Open(Panel::Twitch)), ("Presse-papiers", "copier coller historique", Act::Open(Panel::Clip)), ("Nouveautés d'AyBar", "version", Act::Open(Panel::News)),
@@ -136,6 +136,7 @@ impl Core {
             unsafe { let _ = ShowWindow(h, SW_SHOWNOACTIVATE); }
             self.bars.push(b);
         }
+        self.stream_look();
         self.desk_screens();
         self.cover();
     }
@@ -659,10 +660,11 @@ impl Core {
         self.opened(&p);
         self.desk_opened(&p);
         // changement de panneau : même fenêtre, même place, sans clignoter
-        if let Some(q) = &mut self.pop { if !q.closing && q.bar == bar && !matches!(p, Panel::Menu(_)) && !matches!(q.p, Panel::Menu(_)) && q.x == x { q.p = p; q.tab = None; q.v.c = None; q.v.m = Mem::default(); q.v.dirty = true; self.rewatch(); return; } }
+        if let Some(q) = &mut self.pop { if !q.closing && q.bar == bar && !matches!(p, Panel::Menu(_)) && !matches!(q.p, Panel::Menu(_)) && q.x == x { q.p = p; q.tab = None; q.v.c = None; q.v.m = Mem::default(); q.v.dirty = true; self.stream_look(); self.rewatch(); return; } }
         let Some(h) = create(w!("AyBar2"), WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) else { return };
         self.a.pop_at = self.look_at(&self.bars[bar]);
         self.pop = Some(Pop { v: View::new(h, self.bars[bar].v.scale), p, x, bar, height: 320., closing: false, since: Instant::now(), tab: None });
+        self.stream_look();
         unsafe { let _ = ShowWindow(h, SW_SHOWNOACTIVATE); if !SetForegroundWindow(h).as_bool() { wins::show(h.0 as isize); } let _ = SetFocus(Some(h)); }
         self.rewatch();
         self.dirty();

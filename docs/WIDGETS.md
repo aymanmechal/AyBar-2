@@ -108,7 +108,11 @@ Une fois par jour, entre 5 h et 14 h, quand quelqu'un est devant le PC : rendez-
 
 ## Pendant un direct
 
-Logiciel de direct lancé (`streams` dans `src/core/light.rs`) : les fenêtres d'AyBar sont retirées de toute capture (`WDA_EXCLUDEFROMCAPTURE`). Elles restent à l'écran. Un partage d'écran Discord ne les voit plus non plus à ce moment-là.
+Option « Cacher mes infos perso en direct », désactivée de base. Quand un logiciel de direct tourne (`streams` dans `src/core/light.rs`) :
+
+- la barre reste à l'image, sans texte perso : tâches en icône, salon Discord sans nom, comptes Claude sans nom, annonces et rendez-vous neutres ;
+- les bulles et les panneaux perso sont retirés de toute capture (`WDA_EXCLUDEFROMCAPTURE`), mais restent à l'écran ;
+- un panneau est perso tant qu'il n'est pas dans `open_to_all` (`src/control/twitch.rs`).
 
 ## Ce qui ne doit pas se perdre
 

@@ -609,12 +609,20 @@ go('Open(Twitch)', 'barre'); check('Twitch : prévenu au début', until(lambda: 
 # recherche d'un réglage, puis boutons au clavier
 go('Open(Start)', 'barre'); text('pastilles'); time.sleep(0.8); shot('113-recherche-reglage'); key(13); check('recherche : réglage ouvert', until(lambda: zone('Dc(', 'panneau'), 5), zones()[:5]); time.sleep(0.6)
 key(9); time.sleep(0.3); shot('114-clavier'); key(13); check('clavier : Tab puis Entrée', until(lambda: zone('Open(DiscordSet)', 'panneau'), 5), [z for z in zones() if z[0] == 'panneau'][:5]); close()
-# direct : AyBar reste à l'écran, mais aucune capture ne le voit
+# direct : la barre reste à l'image ; les panneaux perso n'y sont plus, si on l'a demandé
 import shutil
 obs = OUT / 'faux' / 'obs64.exe'; shutil.copy(W + r'\System32\PING.EXE', obs); at = zone('Open(Start)', 'barre')
 def orange(): return sum(r > 220 and 80 < g < 140 and 40 < b < 110 for r, g, b in ImageGrab.grab((at[0] - 16, at[1] - 16, at[0] + 16, at[1] + 16)).convert('RGB').getdata())
-move(700, 300); before = orange(); q = subprocess.Popen([str(obs), '-n', '60', '127.0.0.1'], stdout=subprocess.DEVNULL); check('direct : AyBar caché à l\'image', before > 200 and until(lambda: orange() == 0, 12), (before, orange())); shot('115-direct')
-click(at); shot('116-direct-panneau'); check('direct : AyBar marche toujours', until(panel, 5)); close(); q.kill(); check('direct fini : AyBar revient à l\'image', until(lambda: orange() > 200, 12), orange())
+def seen(act, name):  # le panneau change-t-il l'image, là où il est ouvert ?
+    move(700, 300); time.sleep(0.6); a = ImageGrab.grab().convert('RGB'); go(act, 'barre'); ok = until(panel, 5); time.sleep(0.8); b = ImageGrab.grab().convert('RGB'); shot(name)
+    l = [(int(x), int(y)) for n, _, x, y in zones() if n == 'panneau']; close()
+    return bool(ok and l) and sum(a.getpixel(p) != b.getpixel(p) for p in l) > len(l) / 2
+q = subprocess.Popen([str(obs), '-n', '300', '127.0.0.1'], stdout=subprocess.DEVNULL); time.sleep(8)
+check('direct : rien de caché sans le demander', not mine()['stream'] and orange() > 200 and seen('Open(Agenda)', '115-direct-sans'))
+go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(0)'); go('Set("stream"'); check('direct : réglage gardé', until(lambda: mine()['stream'], 4)); close()
+check('direct : agenda absent de l\'image', not seen('Open(Agenda)', '116-direct-agenda')); check('direct : barre et Twitch à l\'image', orange() > 200 and seen('Open(Twitch)', '117-direct-twitch'))
+go('Open(Agenda)', 'barre'); check('direct : l\'agenda marche toujours', until(panel, 5)); close()
+q.kill(); time.sleep(8); check('direct fini : agenda à l\'image', seen('Open(Agenda)', '118-direct-fini'))
 # Everything : installé tout seul, puis relancé s'il se ferme
 ev = lambda: u.FindWindowW('EVERYTHING_TASKBAR_NOTIFICATION', None); move(700, 300)
 def wait_ev(s): return until(lambda: move(700 + int(time.time()) % 9, 300) or ev(), s)

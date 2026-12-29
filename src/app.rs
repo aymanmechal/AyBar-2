@@ -358,6 +358,8 @@ impl App {
         l.sort_by_key(|t| { let due = t.due.or((t.prio > 1).then_some(self.now.day)); (due.is_none(), due, std::cmp::Reverse(t.prio), t.min.unwrap_or(1440), t.id) });
         l
     }
+    /// Un direct est en cours, et ce qui est perso ne doit pas y passer.
+    pub fn discreet(&self) -> bool { self.streaming && self.cfg.stream }
     /// Message qui prend la place d'une tuile, le temps qu'il faut : le plus important.
     pub fn banner(&self) -> Option<Banner> {
         if self.ring.is_some() { return Some(Banner::Ring); }

@@ -357,6 +357,9 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             let x = |id: &str, name: &str, game: &str, viewers, ago: i64| Live { id: id.into(), login: "x".into(), name: name.into(), game: game.into(), title: "Un titre".into(), viewers, since: a.unix - ago };
             a.twitch = State { status: Status::Ready, user: "ayman".into(), read: true, live: vec![x("1", "LaPote", "League of Legends", 84, 1500), x("2", "UnGrosStreamerConnu", "Just Chatting", 12430, 11100), x("3", "Zenkai", "nanos world", 312, 7500)], ..Default::default() };
             a.cfg.twitch = vec!["1".into()];
+            (a.streaming, a.cfg.stream) = (true, true);
+            s.bar(&format!("{mode}-barre-direct"), &mut a, false, None);
+            (a.streaming, a.cfg.stream) = (false, false);
             s.panel(&format!("{mode}-twitch"), &mut a, Panel::Twitch, None);
             let l = ["start", "apps", "media", "twitch", "sound", "clock"].map(String::from);
             s.bar_on(&format!("{mode}-barre-twitch"), &mut a, (1920., &l), false, None);

@@ -3,7 +3,9 @@
 ## 2.0.0-alpha.20 · 29 décembre 2026
 
 - L'accueil demande ce que tu fais sur ton PC, et ne met dans ta barre que ce qui te sert.
-- Invisible en direct : avec OBS ouvert, tes spectateurs ne voient pas AyBar.
+- Twitch : tes chaînes en direct dans la barre, et une cloche pour être prévenu quand l'une commence.
+- Discord se relie en un clic, sans rien créer. Il faut être invité.
+- Cacher mes infos perso en direct : avec OBS ouvert, tes spectateurs voient la barre, pas ton agenda ni tes notes. Désactivé de base, dans Réglages → Apparence.
 - Résumé du matin : tes rendez-vous, tes tâches et les matchs du jour, une seule fois. Rien de prévu, rien ne s'ouvre.
 - Démarrer trouve aussi tes notes, tes tâches et les réglages d'AyBar.
 - Au clavier : Tab passe d'un bouton à l'autre dans un panneau, Entrée appuie dessus.

@@ -23,11 +23,20 @@ impl Core {
         self.a.twitch = s;
         if page { self.twitch_act(Act::TwitchPage); }
     }
-    pub(super) fn streaming(&mut self, on: bool) { self.a.streaming = on; self.stream_look(); }
-    /// Montre ou cache toutes les fenêtres d'AyBar à l'image du direct.
+    pub(super) fn streaming(&mut self, on: bool) {
+        self.a.streaming = on;
+        crate::sys::log(if !on { "direct : fini" } else if self.a.cfg.stream { "direct : infos perso cachées" } else { "direct : rien de caché" });
+        self.stream_look();
+        self.dirty();
+    }
+    /// À l'image du direct : la barre, sans texte perso, et les panneaux qui ne disent rien de toi.
     pub(super) fn stream_look(&mut self) {
-        let on = self.a.streaming && self.a.cfg.stream;
-        unseen(on, self.bars.iter().map(|b| b.v.h).chain(self.pop.iter().map(|p| p.v.h)).chain(self.tip.iter().map(|t| t.v.h)));
-        if self.a.streaming { crate::sys::log(if on { "direct : AyBar caché à l'image" } else { "direct : AyBar visible" }); }
+        let on = self.a.discreet();
+        unseen(on);
+        for b in &self.bars { hide(b.v.h, false); }
+        if let Some(p) = &self.pop { hide(p.v.h, on && !open_to_all(&p.p)); }
+        if let Some(t) = &self.tip { hide(t.v.h, on); }
     }
 }
+/// Panneaux que des spectateurs peuvent voir. Un nouveau panneau est perso tant qu'il n'est pas ici.
+fn open_to_all(p: &Panel) -> bool { matches!(p, Panel::Folder(_) | Panel::Media | Panel::Foot | Panel::Twitch | Panel::Monitor | Panel::Lueur | Panel::Sound | Panel::Screens) }

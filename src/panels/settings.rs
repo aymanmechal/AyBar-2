@@ -224,7 +224,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.toggle(k.right(), k.cy(), g.seconds, "seconds", Act::Set("seconds", on(g.seconds)));
             let k = ui.setting(row(b, 6), "Résumé du matin", "Agenda, tâches et matchs du jour, une seule fois", 40.);
             ui.toggle(k.right(), k.cy(), g.morning, "morning", Act::Set("morning", on(g.morning)));
-            let k = ui.setting(row(b, 7), "Invisible en direct", if a.streaming && g.stream { "En ce moment : tes spectateurs ne voient pas AyBar" } else { "Avec OBS ouvert, tes spectateurs ne voient pas AyBar" }, 40.);
+            let k = ui.setting(row(b, 7), "Cacher mes infos perso en direct", if a.discreet() { "En ce moment : tes spectateurs ne les voient pas" } else { "Avec OBS ouvert : agenda, notes, tâches, messages" }, 40.);
             ui.toggle(k.right(), k.cy(), g.stream, "stream", Act::Set("stream", on(g.stream)));
             b.bottom() + P
         }

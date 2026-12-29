@@ -20,9 +20,9 @@ Rien de Windows n'est supprimé ni remplacé.
 - En plein écran, la barre se cache et AyBar retire son écoute du clavier.
 - AyBar ne lit pas et ne modifie pas les jeux. L'essai avec les anti-triche (Vanguard, EA) est encore à faire sur un vrai PC.
 - Avec deux écrans, le second garde une barre complète pendant que tu joues.
-- Avec OBS ouvert, tes spectateurs ne voient pas AyBar. À vérifier dans ton aperçu avant ton premier direct.
+- Tu fais des directs avec OBS ? Réglages, Apparence, « Cacher mes infos perso en direct » : la barre reste à l'image, pas ton agenda, tes notes ni tes messages. Vérifie dans ton aperçu avant ton premier direct.
 
 ## Relier Discord et Twitch
 
-- **Discord** : tuile Discord, « Relier », puis « Autoriser » dans Discord.
+- **Discord** : tuile Discord, « Relier », puis « Autoriser » dans Discord. Il faut d'abord être invité comme testeur par Ayman.
 - **Twitch** : tuile Twitch, « Relier Twitch », puis accepte sur la page qui s'ouvre. AyBar lit seulement les chaînes que tu suis.

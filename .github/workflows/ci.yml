@@ -100,4 +100,4 @@ jobs:
         run: |
           mv aybar.exe AyBar-2.exe
           { cat docs/VERSION.md; echo; echo "**Nouveau**"; awk -v v="## ${GITHUB_REF_NAME#v} " 'index($0, "#") == 1 { on = index($0, v) == 1; next } on' docs/NOUVEAUTES.md; } > notes.md
-          gh release create "$GITHUB_REF_NAME" AyBar-2.exe --title "AyBar ${GITHUB_REF_NAME#v}" --notes-file notes.md --prerelease
+          gh release create "$GITHUB_REF_NAME" AyBar-2.exe docs/AyBar-2-guide.pdf --title "AyBar ${GITHUB_REF_NAME#v}" --notes-file notes.md --prerelease
