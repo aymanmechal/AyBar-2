@@ -467,7 +467,7 @@ SH = OUT / 'etagere'; (SH / 'arrivee').mkdir(parents=True, exist_ok=True); shelf
 for f in shelf: Path(f).write_text(Path(f).stem, encoding='utf8')
 c = conf(); c['shelf'] = shelf; (DIR / 'reglages.json').write_text(json.dumps(c), encoding='utf8')
 p = start(); until(lambda: not tray(), 12); time.sleep(2)
-check('relancé : barre cachée de nouveau', not tray())
+check('relancé : barre cachée de nouveau', until(lambda: not tray(), 3))  # Explorer la remontre un instant, transparente
 import ctypes.wintypes
 def title(h): t = ctypes.create_unicode_buffer(200); u.GetWindowTextW(h, t, 200); return t.value
 def drag(a, b):
