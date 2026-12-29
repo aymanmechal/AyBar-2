@@ -14,9 +14,6 @@
 - Recherche : Gemini passe avant la recherche Google. Sans app ni fichier trouvé, Entrée lui pose la question.
 - Laisse la souris sur un bouton sans texte : AyBar dit ce qu'il fait, dans tous les panneaux.
 - Les sites installés par Chrome (Instagram, TikTok…) ont de nouveau leur icône, comme tous les raccourcis qui en ont une à eux.
-
-## 2.0.0-alpha.10 · 29 décembre 2026
-
 - Choisis où va chaque tuile : à gauche, au milieu ou à droite. Clic droit sur une tuile, ou glisse-la dans Réglages → Tuiles. Chaque écran a son choix.
 - Barre de relais : quand un jeu ou un film remplit l'écran principal, l'autre écran montre une troisième barre, avec ce que la principale ne montre plus. Compose-la dans Réglages → Tuiles → « Relais ». Ta barre « Plein écran » d'AyBar 1 est reprise.
 - Lueur est maintenant à droite, à côté du son.
