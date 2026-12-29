@@ -253,6 +253,35 @@ impl Core {
         self.show(Panel::Menu(l), x, 0);
         self.extra.until = Some(now + Duration::from_secs(14));
     }
+    /// Premier passage de la journée devant le PC : ce qui t'attend. Rien de prévu : rien ne s'ouvre.
+    pub(super) fn morning(&mut self) {
+        let (n, c) = (self.a.now, &self.a.cfg);
+        let today = format!("{:04}-{:02}-{:02}", n.day.y, n.day.m, n.day.d);
+        // laisse à l'agenda et aux matchs le temps d'être lus
+        if !c.morning || c.morning_at == today || !(5 * 60..14 * 60).contains(&n.min) || self.a.clock < 25. { return; }
+        if self.pop.is_some() || self.a.ring.is_some() || self.a.streaming || self.extra.away.is_some() || self.desk.in_front() || self.bars.iter().any(|b| b.hidden) || crate::sys::devices::idle() > 20 { return; }
+        self.a.cfg.morning_at = today;
+        self.save();
+        let l = self.day_ahead();
+        if l.len() < 2 { return; }
+        let Some(b) = self.bars.first() else { return };
+        let x = b.v.hits.iter().find(|h| h.act == Act::Open(Panel::Agenda)).map_or((b.screen.left + b.screen.right) / 2, |h| b.screen.left + (h.r.cx() * b.v.scale) as i32);
+        self.show(Panel::Menu(l), x, 0);
+        self.extra.until = Some(Instant::now() + Duration::from_secs(20));
+    }
+    fn day_ahead(&self) -> Vec<Item> {
+        let a = &self.a;
+        let it = |icon, label: String, act| Item { icon, label, act, danger: false };
+        let hm = |m: u32| format!("{:02}:{:02}", m / 60, m % 60);
+        let mut l = vec![];
+        for e in a.cal.events.iter().filter(|e| e.day == a.now.day && e.min.is_none_or(|m| m >= a.now.min)).take(3) { l.push(it(ic::CALENDAR_CHECK, e.min.map_or(e.title.clone(), |m| format!("{} · {}", hm(m), e.title)), Act::Open(Panel::Agenda))); }
+        for t in a.open_todos().into_iter().filter(|t| t.due.is_some_and(|d| d <= a.now.day)).take(3) { l.push(it(ic::CHECK_SQUARE, if a.late(t) { format!("{} · en retard", t.text) } else { t.min.map_or(t.text.clone(), |m| format!("{} · {}", hm(m), t.text)) }, Act::Open(Panel::Todos))); }
+        for f in &a.foot { if let Some(m) = f.next.iter().find(|m| m.start > a.unix && shell::local(m.start).0 == a.now.day) { l.push(it(ic::SOCCER_BALL, format!("{} · {} – {}", hm(shell::local(m.start).1), f.team.name, m.opp), Act::Open(Panel::Foot))); } }
+        if l.is_empty() { return l; }
+        if let Some(d) = a.weather.as_ref().and_then(|w| w.days.iter().find(|d| d.0 == a.now.day)) { l.push(it(wx_icon(d.3, true), format!("{}, {:.0}° à {:.0}°", wx_label(d.3), d.1.min(d.2), d.1.max(d.2)), Act::Open(Panel::Agenda))); }
+        l.insert(0, it(' ', "Aujourd'hui".into(), Act::None));
+        l
+    }
     fn recap(&self, w: &Away) -> Vec<Item> {
         let a = &self.a;
         let it = |icon, label: String, act| Item { icon, label, act, danger: false };
@@ -265,6 +294,7 @@ impl Core {
             let s = m.score.filter(|_| !a.secret(m)).map_or("score caché".into(), |s| format!("{} – {}", s.0, s.1));
             l.push(it(ic::SOCCER_BALL, format!("{} · {} : {s}", f.team.name, m.opp), Act::Open(Panel::Foot)));
         }
+        for x in a.twitch.live.iter().filter(|x| x.since > w.unix && a.cfg.twitch.contains(&x.id)).take(3) { l.push(it(ic::TWITCH_LOGO, format!("{} est en direct", x.name), Act::OpenUrl(format!("https://www.twitch.tv/{}", x.login)))); }
         for (n, end) in &w.sessions { if *end <= unix() { l.push(it(ic::CLAUDE_LOGO, format!("{n} : session repartie à zéro"), Act::Open(Panel::Ai))); } }
         if let Some((n, m)) = a.soon() { l.push(it(ic::CALENDAR_CHECK, if m > 0 { format!("{n} dans {m} min") } else { format!("{n}, c'est maintenant") }, Act::Open(Panel::Agenda))); }
         l

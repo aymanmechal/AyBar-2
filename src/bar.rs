@@ -137,7 +137,8 @@ impl Bar<'_, '_> {
             "monitor" => { let l = self.gauges(); if l.is_empty() { it } else { let text: f32 = if self.wide_gauges(tight) { l.iter().map(|g| g.text + 5.).sum() } else { 0. }; l.len() as f32 * (it - 14. + 6.) - 6. + 16. + text } }
             "deck" => it + if tight > 2 { 0. } else { self.decks.len() as f32 * (it - 4.) },
             "clip" | "notes" | "tidy" | "shelf" => it,
-            "foot" | "discord" | "time" if tight > 1 => it,
+            "foot" | "discord" | "time" | "twitch" if tight > 1 => it,
+            "twitch" => if a.twitch.live.is_empty() { it } else { it + 100. },
             "discord" => if a.voice.channel.is_some() { it + 116. } else { it },
             "time" => 74.,
             "lueur" => it,
@@ -319,6 +320,24 @@ impl Bar<'_, '_> {
                 let top = match m.score.filter(|_| !a.secret(m)) { Some((x, y)) => if m.home { format!("{x} – {y}") } else { format!("{y} – {x}") }, None => m.opp_abbr.clone() };
                 self.ui.c.text(&top, r(tx, b.cy() - 17., w, 18.), Font::Strong, 13., t.ink, Al::L);
                 self.ui.c.text(&crate::panels::when(a, m), r(tx, b.cy() + 0.5, w, 16.), if live { Font::Strong } else { Font::Text }, 11., if live { t.accent_ink } else { t.muted }, Al::L);
+            }
+            "twitch" => {
+                let l = &a.twitch.live;
+                let tip = match l.len() { 0 => "Twitch".into(), 1 => format!("{} est en direct", l[0].name), n => format!("Twitch : {n} chaînes en direct") };
+                let Some(x) = l.first().filter(|_| self.tight < 2) else {
+                    let p = self.base(id, b, Act::Open(Panel::Twitch), &tip, false);
+                    self.ui.c.icon(ic::TWITCH_LOGO, b.cx(), b.cy(), 21. * p, if l.is_empty() { t.muted } else { t.ink });
+                    if !l.is_empty() { let k = r(b.cx() + 2., b.cy() - 16., 16., 16.); self.ui.c.circle(k.cx(), k.cy(), 8., t.accent); self.ui.c.text(&l.len().min(99).to_string(), k, Font::Strong, 9.5, t.on_accent, Al::M); }
+                    return;
+                };
+                self.base(id, b, Act::Open(Panel::Twitch), &tip, true);
+                let k = r(b.x + 7., b.cy() - 13., 26., 26.);
+                crate::panels::face(self.ui, a, x, k);
+                let tx = k.right() + 8.;
+                let w = b.right() - 8. - tx;
+                self.ui.text(&x.name, r(tx, b.cy() - 17., w, 18.), Font::Strong, 13., t.ink);
+                let sub = if l.len() > 1 { format!("et {} en direct", l.len() - 1) } else if x.game.is_empty() { "en direct".into() } else { x.game.clone() };
+                self.ui.text(&sub, r(tx, b.cy() + 0.5, w, 16.), Font::Text, 11., t.muted);
             }
             "system" => {
                 self.base(id, b, Act::Open(Panel::System), &format!("Réglages rapides · {}", net_name(&a.net)), a.battery.is_some());

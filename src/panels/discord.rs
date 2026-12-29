@@ -137,6 +137,17 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
         });
         y += h;
     } else { match v.status {
+        Status::Off if !a.ids.0.is_empty() && !a.own_app => {
+            ui.empty(r(c.x, y, c.w, 116.), ic::HEADPHONES, "Ton salon vocal dans la barre", "Qui est là, ton micro et ton casque");
+            y += 124.;
+            ui.button(r(c.cx() - 100., y, 200., 38.), "Relier Discord", Some(ic::DISCORD_LOGO), Kind::Main, Act::DiscordJoin);
+            y += 38. + S2;
+            ui.c.text("Puis clique sur « Autoriser » dans Discord.", r(c.x, y, c.w, 18.), Font::Text, 12.5, t.muted, Al::M);
+            y += 18. + S2;
+            let w = ui.button_w("Utiliser ma propre app Discord", false);
+            ui.button(r(c.cx() - w / 2., y, w, 30.), "Utiliser ma propre app Discord", None, Kind::Ghost, Act::DiscordOwn(true));
+            y += 30.;
+        }
         Status::Off => {
             ui.c.para("Vois qui est dans ton salon vocal et coupe ton micro d'ici. À faire une seule fois :", r(c.x, y, c.w, 36.), Font::Text, 13., t.ink);
             y += 44.;

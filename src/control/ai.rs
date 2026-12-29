@@ -58,6 +58,8 @@ impl Core {
     /// Cherche une version toutes les 4 heures ; l'installe quand personne n'est devant le PC.
     pub(super) fn upkeep(&mut self, now: Instant) {
         if !self.a.installed { return; }
+        // `AYBAR_MAJ` : l'essai n'attend pas deux minutes
+        if !self.settled && self.a.clock > if std::env::var_os("AYBAR_MAJ").is_some() { 20. } else { 120. } { self.settled = true; crate::sys::install::settled(); }
         if self.a.ready.is_none() { if now >= self.update_at { self.update_at = now + Duration::from_secs(4 * 3600); worker::update(&self.work); } return; }
         let calm = self.pop.is_none() && self.a.ring.is_none() && !self.a.timer.set() && !self.a.chat_busy && !self.more.stay && !self.bars.iter().any(|b| b.hidden);
         if calm && crate::sys::devices::idle() > 600 && crate::sys::install::restart() { self.quit = true; push(Ev::Work); }
@@ -105,7 +107,13 @@ impl Core {
                 self.a.cfg = *c;
                 (self.a.cfg.replace, self.a.cfg.login, self.a.cfg.plan) = keep;
                 for (n, v) in rest {
-                    if n == "taches.json" { if let Ok(l) = serde_json::from_value(v) { self.a.todos = l; } } else if n == "agenda.json" { if let Ok(l) = serde_json::from_value::<Vec<_>>(v) { crate::sys::cal::keep(&l); self.cal_soon(300); } } else if let Ok(l) = serde_json::from_value(v) { self.a.alarms = l; }
+                    match n {
+                        "taches.json" => if let Ok(l) = serde_json::from_value(v) { self.a.todos = l; },
+                        "agenda.json" => if let Ok(l) = serde_json::from_value::<Vec<_>>(v) { crate::sys::cal::keep(&l); self.cal_soon(300); },
+                        "pense-bete.json" => if let Some(s) = v.as_str() { self.a.postit.set(s); self.save_postit(); },
+                        "temps.json" => if let Ok(u) = serde_json::from_value(v) { self.a.usage = u; self.usage_changed(); },
+                        _ => if let Ok(l) = serde_json::from_value(v) { self.a.alarms = l; },
+                    }
                 }
                 config::write(&more::alarms_file(), &self.a.alarms);
                 (self.ai_at, self.wx_at, self.wall_at) = (Instant::now(), Instant::now(), Instant::now());

@@ -11,8 +11,11 @@ mod system;
 mod sort;
 mod tidy;
 mod timer;
+mod twitch;
 pub use places::{map_order, map_rect, map_scale};
 pub use start::{cell_at, cell_in};
+pub use settings::WAITING;
+pub use twitch::face;
 pub use more::{pick, when, DECK_ICONS};
 use crate::app::*;
 use crate::ui::{icons as ic, *};
@@ -62,6 +65,7 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Ai => ai::ai(ui, a, c),
         Panel::Lueur => more::lueur(ui, a, c),
         Panel::Foot => more::foot(ui, a, c),
+        Panel::Twitch => twitch::twitch(ui, a, c),
         Panel::Deck => more::deck(ui, a, c),
         Panel::DeckEdit(id) => more::deck_edit(ui, a, c, id),
         Panel::Settings => settings::settings(ui, a, c),

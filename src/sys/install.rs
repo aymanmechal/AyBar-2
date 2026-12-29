@@ -4,7 +4,6 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use windows::core::*;
 use windows::Win32::Foundation::*;
-use windows::Win32::Security::Cryptography::*;
 use windows::Win32::System::{Com::*, Registry::*, Threading::*};
 use windows::Win32::UI::{Shell::*, WindowsAndMessaging::*};
 
@@ -35,6 +34,7 @@ pub fn install() -> std::result::Result<(), String> { place()?; super::shell::se
 fn place() -> std::result::Result<(), String> {
     let me = std::env::current_exe().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(dir()).and_then(|_| std::fs::copy(me, exe())).map_err(|e| format!("Installation impossible ({e})."))?;
+    let _ = std::fs::remove_file(trial());
     register();
     let _ = link();
     Ok(())
@@ -84,24 +84,22 @@ fn rank(v: &str) -> Option<(u32, u32, u32, u8, u32)> {
     Some((a, b, c, k, i))
 }
 /// Version plus récente que `now` : numéro, adresse, empreinte.
-fn newest(l: &Value, now: &str) -> Option<(String, String, String)> {
-    l.as_array()?.iter().filter(|r| r["draft"] != true).filter_map(|r| {
+fn newest(l: &Value, now: &str, refused: &str) -> Option<(String, String, String)> {
+    l.as_array()?.iter().filter(|r| r["draft"] != true && r["tag_name"].as_str().is_none_or(|v| v.trim_start_matches('v') != refused)).filter_map(|r| {
         let v = r["tag_name"].as_str()?;
         let a = r["assets"].as_array()?.iter().find(|a| a["name"] == "AyBar-2.exe")?;
         Some((rank(v)?, (v.trim_start_matches('v').to_string(), a["browser_download_url"].as_str()?.to_string(), a["digest"].as_str()?.strip_prefix("sha256:")?.to_lowercase())))
     }).max_by_key(|x| x.0).filter(|x| rank(now).is_some_and(|n| x.0 > n)).map(|x| x.1)
 }
 pub fn sha256(b: &[u8]) -> String {
-    let mut o = [0u8; 32];
-    if unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, b, &mut o) }.is_err() { return String::new(); }
-    o.iter().map(|x| format!("{x:02x}")).collect()
+    super::secret::hash(b).map(|o| o.iter().map(|x| format!("{x:02x}")).collect()).unwrap_or_default()
 }
 /// Cherche une version, la vérifie et la met en place. Elle sert au prochain démarrage. `Ok(None)` : déjà à jour.
 pub fn update() -> std::result::Result<Option<String>, String> {
     let from = std::env::var("AYBAR_MAJ").ok().filter(|u| u.starts_with("http://127.0.0.1:")).unwrap_or("https://api.github.com/repos/aymanmechal/AyBar-2/releases?per_page=10".into());
     let get = |u: &str| http::url("GET", u, "", None).filter(|r| r.0 == 200).map(|r| r.1);
     let l: Value = get(&from).and_then(|b| serde_json::from_slice(&b).ok()).ok_or("Versions introuvables pour l'instant.")?;
-    let Some((v, url, sum)) = newest(&l, VERSION) else { return Ok(None) };
+    let Some((v, url, sum)) = newest(&l, VERSION, std::fs::read_to_string(refused()).unwrap_or_default().trim()) else { return Ok(None) };
     let b = get(&url).ok_or("Téléchargement interrompu.")?;
     if sha256(&b) != sum { return Err("Fichier téléchargé abîmé : il est ignoré.".into()); }
     // un programme lancé peut être renommé, pas remplacé
@@ -113,14 +111,39 @@ pub fn update() -> std::result::Result<Option<String>, String> {
         std::fs::rename(&new, exe()).inspect_err(|_| { let _ = std::fs::rename(&old, exe()); })
     };
     swap().map_err(|e| format!("Mise à jour impossible ({e})."))?;
+    let _ = std::fs::write(trial(), format!("{v} 0"));
     Ok(Some(v))
 }
-/// Au démarrage : la fiche suit la version, l'ancien fichier s'en va dès que Windows le lâche.
-pub fn tidy() {
-    if !installed() { return; }
+/// Nouvelle version à l'essai : son numéro et combien de fois elle a démarré. L'ancienne reste à côté jusqu'à `settled`.
+fn trial() -> PathBuf { dir().join("essai.txt") }
+/// Version qui n'a pas tenu : elle n'est plus reprise.
+fn refused() -> PathBuf { dir().join("refusee.txt") }
+fn on_trial() -> Option<(String, u32)> { let s = std::fs::read_to_string(trial()).ok()?; let (v, n) = s.trim().split_once(' ')?; Some((v.into(), n.parse().ok()?)) }
+/// Arrêt brutal d'une version à l'essai : elle a droit à un autre départ, puis l'ancienne revient.
+pub fn retry() { if installed() && on_trial().is_some() { let _ = after(&exe()); } }
+/// Au démarrage. Vrai : la version à l'essai s'est arrêtée deux fois, l'ancienne reprend sa place ; celle-ci doit se fermer.
+pub fn begin() -> bool {
+    if !installed() { return false; }
     register();
-    let old = dir().join("ancien.exe");
-    std::thread::spawn(move || for _ in 0..120 { if !old.exists() || std::fs::remove_file(&old).is_ok() { return; } std::thread::sleep(std::time::Duration::from_secs(1)); });
+    let (old, bad) = (dir().join("ancien.exe"), dir().join("ratee.exe"));
+    let Some((v, n)) = on_trial() else { clear(); return false };
+    if n < 2 || !old.exists() { let _ = std::fs::write(trial(), format!("{v} {}", n + 1)); return false; }
+    let _ = std::fs::remove_file(&bad);
+    if std::fs::rename(exe(), &bad).is_err() { return false; }
+    if std::fs::rename(&old, exe()).is_err() { let _ = std::fs::rename(&bad, exe()); return false; }
+    let _ = std::fs::write(refused(), &v);
+    let _ = std::fs::remove_file(trial());
+    super::log(&format!("la version {v} ne tient pas : retour à la précédente"));
+    after(&exe()).is_ok()
+}
+/// La version tient depuis deux minutes : l'ancienne s'en va.
+pub fn settled() { if installed() && on_trial().is_some() { let _ = std::fs::remove_file(trial()); clear(); } }
+/// Efface les anciens fichiers dès que Windows les lâche.
+fn clear() {
+    std::thread::spawn(|| for _ in 0..120 {
+        if ["ancien.exe", "ratee.exe"].map(|n| dir().join(n)).iter().all(|f| !f.exists() || std::fs::remove_file(f).is_ok()) { return; }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    });
 }
 #[cfg(test)]
 mod tests {
@@ -132,8 +155,9 @@ mod tests {
         assert!(l.windows(2).all(|w| w[0] < w[1]) && rank("2.0").is_none() && rank("n'importe").is_none());
         let r = |v: &str, d: Value| json!({ "tag_name": v, "draft": false, "assets": [{ "name": "AyBar-2.exe", "browser_download_url": v, "digest": d }] });
         let l = json!([r("v2.0.0-alpha.6", json!("sha256:AB")), r("v2.0.0-alpha.12", json!("sha256:CD")), r("v3.0.0", json!(null))]);
-        assert_eq!(newest(&l, "2.0.0-alpha.5"), Some(("2.0.0-alpha.12".into(), "v2.0.0-alpha.12".into(), "cd".into())), "sans empreinte : ignorée");
-        assert_eq!(newest(&l, "2.0.0"), None);
+        assert_eq!(newest(&l, "2.0.0-alpha.5", ""), Some(("2.0.0-alpha.12".into(), "v2.0.0-alpha.12".into(), "cd".into())), "sans empreinte : ignorée");
+        assert_eq!(newest(&l, "2.0.0-alpha.5", "2.0.0-alpha.12").map(|x| x.0).as_deref(), Some("2.0.0-alpha.6"), "version refusée : passée");
+        assert_eq!(newest(&l, "2.0.0", ""), None);
         assert_eq!(sha256(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
 }

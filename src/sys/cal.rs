@@ -48,11 +48,11 @@ fn server(name: &str) -> String { std::env::var("AYBAR_ICLOUD").unwrap_or_else(|
 /// Agenda de ce PC : (adresse, texte iCal), dans `agenda.json`.
 const HERE: &str = "pc:";
 fn file() -> std::path::PathBuf { config::dir().join("agenda.json") }
-fn here() -> Vec<(String, String)> { config::read(&file()).unwrap_or_default() }
+fn here() -> Vec<(String, String)> { config::recover(&file()).unwrap_or_default() }
 pub fn keep(l: &[(String, String)]) { config::write(&file(), &l); }
 /// Les anniversaires des contacts, montrés comme un calendrier.
 pub const BIRTHS: &str = "contacts:";
-fn b64(b: &[u8]) -> String {
+pub fn b64(b: &[u8]) -> String {
     const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     b.chunks(3).flat_map(|c| { let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32; (0..4).map(move |i| if i > c.len() { '=' } else { T[(n >> (18 - 6 * i) & 63) as usize] as char }) }).collect()
 }

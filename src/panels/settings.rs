@@ -3,6 +3,8 @@ use super::*;
 use crate::core::config::TILES;
 use crate::core::news::{Version, NEWS};
 
+/// Tuiles qui ne servent que si on les ouvre : les autres sont utiles rien qu'à les regarder.
+pub const WAITING: [&str; 7] = ["timer", "todos", "deck", "notes", "clip", "tidy", "lueur"];
 /// Premier lancement : ce qui a été repris, ce qu'il reste à relier.
 pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
@@ -34,34 +36,42 @@ pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
         if l.is_empty() { l.push("Clic droit sur une app pour la garder dans la barre".into()); }
         ui.text(&l.join(", "), r(b.x + S4, b.y + 34., b.w - 2. * S4, 20.), Font::Text, 12.5, t.muted);
         y += 66. + S4;
-        y = ui.section(c.x, y, c.w, "Tu veux aussi ?");
-        let b = r(c.x, y, c.w, 3. * 50.);
-        ui.card(b);
-        for (i, (id, name, help)) in [("ai", "Limites de Claude", "Session et semaine, si tu utilises Claude"), ("foot", "Foot", "Prochain match et score en direct de ton équipe"), ("lueur", "Couleur des LED", "Clavier, souris, manette, avec Lueur")].into_iter().enumerate() {
-            let k = r(b.x, b.y + i as f32 * 50., b.w, 50.);
-            if i > 0 { ui.filet(k.x + S4, k.y, k.w - 2. * S4); }
-            let on = !a.arranging && g.uses(id);
-            let k = ui.setting(k, name, help, 40.);
-            ui.toggle(k.right(), k.cy(), on, id, if a.arranging { Act::None } else { Act::Want(id.into()) });
+        y = ui.section(c.x, y, c.w, "Tu fais quoi sur ton PC ?");
+        let mut l = vec![("jeux", ic::GAME_CONTROLLER, "Je joue", "Processeur, mémoire"), ("travail", ic::GRADUATION_CAP, "Cours ou travail", "Tâches, notes, minuteur"), ("foot", ic::SOCCER_BALL, "Je suis le foot", "Le score de ton équipe"), ("ai", ic::CLAUDE_LOGO, "J'utilise Claude", "Ce qu'il te reste"), ("lueur", ic::LIGHTBULB, "J'ai des LED", "Clavier, souris, manette")];
+        if !a.ids.1.is_empty() { l.insert(1, ("twitch", ic::TWITCH_LOGO, "Je regarde Twitch", "Qui est en direct")); }
+        let (w, h) = ((c.w - S2) / 2., 54.);
+        for (i, (id, icon, name, help)) in l.iter().enumerate() {
+            let b = r(c.x + (i % 2) as f32 * (w + S2), y + (i / 2) as f32 * (h + S2), w, h);
+            let on = !a.arranging && crate::core::setup::group(id).iter().any(|t| g.uses(t));
+            let v = ui.ease(key(id, 90), if on { 1. } else { 0. });
+            ui.card(b);
+            ui.c.rect(b, R_CARD, t.accent_soft.a(v));
+            ui.c.stroke(b, R_CARD, t.line.mix(t.accent, v), 1. + 0.6 * v);
+            ui.c.icon(*icon, b.x + 26., b.cy(), 22., if on { t.accent_ink } else { t.muted });
+            ui.text(name, r(b.x + 50., b.y + 8., b.w - 56., 20.), Font::Strong, 13.5, t.ink);
+            ui.text(help, r(b.x + 50., b.y + 28., b.w - 56., 17.), Font::Text, 12., t.muted);
+            ui.hit(b, if a.arranging { Act::None } else { Act::Want(id.to_string()) });
         }
-        y = b.bottom() + S4;
+        y += l.len().div_ceil(2) as f32 * (h + S2) - S2 + S4;
     }
     y = ui.section(c.x, y, c.w, "À toi de voir");
-    let discord = g.uses("discord");
     let keep = !a.installed;
-    let b = r(c.x, y, c.w, 60. * (2 + discord as usize + keep as usize) as f32);
+    // seulement ce qui va avec les réponses du dessus
+    let mut links = vec![];
+    if g.uses("discord") { links.push(("Vocal Discord", "Micro, casque et personnes du salon", !matches!(a.voice.status, crate::sys::discord::Status::Off), Panel::Discord)); }
+    if g.uses("twitch") { links.push(("Twitch", "Tes chaînes en direct", a.twitch.status == crate::sys::twitch::Status::Ready, Panel::Twitch)); }
+    if g.from_v1 { links.push(("Calendrier iCloud", "Tes rendez-vous dans l'horloge", !a.cal.user.is_empty(), Panel::Calendars)); }
+    let b = r(c.x, y, c.w, 60. * (1 + links.len() + keep as usize) as f32);
     ui.card(b);
     let row = |i: usize| r(b.x, b.y + i as f32 * 60., b.w, 60.);
     let k = ui.setting(row(0), "Remplacer la barre de Windows", if a.v1 { "Quitte d'abord AyBar 1" } else { "Elle revient dès que tu quittes AyBar" }, 40.);
     ui.toggle(k.right(), k.cy(), g.replace, "replace", Act::Set("replace", if g.replace { "non" } else { "oui" }.into()));
-    let mut link = |i: usize, name: &str, help: &str, ok: bool, to: Panel| {
-        ui.filet(b.x + S4, row(i).y, b.w - 2. * S4);
-        let k = ui.setting(row(i), name, help, 100.);
+    let last = links.len() + 1;
+    for (i, (name, help, ok, to)) in links.into_iter().enumerate() {
+        ui.filet(b.x + S4, row(i + 1).y, b.w - 2. * S4);
+        let k = ui.setting(row(i + 1), name, help, 100.);
         if ok { ui.c.text("Relié", r(k.x, k.y, k.w, k.h), Font::Strong, 13., t.mint, Al::R); } else { ui.button(r(k.x, k.cy() - 17., k.w, 34.), "Relier", None, Kind::Soft, Act::Open(to)); }
-    };
-    link(1, "Calendrier iCloud", "Tes rendez-vous dans l'horloge", !a.cal.user.is_empty(), Panel::Calendars);
-    let mut last = 2;
-    if discord { last += 1; link(2, "Vocal Discord", "Micro, casque et personnes du salon", !matches!(a.voice.status, crate::sys::discord::Status::Off), Panel::Discord); }
+    }
     if keep {
         ui.filet(b.x + S4, row(last).y, b.w - 2. * S4);
         let k = ui.setting(row(last), "Garder AyBar", if a.update.is_empty() { "Installé, à jour et lancé avec Windows" } else { &a.update }, 100.);
@@ -187,7 +197,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
     let on = |v: bool| if v { "non" } else { "oui" }.to_string();
     match a.tab {
         0 => {
-            let b = card(ui, y, 6);
+            let b = card(ui, y, 8);
             let k = ui.setting(row(b, 0), "Thème", "Auto suit Windows", 270.);
             const M: [&str; 3] = ["auto", "clair", "sombre"];
             ui.segments(r(k.x, k.cy() - 18., k.w, 36.), "mode", &[("Auto", Some(ic::CIRCLE_HALF)), ("Clair", Some(ic::SUN)), ("Sombre", Some(ic::MOON))], pos(&M, &g.mode), |i| Act::Set("mode", M[i].into()));
@@ -212,6 +222,10 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.segments(r(k.x, k.cy() - 18., k.w, 36.), "top", &[("En bas", None), ("En haut", None)], g.top as usize, |i| Act::Set("top", if i == 1 { "oui" } else { "non" }.into()));
             let k = ui.setting(row(b, 5), "Secondes à l'horloge", "", 40.);
             ui.toggle(k.right(), k.cy(), g.seconds, "seconds", Act::Set("seconds", on(g.seconds)));
+            let k = ui.setting(row(b, 6), "Résumé du matin", "Agenda, tâches et matchs du jour, une seule fois", 40.);
+            ui.toggle(k.right(), k.cy(), g.morning, "morning", Act::Set("morning", on(g.morning)));
+            let k = ui.setting(row(b, 7), "Invisible en direct", if a.streaming && g.stream { "En ce moment : tes spectateurs ne voient pas AyBar" } else { "Avec OBS ouvert, tes spectateurs ne voient pas AyBar" }, 40.);
+            ui.toggle(k.right(), k.cy(), g.stream, "stream", Act::Set("stream", on(g.stream)));
             b.bottom() + P
         }
         1 => {
@@ -268,6 +282,8 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
                         continue;
                     };
                     let (id, name, help) = TILES[*i];
+                    let idle = *g < 3 && WAITING.contains(&id) && a.cfg.used.get(id).is_some_and(|u| a.unix - u > 21 * 86400);
+                    let help = if idle { "Pas ouverte depuis trois semaines" } else { help };
                     // la ligne glisse vers sa place ; la zone sensible y est déjà
                     let k = r(c.x, y0 + dy, c.w - 6., ROW);
                     let slide = ui.spring(key(id, 71), dy, 26., 0.) - dy;
@@ -322,7 +338,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.text("Donne ta barre à un ami, sans tes comptes", r(c.x + 2., y, c.w - 180., 36.), Font::Text, 12.5, t.muted);
             ui.button(r(c.right() - 170., y, 170., 36.), "Partager ma barre", Some(ic::EXPORT), Kind::Ghost, Act::ShareBar);
             y += 36. + S2;
-            ui.text(a.saved.as_deref().unwrap_or("Sauvegarde : réglages, tâches et réveils"), r(c.x + 2., y, c.w - 270., 36.), Font::Text, 12.5, if a.saved.is_some() { t.accent_ink } else { t.muted });
+            ui.text(a.saved.as_deref().unwrap_or("Une copie est gardée chaque jour sur ce PC"), r(c.x + 2., y, c.w - 270., 36.), Font::Text, 12.5, if a.saved.is_some() { t.accent_ink } else { t.muted });
             ui.button(r(c.right() - 130. - S2 - 130., y, 130., 36.), "Reprendre", Some(ic::UPLOAD_SIMPLE), Kind::Ghost, Act::Import);
             ui.button(r(c.right() - 130., y, 130., 36.), "Enregistrer", Some(ic::DOWNLOAD_SIMPLE), Kind::Ghost, Act::Export);
             y + 36. + P

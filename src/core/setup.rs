@@ -83,12 +83,14 @@ pub fn arrange(apps: &[Found], bar: &[Found], web: &str) -> Vec<Pin> {
     loose
 }
 /// Les barres conseillées, toutes tuiles comprises. Un seul écran : tout est sur la même.
-const ONE: &str = "start apps | monitor ai media todos foot timer time discord deck clip | lueur notes system sound clock";
-const MAIN: &str = "start apps | media todos foot discord deck | lueur notes sound system clock";
-const OTHER: &str = "start apps | monitor ai timer time discord deck clip | sound system clock";
-const BOTH: &str = "start apps | monitor ai media todos timer time discord deck clip | lueur notes system sound clock";
+const ONE: &str = "start apps | monitor ai media todos foot twitch timer time discord deck clip | lueur notes system sound clock";
+const MAIN: &str = "start apps | media todos foot twitch discord deck | lueur notes sound system clock";
+const OTHER: &str = "start apps | monitor ai twitch timer time discord deck clip | sound system clock";
+const BOTH: &str = "start apps | monitor ai media todos twitch timer time discord deck clip | lueur notes system sound clock";
 /// Proposées à l'accueil : tout le monde n'en veut pas.
-pub const ASKED: [&str; 3] = ["ai", "foot", "lueur"];
+pub const ASKED: [&str; 4] = ["ai", "foot", "twitch", "lueur"];
+/// « Tu fais quoi sur ton PC ? » : chaque réponse montre ou retire ces tuiles.
+pub fn group(id: &str) -> &[&str] { match id { "jeux" => &["monitor"], "travail" => &["todos", "notes", "timer", "clip"], "ai" => &["ai"], "foot" => &["foot"], "twitch" => &["twitch"], "lueur" => &["lueur"], _ => &[] } }
 /// `keep` : tuiles de `ASKED` déjà choisies.
 pub fn tiles(c: &mut Config, has: Has, keep: &[&str]) {
     let list = |s: &str| s.split(' ').filter(|t| if *t == "discord" { has.discord } else { !ASKED.contains(t) || keep.contains(t) }).map(String::from).collect::<Vec<_>>();
@@ -102,9 +104,9 @@ pub fn tiles(c: &mut Config, has: Has, keep: &[&str]) {
     c.gauges = Some([(String::new(), if several { on(&["cpu", "ram"]) } else { all.clone() }), ("*".into(), all.clone()), (relay, all)].into());
     (c.large, c.bar_decks, c.relay, c.seconds) = (None, None, Some(true), true);
 }
-/// Ajoute ou retire une tuile de `ASKED` sur toutes les barres, à sa place conseillée.
-pub fn want(c: &mut Config, id: &str, on: bool) {
-    let main = if c.tiles.iter().any(|t| t == "monitor") { ONE } else { MAIN };
+/// Ajoute ou retire une tuile sur toutes les barres, à sa place conseillée.
+pub fn want(c: &mut Config, id: &str, on: bool, several: bool) {
+    let main = if several { MAIN } else { ONE };
     let relay = c.bars.get_mut(&place_key(RELAY));
     for (l, order) in [(&mut c.tiles, main), (&mut c.second, OTHER)].into_iter().chain(relay.map(|l| (l, BOTH))) {
         l.retain(|t| t != id);
@@ -149,11 +151,15 @@ mod tests {
         assert_eq!((c.tiles.join(" ").as_str(), c.tiles_at((-1920, 0)).join(" ").as_str()), ("start apps | media todos discord deck | notes sound system clock", "start apps | monitor timer time discord deck clip | sound system clock"));
         // fenêtre agrandie : l'autre écran garde sa barre ; ses réglages ne sont pas ceux du principal
         assert_eq!((c.shown_at((-1920, 0), true), c.small_at((-1920, 0)), c.gauges_at((-1920, 0)).len()), (&c.second, &["todos".to_string()][..], 4));
-        for id in ASKED { want(&mut c, id, true); }
+        for id in ASKED { want(&mut c, id, true, true); }
         let same = |c: &Config| (c.tiles.join(" "), c.second.join(" "), c.relay_tiles((-1920, 0)).join(" "));
         assert_eq!(same(&c), (MAIN.into(), OTHER.into(), BOTH.into()));
-        want(&mut c, "foot", false);
+        want(&mut c, "foot", false, true);
         assert!(!c.uses("foot") && c.uses("ai"));
+        // « cours ou travail » retiré puis remis : chaque tuile retrouve sa place, et le principal ne reçoit pas celles de l'autre écran
+        let was = same(&c);
+        for on in [false, true] { for id in group("travail") { want(&mut c, id, on, true); } }
+        assert_eq!(same(&c), was);
         tiles(&mut c, Has { discord: false, screens: 1 }, &["ai"]);
         assert_eq!(c.tiles.join(" "), "start apps | monitor ai media todos timer time deck clip | notes system sound clock");
         c.follow_main((-1920, 0));

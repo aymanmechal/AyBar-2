@@ -1,5 +1,5 @@
 //! Fils de fond. Tout ce qui peut attendre (disque, réseau, son, lecteurs) se passe ici ; l'interface reçoit des `Msg`.
-use super::{ai, apps, cal, devices, discord, foot, lueur, audio::Sound, clip, files, media, net, notes, stats, wall, weather};
+use super::{ai, apps, cal, devices, discord, foot, lueur, twitch, audio::Sound, clip, files, media, net, notes, stats, wall, weather};
 use crate::{app::*, core::{config::{City, Claude, Playlist}, pods::Pods, foot::{Follow, Team}}, ui::C};
 use std::sync::mpsc::*;
 use std::time::{Duration, Instant};
@@ -25,7 +25,8 @@ pub enum Msg {
     Audio(Audio), Media(Option<Media>), Art(Option<Px>), Net(Net), Cpu(f32), Ram(f64, f64), Disks(Vec<(String, f64, f64)>), Procs(Vec<Proc>), Battery(Option<(u8, bool)>),
     City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), /// Recherche, fichiers trouvés, et si Everything prépare encore sa liste.
     Files(String, Option<Vec<files::File>>, bool), Tray(Vec<(String, String, Option<Px>)>), Badge(isize, Option<Px>),
-    Cal(cal::State), Voice(discord::State), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Playlist(Playlist), Speed(super::speed::Event), Bt(Vec<super::bt::Device>), Ear([bool; 2]), Chat(super::claude::Event), Login(bool), Backup(super::backup::Event), Update(Result<Option<String>, String>), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
+    Cal(cal::State), Voice(discord::State), Twitch(twitch::State), /// Un logiciel de direct est lancé.
+    Streaming(bool), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Playlist(Playlist), Speed(super::speed::Event), Bt(Vec<super::bt::Device>), Ear([bool; 2]), Chat(super::claude::Event), Login(bool), Backup(super::backup::Event), Update(Result<Option<String>, String>), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
 }
 /// Demandes au fil « système ».
 pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), /// Volume de ce qui joue : lecteur, et de combien.
@@ -37,7 +38,7 @@ pub struct Watch { pub mix: bool, pub net: bool, pub procs: bool, pub gpu: bool,
 pub enum Slow { Weather(Option<City>, String), Ai(Vec<Claude>), Wall }
 pub enum Match { Follow(Vec<Team>), Find(String) }
 
-pub struct Work { pub ask: Sender<Ask>, pub icons: Sender<Option<String>>, pub slow: Sender<Slow>, pub files: Sender<String>, pub lueur: Sender<Option<lueur::Cmd>>, pub foot: Sender<Match>, pub cal: Sender<cal::Ask>, pub voice: Sender<discord::Ask>, pub notes: Sender<notes::Ask>, pub light: Sender<devices::Light>, pub rx: Receiver<Msg>, out: Out }
+pub struct Work { pub ask: Sender<Ask>, pub icons: Sender<Option<String>>, pub slow: Sender<Slow>, pub files: Sender<String>, pub lueur: Sender<Option<lueur::Cmd>>, pub foot: Sender<Match>, pub cal: Sender<cal::Ask>, pub voice: Sender<discord::Ask>, pub twitch: Sender<twitch::Ask>, pub notes: Sender<notes::Ask>, pub light: Sender<devices::Light>, pub rx: Receiver<Msg>, out: Out }
 
 #[derive(Clone)]
 struct Out { tx: Sender<Msg>, h: isize }
@@ -83,6 +84,8 @@ pub fn login(w: &Work, who: std::path::PathBuf) { let o = w.out.clone(); thread(
 pub fn wake(w: &Work, who: Vec<std::path::PathBuf>, all: Vec<Claude>) { let o = w.out.clone(); thread(move || { for d in &who { let ok = super::claude::wake(d); super::log(if ok { "Claude : session relancée" } else { "Claude : session pas relancée" }); } o.send(Msg::Ai(ai::load(&all, true))); }); }
 /// Les fenêtres de fichiers de Windows bloquent leur fil.
 pub fn backup(w: &Work, d: super::backup::Do) { let o = w.out.clone(); let _ = std::thread::Builder::new().spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); } if let Some(e) = super::backup::run(d) { o.send(Msg::Backup(e)); } }); }
+/// Copie du jour des réglages, tâches, réveils et notes.
+pub fn copies(d: crate::core::time::Day) { thread(move || crate::core::config::keep_copies(&crate::core::config::dir(), &format!("{:04}-{:02}-{:02}", d.y, d.m, d.d))); }
 /// Cherche une nouvelle version et la met en place.
 pub fn update(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Update(super::install::update()))); }
 /// Installe Everything, ou le lance.
@@ -174,6 +177,9 @@ pub fn start(h: isize) -> Work {
     let (voice, voice_rx) = channel();
     let o = out.clone();
     thread(move || discord::run(voice_rx, move |m| o.send(match m { discord::Out::State(s) => Msg::Voice(s), discord::Out::Face(k, p) => Msg::Crest(k, p) })));
+    let (twitch_tx, twitch_rx) = channel();
+    let o = out.clone();
+    thread(move || twitch::run(crate::core::ids::ids().1, twitch_rx, move |m| o.send(match m { twitch::Out::State(s) => Msg::Twitch(s), twitch::Out::Face(k, p) => Msg::Crest(k, p) })));
     let (notes_tx, notes_rx) = channel();
     let o = out.clone();
     thread(move || notes::run(notes_rx, move |m| o.send(Msg::Notes(m))));
@@ -195,7 +201,7 @@ pub fn start(h: isize) -> Work {
             }
         }
     });
-    Work { ask, icons, slow, files: files_tx, lueur: lueur_tx, foot: foot_tx, cal: cal_tx, voice, notes: notes_tx, light, rx, out }
+    Work { ask, icons, slow, files: files_tx, lueur: lueur_tx, foot: foot_tx, cal: cal_tx, voice, twitch: twitch_tx, notes: notes_tx, light, rx, out }
 }
 
 /// N'envoie une valeur que si elle a changé.
@@ -211,6 +217,7 @@ fn system(rx: Receiver<Ask>, o: Out) {
     let mut n = 0u32;
     let mut gpu: Option<devices::GpuMeter> = None;
     let mut next = Instant::now();
+    let (mut live, mut live_at) = (Some(false), Instant::now());
     loop {
         let wait = next.saturating_duration_since(Instant::now());
         match rx.recv_timeout(wait) {
@@ -238,6 +245,8 @@ fn system(rx: Receiver<Ask>, o: Out) {
             Err(RecvTimeoutError::Timeout) => {}
         }
         next = Instant::now() + Duration::from_millis(1000);
+        // même barre cachée : un direct commence souvent par un jeu
+        if live_at <= Instant::now() { live_at = Instant::now() + Duration::from_secs(5); if let Some(x) = diff(&mut live, stats::names().iter().any(|n| crate::core::light::streams(n))) { o.send(Msg::Streaming(x)); } }
         if w.calm { continue; } // barre cachée (jeu en plein écran) : rien à lire
         if let Some(s) = &snd { if let Some(a) = diff(&mut la, s.read(w.mix)) { o.send(Msg::Audio(a)); } }
         if let Some(p) = &mut player {

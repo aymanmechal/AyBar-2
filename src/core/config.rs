@@ -14,13 +14,14 @@ pub enum Pin { App(PinApp), Folder(Folder) }
 pub struct Folder { pub id: String, pub name: String, #[serde(default)] pub color: String, #[serde(default)] pub apps: Vec<Pin> }
 
 /// Tuiles de la barre, dans l'ordre. Les autres fonctions vivent dans un panneau (voir docs/WIDGETS.md).
-pub const TILES: [(&str, &str, &str); 19] = [
+pub const TILES: [(&str, &str, &str); 20] = [
     ("start", "Démarrer", "Apps, recherche, calculs, fichiers"),
     ("apps", "Apps", "Tes apps, tes dossiers et les fenêtres ouvertes"),
     ("media", "Musique", "Ce qui joue, tes playlists Spotify"),
     ("timer", "Minuteur", "Minuteur, chronomètre, Focus, réveils"),
     ("todos", "Tâches", "La prochaine à cocher, et les rappels"),
     ("foot", "Foot", "Prochain match, score en direct, classement"),
+    ("twitch", "Twitch", "Tes chaînes en direct, et une alerte au début"),
     ("deck", "Raccourcis", "Tes boutons : apps, liens, touches, commandes"),
     ("notes", "Notes", "Un pense-bête tout de suite, et tes notes"),
     ("ai", "Limites d'IA", "Ce qu'il te reste sur Claude"),
@@ -67,10 +68,10 @@ pub fn place(l: &mut Vec<String>, id: &str, block: usize, at: usize) {
 }
 
 /// Tuiles qui existent en grand et en icône seule.
-pub const SIZED: [&str; 8] = ["media", "timer", "todos", "foot", "ai", "monitor", "discord", "time"];
+pub const SIZED: [&str; 9] = ["media", "timer", "todos", "foot", "twitch", "ai", "monitor", "discord", "time"];
 
 /// Absentes d'une barre neuve : utiles seulement à certains.
-pub const OPTIONAL: [&str; 8] = ["tidy", "clip", "notes", "time", "foot", "deck", "discord", "lueur"];
+pub const OPTIONAL: [&str; 9] = ["tidy", "clip", "notes", "time", "foot", "twitch", "deck", "discord", "lueur"];
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -177,6 +178,15 @@ pub struct Config {
     pub tidy_at: i64,
     /// Résumé en quittant un jeu.
     pub recap: bool,
+    /// Résumé du matin, et le jour où il a été montré.
+    pub morning: bool,
+    pub morning_at: String,
+    /// AyBar n'apparaît pas à l'image pendant un direct (OBS et autres).
+    pub stream: bool,
+    /// Twitch : chaînes qui préviennent quand elles commencent.
+    pub twitch: Vec<String>,
+    /// Dernière fois que chaque tuile à ouvrir a servi (secondes Unix). Reste sur ce PC.
+    pub used: BTreeMap<String, i64>,
     pub from_v1: bool,
     /// Épingles de la barre de Windows reprises : AyBar 1 les montrait sans les noter dans ses réglages.
     pub bar_pins: bool,
@@ -198,7 +208,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            tidy_auto: false, tidy_at: 0, playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            tidy_auto: false, tidy_at: 0, playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, morning: true, morning_at: String::new(), stream: true, twitch: vec![], used: Default::default(), pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
@@ -342,6 +352,30 @@ pub fn find<'a>(l: &'a mut [Pin], id: &str) -> Option<&'a mut Folder> {
 
 pub fn dir() -> PathBuf { std::env::var_os("AYBAR_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar 2")) }
 pub fn read<T: serde::de::DeserializeOwned>(p: &Path) -> Option<T> { serde_json::from_slice(&std::fs::read(p).ok()?).ok() }
+/// Fichiers à ne jamais perdre : copiés une fois par jour dans `copies`, sept jours gardés.
+pub const KEPT: [&str; 6] = ["reglages.json", "taches.json", "reveils.json", "agenda.json", "pense-bete.json", "temps.json"];
+fn copies(dir: &Path) -> Vec<PathBuf> {
+    let mut l: Vec<PathBuf> = std::fs::read_dir(dir.join("copies")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    l.sort();
+    l
+}
+/// `day` : « 2026-12-29 ». Un fichier illisible n'est pas copié.
+pub fn keep_copies(dir: &Path, day: &str) {
+    let to = dir.join("copies").join(day);
+    if to.exists() || std::fs::create_dir_all(&to).is_err() { return; }
+    for n in KEPT { if read::<Value>(&dir.join(n)).is_some() { let _ = std::fs::copy(dir.join(n), to.join(n)); } }
+    let l = copies(dir);
+    for d in &l[..l.len().saturating_sub(7)] { let _ = std::fs::remove_dir_all(d); }
+}
+/// Comme `read`, mais un fichier illisible est mis de côté, puis repris de la copie la plus récente qui se lit.
+pub fn recover<T: serde::de::DeserializeOwned>(p: &Path) -> Option<T> {
+    if let Some(v) = read(p) { return Some(v); }
+    if !p.exists() { return None; }
+    let _ = std::fs::copy(p, p.with_extension("illisible.json"));
+    let v = copies(p.parent()?).iter().rev().find_map(|d| read(&d.join(p.file_name()?)));
+    crate::sys::log(&format!("{} illisible : {}", p.display(), if v.is_some() { "repris de la dernière copie" } else { "mis de côté" }));
+    v
+}
 /// Écriture en deux temps : une coupure ne laisse jamais un fichier à moitié écrit.
 pub fn write<T: Serialize>(p: &Path, v: &T) {
     if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); }
@@ -351,7 +385,7 @@ pub fn write<T: Serialize>(p: &Path, v: &T) {
 pub fn load() -> Config {
     let p = dir().join("reglages.json");
     let v1 = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar").join("config.json");
-    if let Some(c) = read::<Config>(&p) {
+    if let Some(c) = recover::<Config>(&p) {
         let mut c = c.clean();
         if c.from_v1 && !c.bar_pins { bar_pins(&mut c, None, &read(&v1).unwrap_or_default()); write(&p, &c); }
         if c.from_v1 && c.small.is_none() { c.small = Some(small(&read(&v1).unwrap_or_default())); write(&p, &c); }
@@ -360,7 +394,6 @@ pub fn load() -> Config {
         if c.from_v1 && c.relay.is_none() { relay(&mut c, &read(&v1).unwrap_or_default(), &drives()); write(&p, &c); }
         return c;
     }
-    if p.exists() { let _ = std::fs::copy(&p, p.with_extension("illisible.json")); } // jamais écrasé sans copie
     let c = match read::<Value>(&v1) {
         Some(v) => { let mut c = import(&v); relay(&mut c, &v, &drives()); bar_pins(&mut c, Some(&v["pinOrder"]), &v); c }
         // rien à régler : AyBar prend la place de la barre de Windows, qui revient dès qu'il se ferme
@@ -507,6 +540,20 @@ fn claude(v: &Value) -> Vec<Claude> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn copies_du_jour() {
+        let d = std::env::temp_dir().join(format!("aybar-copies-{}", std::process::id()));
+        let f = d.join("taches.json");
+        for i in 1..=9 { write(&f, &vec![i]); keep_copies(&d, &format!("2026-12-{i:02}")); }
+        write(&f, &vec![99]);
+        keep_copies(&d, "2026-12-09");
+        assert_eq!((copies(&d).len(), recover::<Vec<i32>>(&f)), (7, Some(vec![99])));
+        std::fs::write(&f, "[1, 2").unwrap();
+        keep_copies(&d, "2026-12-10");
+        assert_eq!(recover::<Vec<i32>>(&f), Some(vec![9]), "la copie abîmée du 10 n'existe pas");
+        assert!(d.join("taches.illisible.json").exists() && recover::<Vec<i32>>(&d.join("absent.json")).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
     #[test]
     fn icons_only() {
         let v = serde_json::json!({ "iconWidgets": ["todos", "claude", "storage"], "iconWidgetsSecondary": ["weather", "todos"], "widgetsScreens": { "1920,0": [], "-1920,0": [] }, "iconWidgetsScreens": { "-1920,0": ["screentime", "timer"] } });

@@ -37,6 +37,7 @@ pub mod spotify;
 pub mod stats;
 pub mod tidy;
 pub mod tray;
+pub mod twitch;
 pub mod wall;
 pub mod weather;
 pub mod windows;

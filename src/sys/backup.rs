@@ -1,11 +1,11 @@
-//! Sauvegarde : réglages, tâches, réveils et agenda de ce PC dans un seul fichier. Jamais un mot de passe ni une connexion.
+//! Sauvegarde : réglages, tâches, réveils, agenda de ce PC, pense-bête et temps d'écran dans un seul fichier. Jamais un mot de passe ni une connexion.
 use crate::core::{config::{self, Config}, share::{self, Look}};
 use serde_json::{json, Value};
 use windows::core::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::{Common::COMDLG_FILTERSPEC, *};
 
-const FILES: [&str; 4] = ["reglages.json", "taches.json", "reveils.json", "agenda.json"];
+const FILES: [&str; 6] = config::KEPT;
 pub enum Event { Saved(String), /// Réglages, puis les autres fichiers, déjà vérifiés.
     Read(Box<Config>, Vec<(&'static str, Value)>), /// Barre partagée, et ses apps retrouvées ici.
     Look(Box<Look>, Vec<config::Pin>), Bad(String) }
@@ -31,7 +31,7 @@ fn unpack(v: &Value) -> Option<(Config, Vec<(&'static str, &Value)>)> {
     let f = v["aybar2"].as_str().and(v["fichiers"].as_object())?;
     let c: Config = serde_json::from_value(f.get(FILES[0])?.clone()).ok()?;
     let rest: Vec<_> = FILES[1..].iter().filter_map(|n| Some((*n, f.get(*n)?))).collect();
-    rest.iter().all(|x| x.1.is_array()).then_some((c.clean(), rest))
+    rest.iter().all(|x| match x.0 { "pense-bete.json" => x.1.is_string(), "temps.json" => x.1.is_object(), _ => x.1.is_array() }).then_some((c.clean(), rest))
 }
 pub fn run(d: Do) -> Option<Event> {
     match d {
@@ -55,9 +55,9 @@ mod tests {
     use super::*;
     #[test]
     fn verifie_avant() {
-        let ok = json!({ "aybar2": "2", "fichiers": { "reglages.json": { "size": "l" }, "taches.json": [] } });
+        let ok = json!({ "aybar2": "2", "fichiers": { "reglages.json": { "size": "l" }, "taches.json": [], "pense-bete.json": "x" } });
         let (c, rest) = unpack(&ok).unwrap();
-        assert_eq!((c.size.as_str(), rest.len()), ("l", 1));
+        assert_eq!((c.size.as_str(), rest.len()), ("l", 2));
         assert!(unpack(&json!({ "aybar2": "2", "fichiers": { "reglages.json": {}, "taches.json": 3 } })).is_none());
         assert!(unpack(&json!({ "widgets": [] })).is_none());
     }

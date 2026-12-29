@@ -344,7 +344,33 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.voice.status = crate::sys::discord::Status::Ready;
         a.voice.user = "Ayman".into();
         s.panel(&format!("{mode}-discord-seul"), &mut a, Panel::Discord, None);
+        a.ids = ("1".into(), "1".into());
+        a.voice = Default::default();
+        s.panel(&format!("{mode}-discord-un-clic"), &mut a, Panel::Discord, None);
         a.voice = v;
+        {
+            use crate::core::twitch::Live;
+            use crate::sys::twitch::{State, Status};
+            s.panel(&format!("{mode}-twitch-relier"), &mut a, Panel::Twitch, None);
+            a.twitch = State { status: Status::Code, code: "WDJBMJHT".into(), ..Default::default() };
+            s.panel(&format!("{mode}-twitch-code"), &mut a, Panel::Twitch, None);
+            let x = |id: &str, name: &str, game: &str, viewers, ago: i64| Live { id: id.into(), login: "x".into(), name: name.into(), game: game.into(), title: "Un titre".into(), viewers, since: a.unix - ago };
+            a.twitch = State { status: Status::Ready, user: "ayman".into(), read: true, live: vec![x("1", "LaPote", "League of Legends", 84, 1500), x("2", "UnGrosStreamerConnu", "Just Chatting", 12430, 11100), x("3", "Zenkai", "nanos world", 312, 7500)], ..Default::default() };
+            a.cfg.twitch = vec!["1".into()];
+            s.panel(&format!("{mode}-twitch"), &mut a, Panel::Twitch, None);
+            let l = ["start", "apps", "media", "twitch", "sound", "clock"].map(String::from);
+            s.bar_on(&format!("{mode}-barre-twitch"), &mut a, (1920., &l), false, None);
+            a.cfg.small = Some([(String::new(), vec!["twitch".to_string()])].into());
+            s.bar_on(&format!("{mode}-barre-twitch-petit"), &mut a, (900., &["start", "twitch", "sound", "clock"].map(String::from)), false, None);
+            a.cfg.small = None;
+            let (v1, tiles) = (std::mem::take(&mut a.cfg.from_v1), a.cfg.tiles.clone());
+            a.cfg.tiles.retain(|t| !["ai", "lueur", "foot"].contains(&t.as_str()));
+            s.panel(&format!("{mode}-accueil-neuf"), &mut a, Panel::Welcome, None);
+            (a.cfg.from_v1, a.cfg.tiles, a.twitch) = (v1, tiles, Default::default());
+            a.cfg.twitch.clear();
+            let it = |icon, l: &str| Item { icon, label: l.into(), act: if icon == ' ' { Act::None } else { Act::Close }, danger: false };
+            s.panel(&format!("{mode}-matin"), &mut a, Panel::Menu(vec![it(' ', "Aujourd'hui"), it(icons::CALENDAR_CHECK, "20:00 · Dîner chez Léa"), it(icons::CHECK_SQUARE, "Rendre le livre · en retard"), it(icons::SOCCER_BALL, "21:00 · Barcelone – Getafe"), it(icons::CLOUD_SUN, "Éclaircies, 3° à 9°")]), None);
+        }
         s.panel(&format!("{mode}-foot"), &mut a, Panel::Foot, None);
         s.panel(&format!("{mode}-lueur"), &mut a, Panel::Lueur, None);
         a.cfg.glow_simple = true;
@@ -408,7 +434,7 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.bar_on(&format!("{mode}-barre-relais"), &mut a, (1920., &t), false, None);
         a.cfg.second.clear();
         a.search.set("calc");
-        a.found = vec![Found::App { name: "Calculatrice".into(), path: "x:calc".into() }, Found::Calc("1\u{202f}250,5".into()), Found::File { name: "calcul loyer.xlsx".into(), dir: "C:\\Users\\ayman\\Documents".into(), folder: false }, Found::Ask("calc".into()), Found::Web("calc".into())];
+        a.found = vec![Found::App { name: "Calculatrice".into(), path: "x:calc".into() }, Found::Calc("1\u{202f}250,5".into()), Found::Note("x".into(), "Calcul du loyer".into()), Found::Place("Calendriers", Act::Close), Found::File { name: "calcul loyer.xlsx".into(), dir: "C:\\Users\\ayman\\Documents".into(), folder: false }, Found::Ask("calc".into()), Found::Web("calc".into())];
         s.panel(&format!("{mode}-recherche"), &mut a, Panel::Start, None);
         let it = |i, l: &str, act, danger| Item { icon: i, label: l.into(), act, danger };
         s.panel(&format!("{mode}-menu"), &mut a, Panel::Menu(vec![it(' ', "Discord", Act::None, false), it(icons::PLUS, "Nouvelle fenêtre", Act::Close, false), it(icons::PUSH_PIN, "Épingler à la barre", Act::Close, false), it(icons::FOLDER_SIMPLE, "Ranger dans JEUX", Act::Close, false), it(' ', "", Act::None, false), it(icons::X, "Fermer", Act::Close, true)]), None);

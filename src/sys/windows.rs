@@ -43,14 +43,14 @@ fn package(pid: u32) -> String {
         if r.is_ok() { text(&b) } else { String::new() }
     }
 }
+/// Fenêtre que Windows garde ouverte sans la montrer.
+unsafe fn cloaked(h: HWND) -> bool { let mut c = 0u32; let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut c as *mut _ as _, 4); c != 0 }
 unsafe fn real(h: HWND) -> bool {
     if !IsWindowVisible(h).as_bool() { return false; }
     let ex = WINDOW_EX_STYLE(GetWindowLongW(h, GWL_EXSTYLE) as u32);
     let app = ex.contains(WS_EX_APPWINDOW);
     if !app && (ex.contains(WS_EX_TOOLWINDOW) || ex.contains(WS_EX_NOACTIVATE) || GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid())) { return false; }
-    let mut cl = 0u32;
-    let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cl as *mut _ as _, 4);
-    cl == 0 && GetWindowTextLengthW(h) > 0 && !matches!(class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "Windows.UI.Core.CoreWindow")
+    !cloaked(h) && GetWindowTextLengthW(h) > 0 && !matches!(class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "Windows.UI.Core.CoreWindow")
 }
 pub fn list() -> Vec<Win> {
     thread_local!(static ID: RefCell<HashMap<isize, (String, String, String)>> = RefCell::default());
@@ -115,7 +115,7 @@ pub fn front_screen() -> isize { unsafe { MonitorFromWindow(GetForegroundWindow(
 pub fn fills(h: isize) -> Option<isize> {
     unsafe {
         let f = hw(h);
-        if f.is_invalid() || !IsWindowVisible(f).as_bool() || IsIconic(f).as_bool() { return None; }
+        if f.is_invalid() || !IsWindowVisible(f).as_bool() || IsIconic(f).as_bool() || cloaked(f) { return None; }
         let m = MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST);
         let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         let _ = GetMonitorInfoW(m, &mut mi);

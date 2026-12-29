@@ -26,7 +26,7 @@ impl Core {
     }
     pub(super) fn desk_start(&mut self) {
         let v1 = std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("AyBar").join("screentime.json");
-        self.a.usage = config::read(&usage_file()).or_else(|| Some(Usage::from_v1(&config::read(&v1)?, self.a.cfg.day_end))).unwrap_or_default();
+        self.a.usage = config::recover(&usage_file()).or_else(|| Some(Usage::from_v1(&config::read(&v1)?, self.a.cfg.day_end))).unwrap_or_default();
         // plan d'alimentation resté sur « Performances élevées » après un arrêt brutal
         if let Some(p) = self.a.cfg.plan.take() { devices::unboost(&p); self.save(); }
     }
@@ -51,7 +51,12 @@ impl Core {
         // l'écran principal est pris depuis trois secondes : les autres prennent le relais
         let main = self.a.screens.iter().find(|s| s.main).map(|s| s.mon);
         let on = self.desk.film.as_ref().is_some_and(|f| Some(f.mon) == main && f.at.elapsed() > Duration::from_secs(3));
-        if on != self.a.relaying { self.a.relaying = on; self.dirty(); }
+        if on != self.a.relaying {
+            let f = self.desk.film.as_ref().map(|f| format!("{} ({})", wins::exe_of(wins::pid(f.h)).rsplit('\\').next().unwrap_or(""), wins::class(wins::hw(f.h)))).unwrap_or_default();
+            crate::sys::log(&if on { format!("relais : {f} remplit l'écran principal") } else { "relais : fini".into() });
+            self.a.relaying = on;
+            self.dirty();
+        }
         self.veil();
         self.listen();
         if now >= self.desk.count_at { self.desk.count_at = now + Duration::from_secs(5); self.count(); }
@@ -82,6 +87,7 @@ impl Core {
         self.a.usage.add(self.a.now.day, self.a.now.min, self.a.cfg.day_end, &exe, 5);
         self.desk.counted = true;
     }
+    pub(super) fn usage_changed(&mut self) { self.desk.counted = true; self.save_usage(); }
     fn save_usage(&mut self) { if std::mem::take(&mut self.desk.counted) { config::write(&usage_file(), &self.a.usage); } self.desk.saved_at = Instant::now(); }
 
     /// Met les voiles d'accord avec le choix fait à la main et le film en cours.

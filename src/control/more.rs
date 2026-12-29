@@ -6,7 +6,7 @@ use crate::sys::{ai::unix, cal, discord, lueur, notes};
 
 /// Raccourci en cours : bouton, étape à faire et quand.
 pub struct Run { id: String, step: usize, at: Instant }
-pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: Instant, /// Prochain enregistrement de la note ; `busy` : un enregistrement est en cours.
+pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: Instant, twitch_at: Instant, /// Prochain enregistrement de la note ; `busy` : un enregistrement est en cours.
     note_at: Option<Instant>, /// Prochain enregistrement du pense-bête.
     postit_at: Option<Instant>, busy: bool, told: Vec<String>, /// Aube : ce que Lueur montre, et jusqu'à quand la garder après l'arrêt (secondes Unix).
     dawn: Option<(u32, f32)>, hold: i64, /// Réveil qui sonne, et rappel « dans 5 min ».
@@ -18,13 +18,15 @@ pub(super) fn speeds_file() -> std::path::PathBuf { config::dir().join("debits.j
 pub(super) fn postit_file() -> std::path::PathBuf { config::dir().join("pense-bete.json") }
 pub(super) fn alarms_file() -> std::path::PathBuf { config::dir().join("reveils.json") }
 fn shot(p: &Paint) -> Rc<Img> { Img::new(p.w as u32, p.h as u32, p.bgra()) }
-impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), note_at: None, postit_at: None, busy: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![], woke: vec![], stay: false, waker: None, ears: Default::default(), listen: None } } }
+impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), twitch_at: Instant::now(), note_at: None, postit_at: None, busy: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![], woke: vec![], stay: false, waker: None, ears: Default::default(), listen: None } } }
 
 impl Core {
     fn has(&self, t: &str) -> bool { self.a.cfg.uses(t) }
     pub(super) fn more_at(&self) -> Option<Instant> { [self.more.run.as_ref().map(|r| r.at), self.more.note_at.filter(|_| !self.more.busy), self.more.postit_at].into_iter().flatten().min() }
     pub(super) fn more_second(&mut self, now: Instant) {
         self.a.unix = unix();
+        // une tuile qui vient d'arriver compte à partir d'aujourd'hui, une tuile retirée est oubliée
+        for t in crate::panels::WAITING { if !self.has(t) { self.a.cfg.used.remove(t); } else if !self.a.cfg.used.contains_key(t) { self.a.cfg.used.insert(t.into(), self.a.unix); self.save(); } }
         self.hear();
         if self.has("lueur") && self.more.glow_at <= now {
             let open = self.pop.as_ref().is_some_and(|p| p.p == Panel::Lueur);
@@ -32,6 +34,7 @@ impl Core {
             let _ = self.work.lueur.send(None);
         }
         if self.has("foot") && self.more.foot_at <= now && !self.a.cfg.teams.is_empty() { self.foot_soon(60); }
+        if self.has("twitch") && self.more.twitch_at <= now && self.a.twitch.status == crate::sys::twitch::Status::Ready { self.more.twitch_at = now + Duration::from_secs(60); let _ = self.work.twitch.send(crate::sys::twitch::Ask::Read); }
         if self.more.cal_at <= now && self.has("clock") { self.cal_soon(300); }
         // rappel d'un événement : dix minutes avant, sauf choix contraire. Une journée entière compte à partir de 9 h.
         let n = self.a.now;
@@ -215,6 +218,10 @@ impl Core {
     pub(super) fn opened(&mut self, p: &Panel) {
         match p {
             Panel::Notes => self.all_my_notes(),
+            // la recherche y regarde aussi
+            Panel::Start => self.note(self.all_notes()),
+            Panel::Twitch => self.more.twitch_at = Instant::now(),
+            Panel::Discord => self.a.own_app = false,
             Panel::Tidy => self.tidy_look(),
             Panel::Big => self.big_look(),
             Panel::Sort => self.sort_look(),
@@ -476,6 +483,9 @@ impl Core {
                 self.a.voice.status = discord::Status::Connecting;
                 let _ = self.work.voice.send(discord::Ask::Login(i, s));
             }
+            Act::DiscordJoin => { self.a.voice.status = discord::Status::Connecting; let _ = self.work.voice.send(discord::Ask::Login(self.a.ids.0.clone(), String::new())); }
+            Act::DiscordOwn(on) => self.a.own_app = on,
+            a @ (Act::TwitchLogin | Act::TwitchLogout | Act::TwitchPage | Act::TwitchBell(_)) => self.twitch_act(a),
             Act::DiscordShow => {
                 self.close();
                 if let Some(w) = self.a.discord() { wins::show(w.hwnd); return; }

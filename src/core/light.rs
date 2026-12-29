@@ -31,6 +31,8 @@ const ADVISED: [&str; 26] = ["steam", "epicgames", "epic games", "eadesktop", "e
 /// Apps de fond qu'un jeu peut faire passer après lui : aucune ne joue de son ni ne parle au jeu.
 const ECO: [&str; 24] = ["onedrive.exe", "dropbox.exe", "googledrivefs.exe", "icloudservices.exe", "iclouddrive.exe", "epicgameslauncher.exe", "epicwebhelper.exe", "eadesktop.exe", "ealauncher.exe", "upc.exe", "ubisoftconnect.exe", "galaxyclient.exe", "galaxyclient helper.exe", "creative cloud.exe", "ccxprocess.exe", "coresync.exe", "adobecollabsync.exe", "googleupdate.exe", "updater.exe", "microsoftedgeupdate.exe", "phoneexperiencehost.exe", "widgets.exe", "skype.exe", "jusched.exe"];
 
+/// Logiciels de direct : tant qu'il y en a un, AyBar ne se montre pas à l'image.
+pub fn streams(exe: &str) -> bool { ["obs64.exe", "obs32.exe", "streamlabs obs.exe", "streamlabs desktop.exe", "xsplit.core.exe", "prismlivestudio.exe", "meld studio.exe", "twitchstudio.exe"].contains(&exe.to_lowercase().as_str()) }
 /// Un mot entier, ou le début d'un mot pour les noms longs.
 fn has(text: &str, word: &str) -> bool {
     text.match_indices(word).any(|(i, _)| {

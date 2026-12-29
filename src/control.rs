@@ -21,6 +21,7 @@ mod more;
 mod places;
 mod tidy;
 mod timer;
+mod twitch;
 
 struct Hover { bar: usize, act: Act, tip: String, x: i32, y: Option<(i32, i32)>, at: Instant }
 pub struct Core {
@@ -32,8 +33,16 @@ pub struct Core {
     brush: Option<R>, left: Option<Instant>,
     timer_end: Option<Instant>, ringing: Instant, ring_at: Option<Instant>, save_at: Option<Instant>, ai_at: Instant, wx_at: Instant, wall_at: Instant, wall_seen: Option<std::time::SystemTime>, update_at: Instant,
     taskbar: Option<u32>, try_only: bool, files: Vec<Found>, quit: bool, more: more::More, desk: desk::Desk, /// Fenêtres à mettre en place, et quand ; raccourcis pris ; carte : zone, départ, place d'avant, taille ou déplacement.
-    placing: Vec<(Instant, isize, crate::core::places::Place, bool)>, extra: tidy::Extra, hot: bool, map: Option<(R, (f32, f32), crate::core::places::Place, bool)>, every_at: Instant, every_once: bool,
+    placing: Vec<(Instant, isize, crate::core::places::Place, bool)>, extra: tidy::Extra, hot: bool, map: Option<(R, (f32, f32), crate::core::places::Place, bool)>, every_at: Instant, every_once: bool, /// La version a tenu assez longtemps.
+    settled: bool,
 }
+/// Réglages et panneaux qu'on trouve depuis Démarrer : nom, autres mots, où ça mène.
+const PLACES: [(&str, &str, Act); 13] = [
+    ("Couleur et thème d'AyBar", "sombre clair accent taille effets direct obs stream résumé matin", Act::Tab(0)), ("Tuiles de la barre", "widgets écran", Act::Tab(1)), ("Comportement de la barre", "démarrage mise à jour sauvegarde ville", Act::Tab(2)),
+    ("Pastilles de Discord", "notifications messages", Act::Open(Panel::DiscordSet)), ("Où s'ouvrent les apps", "fenêtres place écran", Act::Open(Panel::Places)), ("Alléger ce PC", "démarrage lent jeu", Act::Open(Panel::Lighten)),
+    ("Ménage", "ranger nettoyer corbeille", Act::Open(Panel::Tidy)), ("Luminosité des écrans", "cinéma", Act::Open(Panel::Screens)), ("Bluetooth", "casque manette", Act::Open(Panel::Bluetooth)),
+    ("Calendriers", "icloud agenda google", Act::Open(Panel::Calendars)), ("Twitch", "direct live stream chaînes", Act::Open(Panel::Twitch)), ("Presse-papiers", "copier coller historique", Act::Open(Panel::Clip)), ("Nouveautés d'AyBar", "version", Act::Open(Panel::News)),
+];
 fn todos_file() -> std::path::PathBuf { config::dir().join("taches.json") }
 
 /// Tuile de la barre sous ce clic.
@@ -41,7 +50,7 @@ fn tile_of(act: &Act) -> Option<&'static str> {
     Some(match act {
         Act::Media(_) => "media", Act::TimerToggle => "timer", Act::Todo(_) => "todos", Act::Voice(_) => "discord",
         Act::Open(p) => match p {
-            Panel::Media => "media", Panel::Timer => "timer", Panel::Todos => "todos", Panel::Foot => "foot", Panel::Ai => "ai", Panel::Monitor => "monitor", Panel::Discord => "discord", Panel::Time => "time",
+            Panel::Media => "media", Panel::Timer => "timer", Panel::Todos => "todos", Panel::Foot => "foot", Panel::Twitch => "twitch", Panel::Ai => "ai", Panel::Monitor => "monitor", Panel::Discord => "discord", Panel::Time => "time",
             Panel::Start => "start", Panel::Deck => "deck", Panel::Postit => "notes", Panel::Clip => "clip", Panel::Tidy => "tidy", Panel::Lueur => "lueur", Panel::Sound => "sound", Panel::System => "system", Panel::Agenda => "clock", _ => return None,
         },
         _ => return None,
@@ -57,7 +66,7 @@ impl Core {
             shell::set_login(a.cfg.login);
             config::write(&config::dir().join("reglages.json"), &a.cfg);
         }
-        a.todos = config::read(&todos_file()).unwrap_or_else(|| {
+        a.todos = config::recover(&todos_file()).unwrap_or_else(|| {
             crate::core::v1::stored("todos").map(|v| crate::core::v1::todos(&v)).unwrap_or_default().into_iter().enumerate().map(|(i, (text, due, min))| Todo { id: i as u64 + 1, text, due, min, done: false, rung: false, on: None, prio: 0, every: String::new() }).collect()
         });
         // textes épinglés d'AyBar 1
@@ -65,8 +74,8 @@ impl Core {
             let l = if a.cfg.from_v1 { crate::core::v1::stored("snippets") } else { None };
             a.cfg.clips = Some(l.as_ref().and_then(|v| v.as_array()).into_iter().flatten().filter_map(|x| x.as_str().or(x["text"].as_str()).filter(|s| !s.trim().is_empty()).map(String::from)).collect());
         }
-        a.postit.set(&config::read::<String>(&more::postit_file()).unwrap_or_default());
-        a.alarms = config::read(&more::alarms_file()).unwrap_or_else(|| crate::core::v1::stored("reveils").map(|v| crate::core::alarm::from_v1(&v)).unwrap_or_default());
+        a.postit.set(&config::recover::<String>(&more::postit_file()).unwrap_or_default());
+        a.alarms = config::recover(&more::alarms_file()).unwrap_or_else(|| crate::core::v1::stored("reveils").map(|v| crate::core::alarm::from_v1(&v)).unwrap_or_default());
         a.speeds = config::read(&more::speeds_file()).or_else(|| crate::core::v1::stored("speedtests").and_then(|v| serde_json::from_value(v).ok())).unwrap_or_default();
         a.speeds.sort_by_key(|s| s.at);
         a.cfg.names = std::mem::take(&mut a.cfg.names).into_iter().map(|(k, n)| (apps::norm(&k), n)).collect();
@@ -81,13 +90,14 @@ impl Core {
         let now = Instant::now();
         let mut c = Core {
             a, g: Gfx::new()?, bars: vec![], pop: None, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
-            edge: None, hover: None, tip_out: None, press: None, press_y: 0., grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), placing: vec![], extra: Default::default(), hot: false, map: None, every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false,
+            edge: None, hover: None, tip_out: None, press: None, press_y: 0., grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), placing: vec![], extra: Default::default(), hot: false, map: None, every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false, settled: false,
         };
         if !todos_file().exists() { c.save(); }
         if !more::alarms_file().exists() { config::write(&more::alarms_file(), &c.a.alarms); }
         let _ = c.work.icons.send(None);
         // tout premier lancement, sans AyBar 1 : la barre se remplit toute seule
         if c.a.cfg.fresh && !c.a.cfg.from_v1 && c.a.cfg.pins.is_empty() { c.a.arranging = true; crate::sys::worker::arrange(&c.work); }
+        crate::sys::worker::copies(c.a.now.day);
         c.taskbar();
         c.desk_start();
         c.solo_end();
@@ -255,6 +265,7 @@ impl Core {
         if std::mem::take(&mut self.a.cfg.fresh) { if let Some(b) = self.bars.first() { let x = (b.screen.left + b.screen.right) / 2; self.open(Panel::Welcome, x, 0); } }
         self.desk_second(now);
         self.a.now = shell::now();
+        if was.day != self.a.now.day { crate::sys::worker::copies(self.a.now.day); }
         if was.day != self.a.now.day && self.a.day == was.day { self.a.day = self.a.now.day; self.a.month = self.a.now.day; }
         if let Some(e) = self.timer_end {
             let l = if self.a.timer.up { now.saturating_duration_since(e) } else { e.saturating_duration_since(now) }.as_secs_f32();
@@ -271,6 +282,7 @@ impl Core {
         self.offer_glow();
         self.space_step(now);
         self.recap_step(now);
+        self.morning();
         self.tidy_alone();
         if self.bars.iter().all(|b| b.hidden) { self.cover(); return; }
         if self.taskbar.is_some() { shell::hide_again(); self.keep_room(); }
@@ -334,8 +346,11 @@ impl Core {
                 if pins.is_empty() { return; }
                 a.cfg.pins = pins;
                 // barre refaite à la demande : les tuiles choisies à l'accueil restent
-                let keep: Vec<&str> = crate::core::setup::ASKED.into_iter().filter(|t| a.undo.is_some() && a.cfg.uses(t)).collect();
-                crate::core::setup::tiles(&mut a.cfg, has, &keep);
+                use crate::core::setup::{group, tiles, want, ASKED};
+                let keep: Vec<&str> = ASKED.into_iter().filter(|t| a.undo.is_some() && a.cfg.uses(t)).collect();
+                let off: Vec<&str> = ["jeux", "travail"].into_iter().filter(|g| a.undo.is_some() && !group(g).iter().any(|t| a.cfg.uses(t))).collect();
+                tiles(&mut a.cfg, has, &keep);
+                for t in off.into_iter().flat_map(group) { want(&mut a.cfg, t, false, has.screens > 1); }
                 self.pins_changed();
                 return;
             }
@@ -373,6 +388,8 @@ impl Core {
             }
             Msg::Notes(m) => self.noted(m),
             Msg::Foot(l) => self.foot(l),
+            Msg::Twitch(s) => self.twitch(s),
+            Msg::Streaming(on) => self.streaming(on),
             Msg::Crest(id, p) => { if let Some(i) = img(p) { a.crests.insert(id, i); } }
             Msg::Teams(q, l) => { if q == a.team.text.trim() { a.teams = Some(l.unwrap_or_default()); } }
             Msg::Files(q, l, wait) => {
@@ -559,6 +576,7 @@ impl Core {
             2 => match act { Act::Open(Panel::Sound) => self.act(Act::Mute, sx, bar), Act::Open(Panel::Discord) => self.act(Act::Solo, sx, bar), Act::App(k) => self.launch(&k), Act::Window(w) => wins::close(w), _ => {} },
             _ => {
                 if press.is_none_or(|q| q.0 != h || q.1 != act) { return; }
+                if let Some(t) = tile_of(&act).filter(|_| on.is_some()) { self.a.cfg.used.insert(t.into(), crate::sys::ai::unix()); self.save(); }
                 // panneau d'une tuile : centré sur elle ; un second clic le ferme, sur le même écran
                 if let (Act::Open(p), Some(i)) = (&act, on) {
                     if self.pop.as_ref().is_some_and(|q| q.p == *p && q.bar == i && !q.closing) { self.close(); return; }
@@ -641,10 +659,10 @@ impl Core {
         self.opened(&p);
         self.desk_opened(&p);
         // changement de panneau : même fenêtre, même place, sans clignoter
-        if let Some(q) = &mut self.pop { if !q.closing && q.bar == bar && !matches!(p, Panel::Menu(_)) && !matches!(q.p, Panel::Menu(_)) && q.x == x { q.p = p; q.v.c = None; q.v.m = Mem::default(); q.v.dirty = true; self.rewatch(); return; } }
+        if let Some(q) = &mut self.pop { if !q.closing && q.bar == bar && !matches!(p, Panel::Menu(_)) && !matches!(q.p, Panel::Menu(_)) && q.x == x { q.p = p; q.tab = None; q.v.c = None; q.v.m = Mem::default(); q.v.dirty = true; self.rewatch(); return; } }
         let Some(h) = create(w!("AyBar2"), WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) else { return };
         self.a.pop_at = self.look_at(&self.bars[bar]);
-        self.pop = Some(Pop { v: View::new(h, self.bars[bar].v.scale), p, x, bar, height: 320., closing: false, since: Instant::now() });
+        self.pop = Some(Pop { v: View::new(h, self.bars[bar].v.scale), p, x, bar, height: 320., closing: false, since: Instant::now(), tab: None });
         unsafe { let _ = ShowWindow(h, SW_SHOWNOACTIVATE); if !SetForegroundWindow(h).as_bool() { wins::show(h.0 as isize); } let _ = SetFocus(Some(h)); }
         self.rewatch();
         self.dirty();
@@ -652,7 +670,7 @@ impl Core {
     /// Panneau qui s'ouvre tout seul : il ne prend ni le clavier ni la place de la fenêtre active.
     fn show(&mut self, p: Panel, x: i32, bar: usize) {
         let Some(h) = create(w!("AyBar2"), WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE) else { return };
-        self.pop = Some(Pop { v: View::new(h, self.bars[bar].v.scale), p, x, bar, height: 160., closing: false, since: Instant::now() });
+        self.pop = Some(Pop { v: View::new(h, self.bars[bar].v.scale), p, x, bar, height: 160., closing: false, since: Instant::now(), tab: None });
         unsafe { let _ = ShowWindow(h, SW_SHOWNOACTIVATE); }
         self.rewatch();
         self.dirty();
@@ -856,13 +874,16 @@ impl Core {
         self.dirty(); }
     fn char(&mut self, c: char) {
         if c.is_control() || self.pop.as_ref().is_none_or(|p| p.closing) { return; }
+        if let Some(p) = &mut self.pop { p.tab = None; }
         if self.a.focus.is_none() && self.pop.as_ref().is_some_and(|p| p.p == Panel::Timer) { self.a.focus = Some(Field::Time); if matches!(self.a.clock_tab, 1 | 2) { self.a.clock_tab = 0; } }
         if let Some(e) = self.edit() { e.insert(&c.to_string()); self.typed(); }
     }
     fn key(&mut self, k: u16, ctrl: bool, shift: bool) {
         if self.pop.as_ref().is_none_or(|p| p.closing) { return; }
         let n = if self.a.focus == Some(Field::Search) { self.a.found.len() } else { 0 };
+        if VIRTUAL_KEY(k) == VK_TAB { self.tab(!shift); return; }
         match VIRTUAL_KEY(k) {
+            VK_RETURN if self.pop.as_ref().is_some_and(|p| p.tab.is_some()) => { self.tab_go(); return; }
             VK_ESCAPE => { if matches!(self.a.focus, Some(Field::Name | Field::City)) { (self.a.focus, self.a.editing) = (None, false); self.dirty(); } else if self.a.focus == Some(Field::Search) && !self.a.search.text.is_empty() { self.a.search.clear(); self.typed(); } else { self.close(); } return; }
             VK_DOWN if n > 0 => { self.a.sel = (self.a.sel + 1) % n; self.follow(); self.dirty(); return; }
             VK_UP if n > 0 => { self.a.sel = (self.a.sel + n - 1) % n; self.follow(); self.dirty(); return; }
@@ -888,6 +909,22 @@ impl Core {
         self.typed();
     }
     fn follow(&mut self) { let i = self.a.sel as f32; if let Some(p) = &mut self.pop { let s = p.v.m.scroll.entry(key("found", 0)).or_default(); s.0 = s.0.clamp((i * 46. - 374.).max(0.), i * 46.); } }
+    /// Bouton suivant ou précédent du panneau, au clavier.
+    fn tab(&mut self, next: bool) {
+        let Some(p) = &mut self.pop else { return };
+        // ce qui se règle en glissant reste à la souris
+        let l: Vec<usize> = p.v.hits.iter().enumerate().filter(|(_, h)| !matches!(h.act, Act::None | Act::Scroll(_) | Act::Slide(_) | Act::Canvas | Act::PlaceMap | Act::TileRow(_) | Act::TileHead(_))).map(|x| x.0).collect();
+        if l.is_empty() { return; }
+        let at = p.tab.and_then(|t| l.iter().position(|i| *i == t));
+        p.tab = Some(l[match (at, next) { (None, true) => 0, (None, false) => l.len() - 1, (Some(i), true) => (i + 1) % l.len(), (Some(i), false) => (i + l.len() - 1) % l.len() }]);
+        p.v.dirty = true;
+    }
+    fn tab_go(&mut self) {
+        let Some((a, x, bar)) = self.pop.as_ref().and_then(|p| Some((p.v.hits.get(p.tab?)?.act.clone(), p.x, p.bar))) else { return };
+        if let (Act::Focus(_), Some(p)) = (&a, &mut self.pop) { p.tab = None; }
+        self.act(a, x, bar);
+        self.dirty();
+    }
     fn enter(&mut self) {
         let (x, b) = self.pop.as_ref().map(|p| (p.x, p.bar)).unwrap_or_default();
         match self.a.focus {
@@ -967,6 +1004,13 @@ impl Core {
         l.sort_by_key(|x| std::cmp::Reverse(x.0));
         let mut seen = vec![];
         for (_, name, path) in l { let k = name.to_lowercase(); if seen.contains(&k) { continue; } seen.push(k); o.push(Found::App { name, path }); if seen.len() == 6 { break; } }
+        // ce qui est dans AyBar : réglages, tâches, notes
+        let mut l: Vec<(u32, Found)> = PLACES.iter().map(|(n, words, a)| (score(n, &q).max(score(words, &q)), Found::Place(n, a.clone()))).collect();
+        l.extend(self.a.open_todos().into_iter().map(|t| (score(&t.text, &q), Found::Task(t.text.clone(), t.when(self.a.now.day)))));
+        l.extend(self.a.notes.iter().map(|n| (score(&n.title, &q), Found::Note(n.path.clone(), n.title.clone()))));
+        l.retain(|x| x.0 > 0 && q.chars().count() > 2);
+        l.sort_by_key(|x| std::cmp::Reverse(x.0));
+        o.extend(l.into_iter().take(4).map(|x| x.1));
         o.extend(self.files.iter().take(14).cloned());
         if quick(&q, self.a.now).due.is_some() { o.push(Found::Todo(q.clone())); }
         // une vraie question passe devant tes fichiers ; sinon, Gemini puis le web viennent à la fin
@@ -1070,12 +1114,20 @@ impl Core {
                     Found::Timer(m) => self.act(Act::Timer(m), x, bar),
                     Found::Chrono => self.act(Act::Chrono, x, bar),
                     Found::Todo(s) => if !self.add_alarm(&s) { self.add(every(&s, self.a.now)); }
+                    Found::Note(p, _) => { self.open(Panel::Notes, x, bar); self.act(Act::NoteOpen(p), x, bar); }
+                    Found::Task(..) => self.open(Panel::Todos, x, bar),
+                    Found::Place(_, a) => self.act(a, x, bar),
                     Found::Ask(q) => { apps::run(&format!("https://www.google.com/search?udm=50&q={}", crate::sys::http::enc(&q)), false); }
                     Found::Web(q) => { apps::run(&format!("https://www.google.com/search?q={}", crate::sys::http::enc(&q)), false); }
                 }
             }
             Act::Tour(on) => self.a.tour = on,
-            Act::Want(id) => { let on = !self.a.cfg.uses(&id); crate::core::setup::want(&mut self.a.cfg, &id, on); self.save(); }
+            Act::Want(id) => {
+                let l = crate::core::setup::group(&id);
+                let (on, several) = (!l.iter().any(|t| self.a.cfg.uses(t)), self.a.screens.len() > 1);
+                for t in l { crate::core::setup::want(&mut self.a.cfg, t, on, several); }
+                self.save();
+            }
             Act::News(i) => self.a.news = (self.a.news != Some(i)).then_some(i),
             Act::OldNews => { self.a.old_news = !self.a.old_news; self.a.news = None; }
             Act::Tab(i) => { self.a.tab = i; if self.pop.as_ref().is_none_or(|p| p.p != Panel::Settings) { let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x); self.open(Panel::Settings, from, bar); } }
@@ -1222,7 +1274,7 @@ impl Core {
         match k {
             "mode" => c.mode = v, "accent" => { c.accent = v; self.wall_at = Instant::now(); self.next = Instant::now(); } "fx" => c.fx = v,
             "size" => { c.size = v; again = true; } "top" => { c.top = on; again = true; } "stretch" => { c.stretch = on; again = true; } "screens" => { c.all_screens = on; again = true; } "autohide" => { c.autohide = on; again = true; }
-            "winkey" => c.winkey = on, "seconds" => c.seconds = on, "ring_leds" => c.ring_leds = on, "everything" => { c.everything = on; if on { (c.everything_asked, self.every_at) = (false, Instant::now()); } } "game" => { c.game = on; if !on { self.calm(); } } "recap" => c.recap = on, "pods_pause" => c.pods_pause = on, "ai_solo" => c.ai_solo = on, "ai_chain" => c.ai_chain = on, "no_spoil" => { c.no_spoil = on; self.a.score.clear(); } "ai_alert" => c.ai_alert = if on { 80 } else { 0 },
+            "winkey" => c.winkey = on, "seconds" => c.seconds = on, "ring_leds" => c.ring_leds = on, "everything" => { c.everything = on; if on { (c.everything_asked, self.every_at) = (false, Instant::now()); } } "game" => { c.game = on; if !on { self.calm(); } } "recap" => c.recap = on, "morning" => c.morning = on, "stream" => { c.stream = on; self.stream_look(); self.save(); return; } "pods_pause" => c.pods_pause = on, "ai_solo" => c.ai_solo = on, "ai_chain" => c.ai_chain = on, "no_spoil" => { c.no_spoil = on; self.a.score.clear(); } "ai_alert" => c.ai_alert = if on { 80 } else { 0 },
             "login" => { c.login = on; shell::set_login(on); }
             "replace" => { if on && self.a.v1 { return; } c.replace = on; self.taskbar(); again = true; }
             "cinema" => c.cinema = on, "film" => { c.film = v; }

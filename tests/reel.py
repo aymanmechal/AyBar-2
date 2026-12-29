@@ -14,7 +14,7 @@ DIR = OUT / 'reglages'; DIR.mkdir(exist_ok=True)
 ZONES = OUT / 'zones.txt'
 W = os.environ['WINDIR']
 PIN = lambda n, p: {'type': 'app', 'name': n, 'path': p}
-CFG = {'mode': 'clair', 'notes': str(OUT / 'notes'), 'replace': True, 'everything': False, 'tiles': ['start', 'apps', 'now', 'foot', 'deck', 'ai', 'monitor', 'notes', 'discord', 'lueur', 'time', 'system', 'clock', 'desktop'],
+CFG = {'mode': 'clair', 'morning': False, 'notes': str(OUT / 'notes'), 'replace': True, 'everything': False, 'tiles': ['start', 'apps', 'now', 'foot', 'deck', 'ai', 'monitor', 'notes', 'discord', 'lueur', 'time', 'system', 'clock', 'desktop'],
        'teams': [{'id': '83', 'name': 'Barcelona', 'abbr': 'BAR', 'league': 'esp.1', 'logo': 'https://a.espncdn.com/i/teamlogos/soccer/500/83.png', 'remind': 15}],
        'deck': [{'id': 'r1', 'label': 'Écrire', 'icon': 'note', 'color': '#ffcc00', 'steps': [{'type': 'cmd', 'value': f'echo ok> "{OUT / "commande.txt"}"', 'wait': 300}, {'type': 'cmd', 'value': f'echo ok> "{OUT / "commande2.txt"}"'}]}], 'pins': [
     {'type': 'folder', 'id': 'outils', 'name': 'Outils', 'color': '#3478f6', 'apps': [PIN('Terminal', W + r'\System32\cmd.exe'), PIN('Regedit', W + r'\regedit.exe')]},
@@ -565,8 +565,27 @@ check('note rapide et playlists reprises', (OUT / 'notes' / "Note d'AyBar 1.md")
 check('apps reprises, original intact', [x['name'] for x in new['pins']][:3] == ['Caracteres', 'Explorateur', 'Outils'] and 'notes' in new['tiles'] and v1.read_bytes() == was, new)
 click(zone('Open(Agenda)', 'barre'), right=True); go('Quit'); check('accueil : quitter', until(lambda: p.poll() is not None, 5)); p.kill() if p.poll() is None else None
 # PC neuf, sans AyBar 1 : la barre se remplit toute seule et prend la place de celle de Windows
+# faux Twitch : le code est « tapé » à la deuxième demande ; `direct` : les chaînes en cours
+direct, demandes = [], []
+class Twitch(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def rend(self, code, v, kind='application/json'):
+        b = v if isinstance(v, bytes) else json.dumps(v).encode()
+        self.send_response(code); self.send_header('Content-Type', kind); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_POST(self):
+        q = self.rfile.read(int(self.headers.get('Content-Length') or 0)).decode(); demandes.append((self.path, q))
+        if self.path == '/oauth2/device': self.rend(200, {'device_code': 'd1', 'user_code': 'ABCDEFGH', 'verification_uri': 'https://www.twitch.tv/activate', 'interval': 1, 'expires_in': 600})
+        elif sum('device_code=d1' in x[1] for x in demandes) < 2: self.rend(400, {'status': 400, 'message': 'authorization_pending'})
+        else: self.rend(200, {'access_token': 'a', 'refresh_token': 'r', 'expires_in': 14400})
+    def do_GET(self):
+        demandes.append((self.path, self.headers.get('Authorization') or ''))
+        if self.path == '/oauth2/validate': self.rend(200, {'user_id': '7', 'login': 'essai'})
+        elif self.path.startswith('/helix/streams/followed'): self.rend(200, {'data': direct})
+        elif self.path.startswith('/helix/users'): self.rend(200, {'data': [{'id': '1', 'profile_image_url': f'http://127.0.0.1:{tw.server_port}/image'}]})
+        else: self.rend(404, {})
+tw = ThreadingHTTPServer(('127.0.0.1', 0), Twitch); threading.Thread(target=tw.serve_forever, daemon=True).start()
 NEUF = OUT / 'pc-neuf'; NEUF.mkdir(exist_ok=True); ZONES.unlink(missing_ok=True); F2 = NEUF / 'AyBar 2' / 'reglages.json'
-p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2')})
+p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2'), 'AYBAR_IDS': ',essai', 'AYBAR_TWITCH': f'http://127.0.0.1:{tw.server_port}'})
 check('PC neuf : accueil', until(lambda: ZONES.exists() and zone('Install', 'panneau'), 20)); mine = lambda: json.loads(F2.read_text(encoding='utf8'))
 check('PC neuf : apps rangées', until(lambda: any(x['type'] == 'folder' for x in mine()['pins']) and mine()['pins'], 25), mine()); time.sleep(1.5); shot('72-pc-neuf')
 names = [x['name'] for x in mine()['pins']]; print('rangement :', [(x['name'], [y['name'] for y in x.get('apps', [])]) for x in mine()['pins']])
@@ -574,9 +593,28 @@ check('PC neuf : navigateur et fichiers en premier', len(names) > 2 and 'Explora
 check('PC neuf : la barre de Windows laisse sa place', not tray() and mine()['replace'])
 check('PC neuf : ni Claude, ni foot, ni LED d\'office', not {'ai', 'foot', 'lueur'} & set(mine()['tiles']), mine()['tiles'])
 go('Want("ai")'); check('accueil : Claude ajouté à sa place', until(lambda: (lambda t: t.index('ai') == t.index('monitor') + 1)(mine()['tiles']) and zone('Open(Ai)', 'barre'), 5), mine()['tiles']); shot('107-accueil-choix'); go('Want("ai")'); check('accueil : Claude retiré', until(lambda: 'ai' not in mine()['tiles'], 5))
+go('Want("travail")'); check('accueil : cours ou travail retiré', until(lambda: not {'todos', 'notes', 'timer', 'clip'} & set(mine()['tiles']), 5), mine()['tiles']); go('Want("travail")'); check('accueil : cours ou travail remis', until(lambda: {'todos', 'notes', 'timer', 'clip'} <= set(mine()['tiles']), 5), mine()['tiles'])
+go('Want("twitch")'); check('accueil : Twitch ajouté', until(lambda: zone('Open(Twitch)', 'barre'), 5), mine()['tiles'])
+check('copie du jour', (lambda l: len(l) == 1 and (l[0] / 'reglages.json').exists())(list((NEUF / 'AyBar 2' / 'copies').iterdir())))
 go('Close'); click(zone('Open(Folder(', 'barre')); shot('73-dossier-neuf'); check('PC neuf : un dossier s\'ouvre', zone('Run(', 'panneau') or zone('App(', 'panneau')); close()
 go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(1)'); n = len(mine()['pins'])
 go('ArrangeAsk'); go('Arrange'); check('refaire ma barre', until(lambda: zone('Restore', 'barre'), 15)); time.sleep(3); shot('74-refaite'); go('Restore', 'barre'); time.sleep(1); check('refaire : annulé', len(mine()['pins']) == n, (n, len(mine()['pins'])))
+# Twitch : relié avec un code, chaînes en direct, alerte au début d'une chaîne
+direct.append({'type': 'live', 'user_id': '1', 'user_login': 'lapote', 'user_name': 'LaPote', 'game_name': 'League of Legends', 'title': 'Essai', 'viewer_count': 84, 'started_at': '2026-12-29T18:00:00Z'})
+go('Open(Twitch)', 'barre'); shot('110-twitch-relier'); go('TwitchLogin'); check('Twitch : relié', until(lambda: (NEUF / 'AyBar 2' / 'twitch.bin').exists(), 20), demandes)
+time.sleep(2); [subprocess.run(['taskkill', '/f', '/im', x], capture_output=True) for x in ('msedge.exe', 'chrome.exe')]; time.sleep(2); close() if panel() else None
+go('Open(Twitch)', 'barre'); check('Twitch : chaîne en direct', until(lambda: zone('OpenUrl("https://www.twitch.tv/lapote")', 'panneau'), 8), demandes[-4:]); shot('111-twitch'); go('TwitchBell("1")'); check('Twitch : cloche gardée', until(lambda: mine()['twitch'] == ['1'], 4)); close()
+direct_, direct[:] = list(direct), []; go('Open(Twitch)', 'barre'); check('Twitch : plus personne', until(lambda: not zone('OpenUrl(', 'panneau'), 8)); close(); direct[:] = direct_
+go('Open(Twitch)', 'barre'); check('Twitch : prévenu au début', until(lambda: zone('NoticeOff', 'barre'), 8)); close(); shot('112-twitch-alerte')
+# recherche d'un réglage, puis boutons au clavier
+go('Open(Start)', 'barre'); text('pastilles'); time.sleep(0.8); shot('113-recherche-reglage'); key(13); check('recherche : réglage ouvert', until(lambda: zone('Dc(', 'panneau'), 5), zones()[:5]); time.sleep(0.6)
+key(9); time.sleep(0.3); shot('114-clavier'); key(13); check('clavier : Tab puis Entrée', until(lambda: zone('Open(DiscordSet)', 'panneau'), 5), [z for z in zones() if z[0] == 'panneau'][:5]); close()
+# direct : AyBar reste à l'écran, mais aucune capture ne le voit
+import shutil
+obs = OUT / 'faux' / 'obs64.exe'; shutil.copy(W + r'\System32\PING.EXE', obs); at = zone('Open(Start)', 'barre')
+def orange(): return sum(r > 220 and 80 < g < 140 and 40 < b < 110 for r, g, b in ImageGrab.grab((at[0] - 16, at[1] - 16, at[0] + 16, at[1] + 16)).convert('RGB').getdata())
+move(700, 300); before = orange(); q = subprocess.Popen([str(obs), '-n', '60', '127.0.0.1'], stdout=subprocess.DEVNULL); check('direct : AyBar caché à l\'image', before > 200 and until(lambda: orange() == 0, 12), (before, orange())); shot('115-direct')
+click(at); shot('116-direct-panneau'); check('direct : AyBar marche toujours', until(panel, 5)); close(); q.kill(); check('direct fini : AyBar revient à l\'image', until(lambda: orange() > 200, 12), orange())
 # Everything : installé tout seul, puis relancé s'il se ferme
 ev = lambda: u.FindWindowW('EVERYTHING_TASKBAR_NOTIFICATION', None); move(700, 300)
 def wait_ev(s): return until(lambda: move(700 + int(time.time()) % 9, 300) or ev(), s)
@@ -618,6 +656,9 @@ one = until(running, 10); check('installé et relancé', one and p.poll() is not
 check('mise à jour téléchargée et vérifiée', until(lambda: hashlib.sha256(INST.read_bytes()).hexdigest() == sha, 25)); time.sleep(1.5); options(); time.sleep(0.4); shot('66-mise-a-jour'); done.append(1); go('Relaunch')
 two = until(lambda: (q := running()) and q != one and q, 12); check('redémarré sur la nouvelle version', two, (one, two)); time.sleep(3)
 check('ancien fichier effacé', until(lambda: not (HOME / 'ancien.exe').exists(), 110))
+# version à l'essai qui plante : elle repart, puis l'ancienne revient et la ratée n'est plus reprise
+(HOME / 'essai.txt').write_text('9.0.0 2'); (HOME / 'ancien.exe').write_bytes(EXE.read_bytes()); was = running(); psutil.Process(was).kill()
+check('version ratée : l\'ancienne revient seule', until(lambda: hashlib.sha256(INST.read_bytes()).hexdigest() != sha and (q := running()) and q != was, 25), (was, running(), sorted(x.name for x in HOME.iterdir()))); check('version ratée : refusée', (HOME / 'refusee.txt').exists() and (HOME / 'refusee.txt').read_text() == '9.0.0'); time.sleep(3)
 subprocess.run([str(INST), '--desinstaller', '--sans-question'], env={**os.environ, 'APPDATA': str(DATA)}); check('désinstallé', until(lambda: not running() and not HOME.exists() and not LNK.exists() and not key_there(), 15), (running(), HOME.exists(), LNK.exists(), key_there()))
 check('réglages gardés', (DATA / 'AyBar 2' / 'reglages.json').exists())
 ico.kill()

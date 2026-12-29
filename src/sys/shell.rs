@@ -58,8 +58,10 @@ pub fn guard(state: u32) {
     if let Ok(e) = std::env::current_exe() { let _ = std::process::Command::new(e).args(["--garde", &std::process::id().to_string(), &state.to_string()]).spawn(); }
 }
 pub fn guard_main(pid: u32, state: u32) {
-    unsafe { if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) { WaitForSingleObject(p, INFINITE); let _ = CloseHandle(p); } }
+    let mut code = 0;
+    unsafe { if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) { WaitForSingleObject(p, INFINITE); let _ = GetExitCodeProcess(p, &mut code); let _ = CloseHandle(p); } }
     show_taskbar(state);
+    if code != 0 { super::install::retry(); }
 }
 
 /// Réserve une bande de l'écran : les fenêtres agrandies s'arrêtent au bord de la barre. Se redemande telle quelle :

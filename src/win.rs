@@ -98,8 +98,14 @@ unsafe extern "system" fn seen(_: HWINEVENTHOOK, e: u32, h: HWND, obj: i32, chil
     push(if e == EVENT_SYSTEM_FOREGROUND { Ev::Front } else { Ev::Wins });
 }
 
+thread_local!(static UNSEEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+/// Les fenêtres d'AyBar restent à l'écran, mais ni une capture ni un direct ne les voit.
+pub fn unseen(on: bool, l: impl Iterator<Item = HWND>) { UNSEEN.set(on); for h in l { hide(h, on); } }
+fn hide(h: HWND, on: bool) { if let Err(e) = unsafe { SetWindowDisplayAffinity(h, if on { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) } { log(&format!("direct : fenêtre encore visible à l'image ({e})")); } }
 pub fn create(class: PCWSTR, ex: WINDOW_EX_STYLE) -> Option<HWND> {
-    unsafe { CreateWindowExW(ex, class, w!("AyBar 2"), WS_POPUP, 0, 0, 1, 1, None, None, Some(GetModuleHandleW(None).ok()?.into()), None).ok() }
+    let h = unsafe { CreateWindowExW(ex, class, w!("AyBar 2"), WS_POPUP, 0, 0, 1, 1, None, None, Some(GetModuleHandleW(None).ok()?.into()), None).ok() }?;
+    if UNSEEN.get() { hide(h, true); }
+    Some(h)
 }
 /// Envoie l'image à l'écran, à la position (x, y) en pixels.
 pub fn present(h: HWND, c: &Canvas, x: i32, y: i32, ph: i32, alpha: f32) {
@@ -122,7 +128,8 @@ pub struct Bar { pub v: View, pub mon: isize, pub screen: RECT, pub work: RECT, 
     pub peek: bool, pub hidden: bool, pub away: bool, /// Place réservée au bord, en pixels (0 : aucune), et essais pour la reprendre.
     pub reserved: i32, pub tries: u32, pub r: R }
 /// Panneau ouvert. `x` : centre de la tuile, en pixels de l'écran.
-pub struct Pop { pub v: View, pub p: Panel, pub x: i32, pub bar: usize, pub height: f32, pub closing: bool, pub since: Instant }
+pub struct Pop { pub v: View, pub p: Panel, pub x: i32, pub bar: usize, pub height: f32, pub closing: bool, pub since: Instant, /// Bouton choisi avec Tab.
+    pub tab: Option<usize> }
 /// Bulle au-dessus d'une tuile : son nom, ou les aperçus des fenêtres d'une app.
 pub struct Tip { pub v: View, pub text: String, pub thumbs: Vec<isize>, pub x: i32, /// Bouton d'un panneau : son haut et son bas à l'écran.
     pub y: Option<(i32, i32)>, pub bar: usize }
@@ -221,7 +228,8 @@ impl Core {
                 let old = p.height;
                 let mut h = old;
                 let t = u.t;
-                u.moved((M, M), |u| { u.c.shadow(r(0., 0., w, old), R_WIN, t.shadow, 20., 6.); h = panels::draw(u, &self.a, &p.p, old); });
+                u.moved((M, M), |u| { u.c.shadow(r(0., 0., w, old), R_WIN, t.shadow, 20., 6.); h = panels::draw(u, &self.a, &p.p, old);
+                    if let Some(k) = p.tab.and_then(|i| u.hits.get(i)).map(|k| k.r) { u.c.stroke(k.pad(-1., -1.), R_CTL, t.accent, 2.); } });
                 p.height = h;
                 v.hits = std::mem::take(&mut u.hits);
                 bz = u.busy;
@@ -333,7 +341,7 @@ pub fn run(try_only: bool) -> Result<()> {
         }
         let door = crate::sys::install::door()?;
         let _ = ResetEvent(door);
-        crate::sys::install::tidy();
+        if crate::sys::install::begin() { return Ok(()); }
         let mut core = Core::new(hub, try_only)?;
         let timer = CreateWaitableTimerExW(None, None, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS.0)?;
         log(&format!("AyBar {} lancé, {} écran(s)", env!("CARGO_PKG_VERSION"), core.bars.len()));

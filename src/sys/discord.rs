@@ -1,5 +1,6 @@
-//! Vocal Discord par la connexion officielle : l'app Discord ouverte écoute sur un tube nommé de ce PC. L'utilisateur crée sa
-//! propre app Discord et colle ses deux codes ; Discord demande « Autoriser » une fois. Codes et jetons : voir `secret`.
+//! Vocal Discord par la connexion officielle : l'app Discord ouverte écoute sur un tube nommé de ce PC. Avec l'app d'AyBar
+//! (`core::ids`), un clic suffit, sans code secret ; sinon la personne crée la sienne et colle ses deux codes. Discord demande
+//! « Autoriser » une fois. Codes et jetons : voir `secret`.
 use super::{http, secret, wall};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -24,7 +25,8 @@ pub struct Member { pub id: String, pub name: String, /// Clé de son image dans
 pub struct State { pub status: Status, pub error: String, pub user: String, /// Salon et serveur.
     pub channel: Option<(String, String)>, pub members: Vec<Member>, pub mute: bool, pub deaf: bool }
 #[derive(Clone, PartialEq, Debug)]
-pub enum Ask { Login(String, String), Logout, Retry, Mute(bool), Deaf(bool), Leave, Volume(String, f32) }
+pub enum Ask { /// Numéro de l'app et son code secret ; vide : app d'AyBar.
+    Login(String, String), Logout, Retry, Mute(bool), Deaf(bool), Leave, Volume(String, f32) }
 pub enum Out { State(State), Face(String, Option<(u32, u32, Vec<u8>)>) }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -96,6 +98,7 @@ impl Rpc {
 
 const CHANNEL: [&str; 5] = ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP"];
 const NO_ACCESS: &str = "Discord doit être connecté avec le compte qui a créé l'app.";
+const NOT_INVITED: &str = "Ton compte Discord n'est pas encore invité. Demande à la personne qui t'a donné AyBar.";
 fn why(f: Fail) -> (Status, String) {
     match f {
         Fail::Gone => (Status::Closed, String::new()),
@@ -117,7 +120,7 @@ struct Link { c: Option<Creds>, rpc: Option<Rpc>, s: State, me: String, chan: St
 impl Link {
     fn token(&mut self, form: &str) -> Result<(), Fail> {
         let c = self.c.as_mut().ok_or(Fail::Gone)?;
-        let body = format!("client_id={}&client_secret={}&{form}", http::enc(&c.id), http::enc(&c.secret));
+        let body = format!("client_id={}{}&{form}", http::enc(&c.id), if c.secret.is_empty() { String::new() } else { format!("&client_secret={}", http::enc(&c.secret)) });
         let (code, b) = http::url("POST", "https://discord.com/api/oauth2/token", "Content-Type: application/x-www-form-urlencoded\r\nUser-Agent: AyBar", Some(&body)).ok_or(Fail::Code(0, "pas de connexion à discord.com".into()))?;
         let v: Value = serde_json::from_slice(&b).unwrap_or_default();
         let Some(t) = v["access_token"].as_str() else { return Err(Fail::Code(0, if code == 401 || v["error"] == "invalid_client" { "Client Secret invalide, recopie-le (OAuth2, puis Reset Secret)".into() } else { v["error_description"].as_str().or(v["error"].as_str()).unwrap_or("connexion refusée").into() })); };
@@ -141,8 +144,11 @@ impl Link {
             if !ask { return Err(Fail::Code(0, "la connexion a expiré, clique sur Réessayer".into())); }
             self.s.status = Status::Authorizing;
             show(&self.s);
-            let v = r.ask("AUTHORIZE", json!({ "client_id": c.id, "scopes": ["rpc", "rpc.voice.read", "rpc.voice.write", "identify"] }), None)?;
-            let code = format!("grant_type=authorization_code&code={}", http::enc(v["code"].as_str().unwrap_or("")));
+            let mut q = json!({ "client_id": c.id, "scopes": ["rpc", "rpc.voice.read", "rpc.voice.write", "identify"] });
+            let word = if c.secret.is_empty() { super::secret::pkce() } else { None };
+            if let Some((_, mark)) = &word { q["code_challenge"] = mark.as_str().into(); q["code_challenge_method"] = "S256".into(); }
+            let v = r.ask("AUTHORIZE", q, None)?;
+            let code = format!("grant_type=authorization_code&code={}{}", http::enc(v["code"].as_str().unwrap_or("")), word.map(|w| format!("&code_verifier={}", w.0)).unwrap_or_default());
             // l'adresse de retour n'est exigée que pour certaines apps
             if self.token(&code).is_err() { self.token(&format!("{code}&redirect_uri=http%3A%2F%2Flocalhost"))?; }
             auth = Some(r.ask("AUTHENTICATE", json!({ "access_token": self.c.as_ref().map(|c| c.access.clone()) }), None)?);
@@ -237,7 +243,8 @@ pub fn run(rx: Receiver<Ask>, out: impl Fn(Out)) {
             Err(_) if l.s.status == Status::Closed => l.connect(false, &show),
             Err(_) => Ok(()),
         };
-        if let Err(f) = r { let w = if l.c.is_none() { (Status::Off, String::new()) } else { why(f) }; if !w.1.is_empty() { super::log(&format!("Discord : {}", w.1)); } l.drop(w); }
+        if let Err(f) = r { let mut w = if l.c.is_none() { (Status::Off, String::new()) } else { why(f) }; if w.1 == NO_ACCESS && l.c.as_ref().is_some_and(|c| c.secret.is_empty()) { w.1 = NOT_INVITED.into(); }
+            if !w.1.is_empty() { super::log(&format!("Discord : {}", w.1)); } l.drop(w); }
         if l.s != was { show(&l.s); }
         if let Some(f) = l.faces.pop() {
             let px = http::get("cdn.discordapp.com", &format!("/avatars/{f}.png?size=64"), "").filter(|r| r.0 == 200).and_then(|r| wall::decode(&r.1, 64));
