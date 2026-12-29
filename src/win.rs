@@ -221,12 +221,15 @@ impl Core {
             let m = (M * s) as i32;
             let edge = (8. * s) as i32;
             let x = (p.x - pw / 2).clamp(b.work.left + edge - m, (b.work.right - edge - pw + m).max(b.work.left));
-            let bar_h = ((bar::height(&self.a.cfg.size) + if b.full { 0. } else { bar::GAP } + 8.) * s) as i32;
+            let bar_h = ((bar::height(&self.a.cfg.size) + if b.full { 0. } else { bar::GAP } + 8.) * b.v.scale) as i32;
             let zone = if self.a.cfg.replace { b.screen } else { b.work };
             let slide = ((1. - open) * 14. * s) as i32;
             let y = if self.a.cfg.top { zone.top + bar_h - m - slide } else { zone.bottom - bar_h - ph + m + slide };
             present(v.h, c, x, y, ph, open * 1.4);
             busy |= bz || p.closing;
+            // plus haut que l'écran (petit portable) : tout le panneau rétrécit
+            let fit = b.v.scale.min((zone.bottom - zone.top - bar_h - edge) as f32 / p.height.max(1.));
+            if (fit - s).abs() > 0.01 { (v.scale, v.c, v.dirty) = (fit, None, true); busy = true; }
             p.closing && (open < 0.03 || fx == Fx::Off)
         });
         if gone { self.pop = None; }

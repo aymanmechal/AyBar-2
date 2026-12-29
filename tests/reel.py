@@ -14,7 +14,7 @@ DIR = OUT / 'reglages'; DIR.mkdir(exist_ok=True)
 ZONES = OUT / 'zones.txt'
 W = os.environ['WINDIR']
 PIN = lambda n, p: {'type': 'app', 'name': n, 'path': p}
-CFG = {'mode': 'clair', 'notes': str(OUT / 'notes'), 'replace': True, 'tiles': ['start', 'apps', 'now', 'foot', 'deck', 'ai', 'monitor', 'notes', 'discord', 'lueur', 'time', 'system', 'clock', 'desktop'],
+CFG = {'mode': 'clair', 'notes': str(OUT / 'notes'), 'replace': True, 'everything': False, 'tiles': ['start', 'apps', 'now', 'foot', 'deck', 'ai', 'monitor', 'notes', 'discord', 'lueur', 'time', 'system', 'clock', 'desktop'],
        'teams': [{'id': '83', 'name': 'Barcelona', 'abbr': 'BAR', 'league': 'esp.1', 'logo': 'https://a.espncdn.com/i/teamlogos/soccer/500/83.png', 'remind': 15}],
        'deck': [{'id': 'r1', 'label': 'Écrire', 'icon': 'note', 'color': '#ffcc00', 'steps': [{'type': 'cmd', 'value': f'echo ok> "{OUT / "commande.txt"}"', 'wait': 300}, {'type': 'cmd', 'value': f'echo ok> "{OUT / "commande2.txt"}"'}]}], 'pins': [
     {'type': 'folder', 'id': 'outils', 'name': 'Outils', 'color': '#3478f6', 'apps': [PIN('Terminal', W + r'\System32\cmd.exe'), PIN('Regedit', W + r'\regedit.exe')]},
@@ -250,7 +250,19 @@ click(zone('Open(Deck)', 'barre')); click(zone('DeckNew', 'panneau')); text('Ess
 deck = json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['deck']
 check('raccourci créé et gardé', len(deck) == 2 and deck[1]['label'] == 'Essai' and deck[1]['steps'][0] == {'type': 'keys', 'value': 'ctrl+truc', 'wait': 0}, deck)
 # couleur de dossier
-click(zone('Open(Folder', 'barre')); click(zone('Color("outils", "#9b5de5")')); time.sleep(0.8); shot('12-couleur'); close()
+pins = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['pins']; inside = lambda: [x['name'] for x in next(p for p in pins() if p.get('id') == 'outils')['apps']]
+def drag(a, b):
+    move(*a); u.mouse_event(2, 0, 0, 0, 0); time.sleep(0.1)
+    for i in range(1, 13): move(a[0] + (b[0] - a[0]) * i // 12, a[1] + (b[1] - a[1]) * i // 12)
+    time.sleep(0.3)
+def drop(): u.mouse_event(4, 0, 0, 0, 0); time.sleep(0.9)
+click(zone('Open(Folder', 'barre')); check('dossier : pas de couleurs sans le stylo', zone('Run(', 'panneau') and not zone('Color(', 'panneau'))
+first, second = [(int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('Run(')][:2]; was = inside()
+drag(first, second); shot('78-deplace'); drop(); check('dossier : une app change de place', until(lambda: inside() == was[::-1]) and zone('Run(', 'panneau'), (was, inside())); shot('79-deplacee')
+go('Rename("outils")'); check('dossier : couleurs avec le stylo', until(lambda: zone('Color(', 'panneau'))); time.sleep(0.4)
+click(zone('Color("outils", "#9b5de5")')); time.sleep(0.8); shot('12-couleur'); go('FolderDone'); check('dossier : stylo refermé', until(lambda: not zone('Color(', 'panneau')))
+spot = zone('Run(', 'panneau'); name = inside()[0]; drag(spot, (spot[0], spot[1] - 300)); drop(); check('dossier : une app sortie va dans la barre', until(lambda: name not in inside() and name in [p['name'] for p in pins()]), pins()); close(); time.sleep(0.6)
+drag(until(lambda: zone('App("' + (W + r'\regedit.exe').lower().replace('\\', '\\\\'), 'barre'), 5), zone('Open(Folder', 'barre')); drop(); check('dossier : rangée de nouveau', until(lambda: name in inside()), pins()); move(600, 300)
 check('couleur du dossier enregistrée', '#9b5de5' in (DIR / 'reglages.json').read_text(encoding='utf8'))
 # apps : lancer, aperçu, réduire, remontrer
 app = lambda: zone('App("' + (W + r'\System32\charmap.exe').lower().replace('\\', '\\\\'), 'barre')
@@ -409,6 +421,13 @@ check('PC neuf : la barre de Windows laisse sa place', not tray() and mine()['re
 go('Close'); click(zone('Open(Folder(', 'barre')); shot('73-dossier-neuf'); check('PC neuf : un dossier s\'ouvre', zone('Run(', 'panneau') or zone('App(', 'panneau')); close()
 go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(1)'); n = len(mine()['pins'])
 go('ArrangeAsk'); go('Arrange'); check('refaire ma barre', until(lambda: zone('Restore', 'barre'), 15)); time.sleep(3); shot('74-refaite'); go('Restore', 'barre'); time.sleep(1); check('refaire : annulé', len(mine()['pins']) == n, (n, len(mine()['pins'])))
+# Everything : installé tout seul, puis relancé s'il se ferme
+ev = lambda: u.FindWindowW('EVERYTHING_TASKBAR_NOTIFICATION', None); move(700, 300)
+def wait_ev(s): return until(lambda: move(700 + int(time.time()) % 9, 300) or ev(), s)
+check('Everything installé tout seul', wait_ev(150), (NEUF / 'AyBar 2' / 'aybar.log').read_text(encoding='utf8')[-400:]); time.sleep(3); shot('80-everything')
+sv = subprocess.run(['sc', 'query', 'Everything'], capture_output=True, text=True).stdout; check('Everything : service', 'RUNNING' in sv, sv)
+subprocess.run(['taskkill', '/f', '/im', 'Everything.exe'], capture_output=True); time.sleep(1); print('fermé :', not ev()); check('Everything relancé', wait_ev(80)); time.sleep(8)
+go('Open(Start)', 'barre'); text('charmap'); check('fichiers trouvés', until(lambda: sum(a.startswith('Result(') for n, a, x, y in zones()) > 4, 15)); time.sleep(0.5); shot('81-fichiers'); close()
 click(zone('Open(Agenda)', 'barre'), right=True); click(zone('Quit', 'panneau')); check('PC neuf : quitter rend la barre de Windows', until(lambda: p.poll() is not None and tray(), 8)); p.kill() if p.poll() is None else None
 # installer, se mettre à jour (fausse version), redémarrer, désinstaller
 import hashlib, winreg

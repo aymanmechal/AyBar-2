@@ -9,6 +9,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 type Px = (u32, u32, Vec<u8>);
 pub enum Msg {
+    /// Everything : installation finie, ou `None` pour un simple lancement.
+    Everything(Option<Result<(), &'static str>>),
     Light(crate::core::light::State), /// Jeu en plein écran reconnu : sa fenêtre.
     Game(isize),
     Arranged(Vec<crate::core::config::Pin>, crate::core::setup::Has),
@@ -63,6 +65,8 @@ pub fn wake(w: &Work, who: Vec<std::path::PathBuf>, all: Vec<Claude>) { let o = 
 pub fn backup(w: &Work, save: bool) { let o = w.out.clone(); let _ = std::thread::Builder::new().spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); } if let Some(e) = if save { super::backup::save() } else { super::backup::load() } { o.send(Msg::Backup(e)); } }); }
 /// Cherche une nouvelle version et la met en place.
 pub fn update(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Update(super::install::update()))); }
+/// Installe Everything, ou le lance.
+pub fn everything(w: &Work, install: bool) { let o = w.out.clone(); thread(move || { let r = if install { Some(super::everything::install()) } else { super::everything::start(); std::thread::sleep(Duration::from_secs(3)); None }; o.send(Msg::Everything(r)); }); }
 /// Alléger ce PC : fait un changement s'il y en a un, puis relit tout.
 pub fn light(w: &Work, f: impl FnOnce() + Send + 'static) { let o = w.out.clone(); thread(move || { f(); o.send(Msg::Light(super::light::read())); }); }
 /// Fenêtre en plein écran : si c'est un jeu, les apps de fond connues passent après lui.

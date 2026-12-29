@@ -1,5 +1,12 @@
 # AyBar 2
 
+## 2.0.0-alpha.10 · 29 décembre 2026
+
+- Dossiers : déplace une app à la souris pour changer l'ordre. Lâche-la sur un sous-dossier pour l'y ranger, ou hors du panneau pour la remettre dans la barre.
+- Dossiers : les couleurs n'apparaissent plus qu'avec le stylo, à côté du nom.
+- Chercher dans tes fichiers marche tout seul : AyBar installe Everything s'il manque, puis le garde lancé. Windows demande ton accord une seule fois.
+- Tu n'en veux pas ? Réglages → Comportement → « Chercher dans mes fichiers ».
+
 ## 2.0.0-alpha.9 · 28 décembre 2026
 
 - Alléger ce PC (Ressources → « Alléger ce PC ») : coupe en un clic les apps qui se lancent avec Windows pour rien, et montre la mémoire gagnée au prochain démarrage.

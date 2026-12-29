@@ -6,6 +6,7 @@ mod more;
 mod settings;
 mod start;
 mod system;
+pub use start::{cell_at, cell_in};
 pub use more::{pick, when, DECK_ICONS};
 use crate::app::*;
 use crate::ui::{icons as ic, *};

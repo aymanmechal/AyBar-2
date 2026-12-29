@@ -174,8 +174,14 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.slots.truncate(pins);
         s.bar(&format!("{mode}-barre-loupe"), &mut a, false, Some((330., 70.)));
         s.panel(&format!("{mode}-demarrer"), &mut a, Panel::Start, None);
-        a.hue = Some(id.clone());
-        s.panel(&format!("{mode}-dossier"), &mut a, Panel::Folder(id), None);
+        s.panel(&format!("{mode}-dossier"), &mut a, Panel::Folder(id.clone()), None);
+        a.lift = Some(Lift { folder: id.clone(), from: 0, to: 1, on: true, start: (50., 100.), at: (128., 112.), ..Default::default() });
+        s.panel(&format!("{mode}-dossier-deplace"), &mut a, Panel::Folder(id.clone()), None);
+        a.lift = None;
+        (a.hue, a.editing, a.focus) = (Some(id.clone()), true, Some(Field::Name));
+        a.rename.set("Jeux");
+        s.panel(&format!("{mode}-dossier-modifie"), &mut a, Panel::Folder(id), None);
+        (a.hue, a.editing, a.focus) = (None, false, None);
         for (n, p) in [("musique", Panel::Media), ("minuteur", Panel::Timer), ("taches", Panel::Todos), ("pense-bete-vide", Panel::Postit)] { s.panel(&format!("{mode}-{n}"), &mut a, p, None); }
         a.timer = Timer { total: 1500, left: 912., on: true, up: false, focus: 1 };
         a.postit.set("Code du portail : 48B2\nRappeler Karim pour samedi");

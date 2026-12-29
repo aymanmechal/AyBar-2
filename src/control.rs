@@ -14,6 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 mod ai;
 mod desk;
+mod folder;
 mod more;
 
 struct Hover { bar: usize, act: Act, tip: String, x: i32, at: Instant }
@@ -25,7 +26,7 @@ pub struct Core {
     text: Option<R>, /// Feuille de dessin, pendant un trait.
     brush: Option<R>, left: Option<Instant>,
     timer_end: Option<Instant>, ringing: Instant, ring_at: Option<Instant>, save_at: Option<Instant>, ai_at: Instant, wx_at: Instant, wall_at: Instant, wall_seen: Option<std::time::SystemTime>, update_at: Instant,
-    taskbar: Option<u32>, try_only: bool, files: Vec<Found>, quit: bool, more: more::More, desk: desk::Desk,
+    taskbar: Option<u32>, try_only: bool, files: Vec<Found>, quit: bool, more: more::More, desk: desk::Desk, every_at: Instant, every_once: bool,
 }
 fn todos_file() -> std::path::PathBuf { config::dir().join("taches.json") }
 
@@ -58,7 +59,7 @@ impl Core {
         let now = Instant::now();
         let mut c = Core {
             a, g: Gfx::new()?, bars: vec![], pop: None, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
-            edge: None, hover: None, tip_out: None, press: None, grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(),
+            edge: None, hover: None, tip_out: None, press: None, grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false,
         };
         if !todos_file().exists() { c.save(); }
         if !more::alarms_file().exists() { config::write(&more::alarms_file(), &c.a.alarms); }
@@ -238,6 +239,7 @@ impl Core {
         if let Some(m) = &mut self.a.media { if m.playing && m.dur > 0. { m.pos = (m.pos + 1.).min(m.dur); } }
         self.alarms(now);
         self.upkeep(now);
+        self.keep_everything(now);
         if self.bars.iter().all(|b| b.hidden) { self.cover(); return; }
         if self.taskbar.is_some() { shell::hide_again(); self.keep_room(); }
         if self.ai_at <= now { self.ai_at = now + Duration::from_secs(300); let _ = self.work.slow.send(Slow::Ai(self.a.cfg.claude.clone())); }
@@ -275,6 +277,7 @@ impl Core {
             Msg::Login(ok) => self.logged(ok),
             Msg::Backup(e) => self.backup(e),
             Msg::Update(r) => self.updated(r),
+            Msg::Everything(r) => { self.got_everything(r); return; }
             Msg::Light(s) => a.light = Some(s),
             Msg::Game(h) => self.gaming(h),
             Msg::Bt(l) => { (a.bts, a.bt_busy) = (Some(l), None); }
@@ -383,6 +386,7 @@ impl Core {
                 let Some(m) = v.mouse else { return true };
                 let Some((act, r)) = v.at(m).map(|x| (x.act.clone(), x.r)) else { return true };
                 self.press = Some((h, act.clone(), m.0));
+                self.lift(h, &act, m);
                 if let Act::Focus(f @ (Field::Note | Field::Postit)) = act { self.a.focus = Some(f); self.note_point(r, m, unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0); self.text = Some(r); return true; }
                 if act == Act::Canvas { self.a.focus = None; self.pen_down(r, m); return true; }
                 if let Act::Slide(s) = act { self.grab = Some((s, r)); self.slide(m.0); }
@@ -406,6 +410,7 @@ impl Core {
         if self.grab.is_some() { self.slide(p.0); return; }
         if let Some(r) = self.text { self.note_point(r, p, true); return; }
         if self.brush.is_some() { self.pen_go(p); return; }
+        if down && self.a.lift.is_some() { self.lifting(p); return; }
         let Some(i) = self.bars.iter().position(|b| b.v.h.0 as isize == h) else { self.tip_out = None; return };
         if self.bars[i].away { self.bars[i].away = false; }
         if down {
@@ -448,6 +453,7 @@ impl Core {
         let press = self.press.take();
         if self.text.take().is_some() { return; }
         if self.brush.take().is_some() { self.pen_up(); return; }
+        if self.landed() { return; }
         if let Some((s, _)) = self.grab.take() {
             if let (Sl::Seek, Some(m)) = (s, &self.a.media) { let _ = self.work.ask.send(Ask::Seek(m.pos)); } else { self.save(); }
             return;
@@ -517,6 +523,7 @@ impl Core {
         self.tip = None;
         self.hover = None;
         self.a.focus = None;
+        self.a.editing = false;
         match &p {
             Panel::Start => { self.a.search.clear(); self.a.found.clear(); self.files.clear(); self.a.focus = Some(Field::Search); }
             Panel::Agenda => { if self.a.cal_edit.take().is_some() { self.a.plan.clear(); } self.a.month = self.a.now.day; self.a.day = self.a.now.day; }
@@ -541,7 +548,7 @@ impl Core {
     pub fn close(&mut self) {
         self.more_closed();
         if let Some(p) = &mut self.pop { p.closing = true; p.v.dirty = true; p.v.hits.clear(); }
-        (self.a.focus, self.a.hue) = (None, None);
+        (self.a.focus, self.a.hue, self.a.lift, self.a.editing) = (None, None, None, false);
         self.rewatch();
         self.dirty();
     }
@@ -579,7 +586,7 @@ impl Core {
             Act::Open(Panel::Folder(id)) => {
                 let mut c = self.a.cfg.clone();
                 let f = c.folder(id)?;
-                Some(vec![it(' ', &f.name, Act::None), it(ic::FOLDER_OPEN, "Ouvrir", Act::Open(Panel::Folder(id.clone()))), it(ic::PENCIL_SIMPLE, "Renommer", Act::Rename(id.clone())), it(ic::PALETTE, "Changer la couleur", Act::Open(Panel::Folder(id.clone()))), line(), bad(ic::TRASH, "Défaire le dossier", Act::DeleteFolder(id.clone()))])
+                Some(vec![it(' ', &f.name, Act::None), it(ic::FOLDER_OPEN, "Ouvrir", Act::Open(Panel::Folder(id.clone()))), it(ic::PENCIL_SIMPLE, "Nom et couleur", Act::Rename(id.clone())), line(), bad(ic::TRASH, "Défaire le dossier", Act::DeleteFolder(id.clone()))])
             }
             Act::Playlist(i) => Some(vec![bad(ic::TRASH, "Retirer", Act::PlaylistDel(*i))]),
             Act::Ai(d) => {
@@ -699,7 +706,7 @@ impl Core {
         if self.pop.as_ref().is_none_or(|p| p.closing) { return; }
         let n = if self.a.focus == Some(Field::Search) { self.a.found.len() } else { 0 };
         match VIRTUAL_KEY(k) {
-            VK_ESCAPE => { if matches!(self.a.focus, Some(Field::Name | Field::City)) { self.a.focus = None; self.dirty(); } else if self.a.focus == Some(Field::Search) && !self.a.search.text.is_empty() { self.a.search.clear(); self.typed(); } else { self.close(); } return; }
+            VK_ESCAPE => { if matches!(self.a.focus, Some(Field::Name | Field::City)) { (self.a.focus, self.a.editing) = (None, false); self.dirty(); } else if self.a.focus == Some(Field::Search) && !self.a.search.text.is_empty() { self.a.search.clear(); self.typed(); } else { self.close(); } return; }
             VK_DOWN if n > 0 => { self.a.sel = (self.a.sel + 1) % n; self.follow(); self.dirty(); return; }
             VK_UP if n > 0 => { self.a.sel = (self.a.sel + n - 1) % n; self.follow(); self.dirty(); return; }
             VK_RETURN => { self.enter(); return; }
@@ -733,7 +740,7 @@ impl Core {
             Some(Field::Name) => {
                 let s = self.a.rename.text.trim().to_string();
                 if let (Some(Pop { p: Panel::Folder(id), .. }), false) = (&self.pop, s.is_empty()) { if let Some(f) = self.a.cfg.folder(id) { f.name = s; } self.pins_changed(); }
-                self.a.focus = None;
+                (self.a.focus, self.a.hue, self.a.editing) = (None, None, false);
                 if let Some(Pop { p: Panel::Name(k, own), .. }) = &self.pop {
                     let s = self.a.rename.text.trim().to_string();
                     if s.is_empty() || s == *own { self.a.cfg.names.remove(k); } else { self.a.cfg.names.insert(k.clone(), s); }
@@ -842,7 +849,10 @@ impl Core {
                 self.a.rename.set(&n);
                 self.a.rename.all();
                 self.a.focus = Some(Field::Name);
+                self.a.editing = true;
             }
+            Act::FolderDone => { self.a.focus = Some(Field::Name); self.enter(); }
+            Act::Everything => self.get_everything(),
             Act::NameApp(k, own) => {
                 if self.pop.as_ref().is_some_and(|p| matches!(p.p, Panel::Name(..))) { self.enter(); return; }
                 let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x);
@@ -957,7 +967,7 @@ impl Core {
         match k {
             "mode" => c.mode = v, "accent" => { c.accent = v; self.wall_at = Instant::now(); self.next = Instant::now(); } "fx" => c.fx = v,
             "size" => { c.size = v; again = true; } "top" => { c.top = on; again = true; } "stretch" => { c.stretch = on; again = true; } "screens" => { c.all_screens = on; again = true; } "autohide" => { c.autohide = on; again = true; }
-            "winkey" => c.winkey = on, "seconds" => c.seconds = on, "game" => { c.game = on; if !on { self.calm(); } } "pods_pause" => c.pods_pause = on, "ai_solo" => c.ai_solo = on, "ai_chain" => c.ai_chain = on, "no_spoil" => { c.no_spoil = on; self.a.score.clear(); } "ai_alert" => c.ai_alert = if on { 80 } else { 0 },
+            "winkey" => c.winkey = on, "seconds" => c.seconds = on, "everything" => { c.everything = on; if on { (c.everything_asked, self.every_at) = (false, Instant::now()); } } "game" => { c.game = on; if !on { self.calm(); } } "pods_pause" => c.pods_pause = on, "ai_solo" => c.ai_solo = on, "ai_chain" => c.ai_chain = on, "no_spoil" => { c.no_spoil = on; self.a.score.clear(); } "ai_alert" => c.ai_alert = if on { 80 } else { 0 },
             "login" => { c.login = on; shell::set_login(on); }
             "replace" => { if on && self.a.v1 { return; } c.replace = on; self.taskbar(); again = true; }
             "cinema" => c.cinema = on, "film" => { c.film = v; }

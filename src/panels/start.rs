@@ -48,7 +48,12 @@ pub fn start(ui: &mut Ui, a: &App, c: R) -> f32 {
             }
         });
         y += h;
-        if a.no_everything { ui.text("Installe Everything pour chercher aussi dans tes fichiers.", r(c.x, y + 6., c.w, 18.), Font::Text, 12., t.muted); y += 26.; }
+        if a.no_everything {
+            y += S2;
+            ui.text(if a.every_busy { "Everything se prépare, tes fichiers arrivent…" } else { "Tes fichiers se cherchent avec Everything." }, r(c.x + 2., y, c.w - 160., 34.), Font::Text, 12.5, t.muted);
+            if !a.every_busy { let w = ui.button_w("Activer", false); ui.button(r(c.right() - w, y, w, 34.), "Activer", None, Kind::Soft, Act::Everything); }
+            y += 34.;
+        }
         return y + P;
     }
     // épinglées : apps et dossiers de la barre
@@ -113,25 +118,56 @@ fn file_icon(n: &str) -> char {
     }
 }
 
+const COLS: usize = 4;
+const CELL: f32 = 78.;
+/// Case `i` d'un dossier, dans un panneau de largeur `w`.
+pub fn cell_in(i: usize, w: f32) -> R { let cw = (w - 2. * P) / COLS as f32; r(P + (i % COLS) as f32 * cw, P + 32. + S3 + (i / COLS) as f32 * CELL, cw - 4., CELL - 4.) }
+/// Case sous la souris, parmi `n` ; après la dernière, la dernière.
+pub fn cell_at(p: (f32, f32), w: f32, n: usize) -> Option<usize> {
+    let (x, y) = (p.0 - P, p.1 - P - 32. - S3);
+    if n == 0 || x < 0. || y < 0. || x >= w - 2. * P { return None; }
+    Some(((y / CELL) as usize * COLS + (x / ((w - 2. * P) / COLS as f32)) as usize).min(n - 1))
+}
 pub fn folder(ui: &mut Ui, a: &App, c: R, id: &str) -> f32 {
     let t = ui.t;
     let mut cfg = a.cfg.clone();
     let Some(f) = cfg.folder(id) else { return 80. };
     let col = parse(&f.color).unwrap_or(t.muted);
     ui.c.rect(r(c.x, c.y + 7., 18., 18.), R_XS, col);
-    if a.focus == Some(Field::Name) {
-        ui.field(r(c.x + 26., c.y - 1., c.w - 66., 34.), None, &a.rename, true, "Nom du dossier", Field::Name);
+    if a.editing {
+        ui.field(r(c.x + 26., c.y - 1., c.w - 102., 34.), None, &a.rename, a.focus == Some(Field::Name), "Nom du dossier", Field::Name);
+        ui.icon_btn(r(c.right() - 68., c.y, 32., 32.), ic::CHECK, "Terminé", Act::FolderDone);
     } else {
         ui.head(r(c.x + 28., c.y, c.w - 100., 0.), &f.name, "");
-        ui.icon_btn(r(c.right() - 68., c.y, 32., 32.), ic::PENCIL_SIMPLE, "Renommer", Act::Rename(id.into()));
+        ui.icon_btn(r(c.right() - 68., c.y, 32., 32.), ic::PENCIL_SIMPLE, "Nom et couleur", Act::Rename(id.into()));
     }
     ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::TRASH, "Défaire le dossier (ses apps retournent dans la barre)", Act::DeleteFolder(id.into()));
     let mut y = c.y + 32. + S3;
-    let cols = 4;
-    let cw = c.w / cols as f32;
     if f.apps.is_empty() { ui.empty(r(c.x, y, c.w, 120.), ic::FOLDER_OPEN, "Dossier vide", "Clic droit sur une app, puis « Ranger dans »"); y += 124.; }
-    for (i, p) in f.apps.iter().enumerate() { pin_cell(ui, a, r(c.x + (i % cols) as f32 * cw, y + (i / cols) as f32 * 78., cw - 4., 74.), p, key("fo", i)); }
-    y += (f.apps.len() as f32 / cols as f32).ceil() * 78. + S2;
+    let w = c.w + 2. * P;
+    let lift = a.lift.as_ref().filter(|l| l.on && l.folder == id);
+    let name = |p: &Pin| match p { Pin::App(x) => x.path.clone(), Pin::Folder(f) => f.id.clone() };
+    for (i, p) in f.apps.iter().enumerate() {
+        if lift.is_some_and(|l| l.from == i) { continue; }
+        // les autres se poussent pour laisser la place
+        let at = lift.filter(|l| l.into.is_none()).map_or(i, |l| { let k = i - (i > l.from) as usize; if l.out || k < l.to { k } else { k + 1 } });
+        let twin = f.apps[..i].iter().filter(|q| name(q) == name(p)).count();
+        let (b, k) = (cell_in(at, w), key(&format!("{id}/{}", name(p)), twin));
+        let b = r(ui.spring(k, b.x, 26., 0.), ui.spring(k ^ 1, b.y, 26., 0.), b.w, b.h);
+        if lift.is_some_and(|l| l.into == Some(i)) { ui.c.stroke(b.pad(3., 0.), R_CTL, t.accent, 2.); }
+        pin_cell(ui, a, b, p, key("fo", i));
+    }
+    if let Some((l, p)) = lift.and_then(|l| Some((l, f.apps.get(l.from)?))) {
+        let twin = f.apps[..l.from].iter().filter(|q| name(q) == name(p)).count();
+        let (b, k) = (cell_in(l.from, w), key(&format!("{id}/{}", name(p)), twin));
+        let b = r(ui.spring(k, b.x + l.at.0 - l.start.0, 70., 0.), ui.spring(k ^ 1, b.y + l.at.1 - l.start.1, 70., 0.), b.w, b.h);
+        ui.c.shadow(b.pad(6., 2.), R_CTL, t.shadow, 14., 4.);
+        ui.c.rect(b.pad(6., 2.), R_CTL, t.surface);
+        pin_cell(ui, a, b, p, key("fo", l.from));
+    }
+    y += f.apps.len().div_ceil(COLS) as f32 * CELL;
+    if !a.editing { return y + P - 4.; }
+    y += S2;
     // couleurs : deux rangées de la palette, puis la teinte libre
     ui.filet(c.x, y, c.w);
     y = ui.section(c.x, y + S3, c.w, "Couleur");

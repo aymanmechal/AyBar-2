@@ -38,6 +38,6 @@ approximative si tu n'en choisis pas), `site.api.espn.com`, `site.web.api.espn.c
 `contacts.icloud.com` (anniversaires), tes liens .ics (si tu relies un calendrier), `discord.com` et `cdn.discordapp.com` (si tu
 relies le vocal), Lueur sur ce PC (`127.0.0.1`), `api.anthropic.com` (limites Claude, avec la connexion de Claude Code ; quand elle expire et qu'AyBar 1 est fermé, elle est renouvelée par `platform.claude.com` ou `console.anthropic.com`, comme le fait Claude Code),
 `api.github.com` (nouvelle version, toutes les 4 h, si AyBar est installé), `open.spotify.com` (nom d'une playlist que tu épingles),
-`speed.cloudflare.com` (test de débit, quand tu le lances), Google (quand tu y poses une question). « Mettre au clair » envoie la note ouverte à Claude, par Claude Code, seulement quand tu cliques.
+`speed.cloudflare.com` (test de débit, quand tu le lances), `www.voidtools.com` (installeur d'Everything, une fois, s'il manque), Google (quand tu y poses une question). « Mettre au clair » envoie la note ouverte à Claude, par Claude Code, seulement quand tu cliques.
 
 Licence MIT. Polices : Bricolage Grotesque et Instrument Sans (OFL), icônes Phosphor (MIT).

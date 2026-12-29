@@ -10,6 +10,7 @@ pub mod claude;
 pub mod clip;
 pub mod devices;
 pub mod discord;
+pub mod everything;
 pub mod files;
 pub mod foot;
 pub mod http;

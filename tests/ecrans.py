@@ -62,6 +62,9 @@ u.MonitorFromPoint.restype = wintypes.HANDLE; u.GetMonitorInfoW.argtypes = [wint
 def room(s): m = MI(); m.n = ctypes.sizeof(m); u.GetMonitorInfoW(u.MonitorFromPoint(wintypes.POINT(s[0] + 5, s[1] + 5), 2), ctypes.byref(m)); return s[3] - m.work.bottom
 check('place réservée sur les deux écrans', until(lambda: room(A) > 30 and room(B) > 30, 4), (room(A), room(B)))
 u.SystemParametersInfoW(47, 0, ctypes.byref(wintypes.RECT(*B)), 2); print('place effacée :', room(B)); check('place reprise toute seule', until(lambda: room(B) > 30, 5), room(B))
+# petit écran : un panneau très haut rétrécit pour tenir entier
+click(has(B, 'Open(Monitor)')); time.sleep(5); shot('09-petit-ecran'); pan = zones('panneau'); check('petit écran : panneau entier', pan and all(inside(z, B) for z in pan) and has(B, 'Open(Lighten)', 'panneau'), pan[:3])
+click(has(B, 'Open(Lighten)', 'panneau')); time.sleep(3); shot('10-petit-alleger'); pan = zones('panneau'); check('petit écran : alléger entier', pan and all(inside(z, B) for z in pan), pan[:3]); u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); time.sleep(0.8)
 # réglages : le second écran garde sa barre
 u.SetCursorPos((B[0] + B[2]) // 2, (B[1] + B[3]) // 2); u.keybd_event(91, 0, 0, 0); u.keybd_event(91, 0, 2, 0); time.sleep(1.2); shot('04-touche-windows')
 pan = zones('panneau'); check('touche Windows : sur l\'écran de la souris', pan and all(inside(z, B) for z in pan), pan[:4])

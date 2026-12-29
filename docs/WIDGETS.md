@@ -69,3 +69,7 @@ Ouvert depuis Ressources (`src/panels/lighten.rs`, `src/core/light.rs`, `src/sys
 - **Jamais proposé** : sécurité, pilotes, anti-triche, programmes de Windows (`KEEP`). Services et tâches planifiées ne sont ni lus ni changés.
 - **Jeu en plein écran** : plan « Performances élevées » sauf sur batterie, et mode économe de Windows pour une liste fermée d'apps de fond (`ECO`). Rendu à la fin du jeu ou en quittant AyBar.
 - **Gain affiché** : mémoire des apps coupées depuis le lancement d'AyBar, qui tournent encore. Aucune estimation.
+
+## Everything
+
+La recherche de fichiers passe par Everything (`src/sys/files.rs`). `src/sys/everything.rs` l'installe s'il manque : installeur officiel de voidtools.com, signature vérifiée, une seule demande de Windows, jamais refaite toute seule après un refus. Une fois par minute, AyBar le relance s'il est fermé ; sans son service, une seule fois par lancement d'AyBar, car Windows redemande l'accord. Réglage : Comportement → « Chercher dans mes fichiers ».
