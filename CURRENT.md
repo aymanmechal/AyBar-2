@@ -1,12 +1,13 @@
 # AyBar 2 : où on en est
 
-Mis à jour le 29 décembre 2026. Dernière version publiée : **2.0.0-alpha.19**. Moins de 80 lignes : retire ce qui est terminé.
+Mis à jour le 29 décembre 2026. Dernière version publiée : **2.0.0-alpha.20**. Moins de 80 lignes : retire ce qui est terminé.
 
-**En cours** : publication de l'alpha.20, avec l'accord d'Ayman du 29 décembre. Pour ses amis : copies du jour, retour après
-une version ratée, accueil par usages, Twitch, Discord en un clic, infos perso cachées en direct (en option), résumé du matin.
+**En cours** : essais puis publication de l'alpha.21, avec l'accord d'Ayman du 29 décembre : amis en vocal, séries et animes,
+bilan de la semaine, mode soirée.
 
-**Prochaine action** : Ayman invite ses amis comme testeurs de l'app Discord, puis essaie l'alpha.20 (liste ci-dessous). Il dit
-aussi s'il veut le découpage de `src/control.rs` ([PLAN.md](PLAN.md), étape 3).
+**Prochaine action** : Ayman essaie les connexions Discord et Twitch, invite ses amis comme testeurs de l'app Discord, puis donne
+le guide (`docs/AyBar-2-guide.pdf`) à un premier ami. Plus tard : une tuile de streamer (spectateurs, durée du direct, micro), et
+le découpage de `src/control.rs` ([PLAN.md](PLAN.md), étape 3) s'il le veut.
 
 ## À vérifier par Ayman
 
@@ -24,6 +25,7 @@ Alpha.20, impossible à essayer sur GitHub :
 - [ ] LoL et Valorant avec leur anti-triche, AyBar ouvert.
 - [ ] Vrai OBS, option activée : barre visible, agenda et notes absents de l'aperçu.
 - [ ] Vraies connexions Discord et Twitch.
+- [ ] Alpha.21 : amis en vocal (annonce, « Rejoindre »), avec un vrai salon.
 
 Un point raté : note ici l'action faite et ce que tu as vu.
 
@@ -40,11 +42,11 @@ Un point raté : note ici l'action faite et ce que tu as vu.
 
 ## État de référence
 
-Relevé sur le PC d'Ayman le 29 décembre 2026, alpha.20 pas encore publiée, sans ouvrir de fenêtre.
+Relevé sur le PC d'Ayman le 29 décembre 2026, alpha.21 pas encore publiée, sans ouvrir de fenêtre.
 
 | Contrôle | Résultat |
 | --- | --- |
 | `cargo clippy` | aucune erreur |
-| `cargo test` | 96 tests réussis |
+| `cargo test` | 98 tests réussis |
 | `--captures` | dessinées sans erreur |
 | Essais réels, un et deux écrans | sur GitHub : [dernier passage](https://github.com/aymanmechal/AyBar-2/actions/workflows/ci.yml) |
