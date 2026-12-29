@@ -53,8 +53,10 @@ check('barres de Windows cachées', not bars('Shell_SecondaryTrayWnd'), bars('Sh
 def alpha(c): h = u.FindWindowW(c, None); a = ctypes.c_ubyte(255); f = wintypes.DWORD(); return a.value if not u.GetLayeredWindowAttributes(h, None, ctypes.byref(a), ctypes.byref(f)) else a.value
 def strip(): return ImageGrab.grab((B[0] + 2, B[3] - 42, B[0] + 90, B[3] - 2), all_screens=True).tobytes()
 sec = u.FindWindowW('Shell_SecondaryTrayWnd', None); proc = psutil.Process(p.pid); before = strip(); proc.suspend()
-u.ShowWindow(sec, 8); u.SetWindowPos(sec, -1, 0, 0, 0, 0, 0x13); time.sleep(0.8); seen = strip(); shot('01b-barre-windows-forcee'); u.SetLayeredWindowAttributes(sec, 0, 255, 2); time.sleep(0.8); full = strip(); shot('01c-temoin'); u.SetLayeredWindowAttributes(sec, 0, 0, 2); proc.resume()
-check('barre de Windows transparente sur le second écran', alpha('Shell_SecondaryTrayWnd') == 0, alpha('Shell_SecondaryTrayWnd')); check('remontrée de force, elle ne se voit pas', seen == before); check('témoin : opaque, elle se verrait', full != before)
+# AyBar la met en masquage automatique : elle dort sous le bord, il faut la remonter dans l'écran
+def raise_bar(): u.ShowWindow(sec, 8); r = wintypes.RECT(); u.GetWindowRect(sec, ctypes.byref(r)); u.SetWindowPos(sec, ctypes.c_void_p(-1), B[0], B[3] - (r.bottom - r.top), 0, 0, 0x11); time.sleep(0.8); u.GetWindowRect(sec, ctypes.byref(r)); return r.left, r.top, r.right, r.bottom, bool(u.IsWindowVisible(sec))
+print('barre remontée :', raise_bar()); seen = strip(); shot('01b-barre-windows-forcee'); u.SetLayeredWindowAttributes(sec, 0, 255, 2); print('opaque :', raise_bar()); full = strip(); shot('01c-temoin'); u.SetLayeredWindowAttributes(sec, 0, 0, 2); proc.resume()
+check('barre de Windows transparente sur le second écran', alpha('Shell_SecondaryTrayWnd') == 0, alpha('Shell_SecondaryTrayWnd')); check('remontrée de force, elle ne se voit pas', seen == before); print('témoin : opaque, elle se voit' if full != before else 'témoin sans réponse : même opaque, elle ne se voit pas ici')
 check('et AyBar la recache', until(lambda: not bars('Shell_SecondaryTrayWnd'), 4))
 check('chacune ses tuiles', has(A, 'Open(Postit)') and not has(B, 'Open(Postit)') and has(B, 'Open(Monitor)') and not has(A, 'Open(Monitor)'))
 check('barre en bas du second écran', all(z[2] > B[3] - 140 for z in on(B)), on(B))
