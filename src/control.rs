@@ -519,7 +519,7 @@ impl Core {
         match b {
             1 if matches!(act, Act::Tray(_)) => { if let Act::Tray(k) = act { self.close(); crate::sys::tray::click(&k, true); } }
             1 => { recents(&self.work); if let Some(m) = self.menu(&act, on) { self.open(Panel::Menu(m), sx, bar); } }
-            2 => match act { Act::Open(Panel::Sound) => self.act(Act::Mute, sx, bar), Act::App(k) => self.launch(&k), Act::Window(w) => wins::close(w), _ => {} },
+            2 => match act { Act::Open(Panel::Sound) => self.act(Act::Mute, sx, bar), Act::Open(Panel::Discord) => self.act(Act::Solo, sx, bar), Act::App(k) => self.launch(&k), Act::Window(w) => wins::close(w), _ => {} },
             _ => {
                 if press.is_none_or(|q| q.0 != h || q.1 != act) { return; }
                 // panneau d'une tuile : centré sur elle ; un second clic le ferme, sur le même écran
