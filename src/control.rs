@@ -110,12 +110,12 @@ impl Core {
         if !want { self.a.cfg.replace = self.a.cfg.replace && (self.a.v1 || self.try_only); }
     }
     fn screens(&mut self) {
-        self.free_room();
+        for b in &self.bars { if b.reserved > 0 { shell::release(b.v.h.0 as isize); } }
         self.bars.clear();
         self.tip = None;
         for (mon, screen, work, _, scale) in screens(self.a.cfg.all_screens) {
             let Some(h) = create(w!("AyBar2"), WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_ACCEPTFILES) else { continue };
-            let mut b = Bar { v: View::new(h, scale), mon, screen, work, full: false, peek: false, hidden: false, away: false, reserved: 0, tries: 0, forced: false, r: R::default() };
+            let mut b = Bar { v: View::new(h, scale), mon, screen, work, full: false, peek: false, hidden: false, away: false, reserved: 0, tries: 0, r: R::default() };
             if self.taskbar.is_some() && !self.a.cfg.autohide {
                 let px = (bar::height(&self.a.cfg.size) + if self.a.cfg.stretch { 0. } else { bar::GAP }) * scale;
                 shell::reserve(h.0 as isize, screen, self.a.cfg.top, px as i32);
@@ -126,12 +126,6 @@ impl Core {
         }
         self.desk_screens();
         self.cover();
-    }
-    fn free_room(&self) {
-        for b in &self.bars {
-            if b.reserved > 0 { shell::release(b.v.h.0 as isize); }
-            if b.forced { shell::set_room(b.screen, false, 0); }
-        }
     }
     /// Windows recalcule la place des fenêtres quand il range sa barre, et oublie parfois la nôtre : on la redemande.
     fn keep_room(&mut self) {
@@ -144,16 +138,7 @@ impl Core {
             b.tries = b.tries.saturating_add(1);
             if !b.tries.is_power_of_two() && b.tries % 30 != 0 { continue; }
             if b.tries <= 32 { crate::sys::log(&format!("place perdue sur l'écran {},{} : redemandée", b.screen.left, b.screen.top)); }
-            if b.forced || b.tries >= 4 {
-                if !b.forced { crate::sys::log("Windows ignore la demande : place fixée par AyBar"); }
-                b.forced = true;
-                let (s, px) = (b.screen, b.reserved);
-                std::thread::spawn(move || shell::set_room(s, top, px));
-                continue;
-            }
-            let h = b.v.h.0 as isize;
-            shell::release(h);
-            shell::reserve(h, b.screen, top, b.reserved);
+            shell::reserve(b.v.h.0 as isize, b.screen, top, b.reserved);
         }
     }
     fn dirty(&mut self) { for b in &mut self.bars { b.v.dirty = true; } if let Some(p) = &mut self.pop { p.v.dirty = true; } }
@@ -1221,7 +1206,7 @@ impl Core {
         self.desk_end();
         self.solo_end();
         self.end_dawn();
-        self.free_room();
+        for b in &self.bars { if b.reserved > 0 { shell::release(b.v.h.0 as isize); } }
         if let Some(s) = self.taskbar.take() { shell::show_taskbar(s); }
         self.bars.clear();
         unsafe { let _ = DestroyWindow(self.hub); }

@@ -76,7 +76,7 @@ jobs:
           DisplaySwitch.exe /extend
           Start-Sleep 4
       - name: Essai à deux écrans
-        run: pip install pillow; python tests/ecrans.py exe/aybar.exe deux-ecrans
+        run: pip install psutil pillow; python tests/ecrans.py exe/aybar.exe deux-ecrans
         env:
           PYTHONUTF8: 1
       - uses: actions/upload-artifact@v7

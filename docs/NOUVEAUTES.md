@@ -1,5 +1,10 @@
 # AyBar 2
 
+## 2.0.0-alpha.16 · 29 décembre 2026
+
+- La barre de Windows ne clignote plus sur le second écran.
+- Les fenêtres agrandies s'arrêtent bien au-dessus de la barre : AyBar demande maintenant la place comme Windows l'attend.
+
 ## 2.0.0-alpha.15 · 29 décembre 2026
 
 - Barre de relais : l'autre écran la montre pendant que tu la règles.

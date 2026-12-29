@@ -42,8 +42,17 @@ fn set_state(v: u32) { if let Some(h) = bars().first() { let mut d = data(*h); d
 /// Cache la barre de Windows. En masquage automatique, elle ne garde pas de place en bas de l'écran.
 pub fn hide_taskbar() { set_state(ABS_AUTOHIDE); hide_again(); }
 /// Explorer la remontre parfois (notification, redémarrage).
-pub fn hide_again() { for h in bars() { unsafe { if IsWindowVisible(h).as_bool() { let _ = ShowWindow(h, SW_HIDE); } } } }
-pub fn show_taskbar(state: u32) { for h in bars() { unsafe { let _ = ShowWindow(h, SW_SHOWNA); } } set_state(state); }
+pub fn hide_again() { for h in bars() { glass(h, true); unsafe { if IsWindowVisible(h).as_bool() { let _ = ShowWindow(h, SW_HIDE); } } } }
+pub fn show_taskbar(state: u32) { for h in bars() { glass(h, false); unsafe { let _ = ShowWindow(h, SW_SHOWNA); } } set_state(state); }
+/// Transparente en plus d'être cachée : Explorer la remontre un instant à chaque changement de place, et elle clignotait.
+fn glass(h: HWND, on: bool) {
+    unsafe {
+        let ex = GetWindowLongW(h, GWL_EXSTYLE);
+        if (ex & WS_EX_LAYERED.0 as i32 != 0) == on { return; }
+        if on { SetWindowLongW(h, GWL_EXSTYLE, ex | WS_EX_LAYERED.0 as i32); let _ = SetLayeredWindowAttributes(h, COLORREF(0), 0, LWA_ALPHA); }
+        else { let _ = SetLayeredWindowAttributes(h, COLORREF(0), 255, LWA_ALPHA); SetWindowLongW(h, GWL_EXSTYLE, ex & !(WS_EX_LAYERED.0 as i32)); }
+    }
+}
 /// Second processus minuscule : si AyBar s'arrête sans prévenir, il rend la barre de Windows.
 pub fn guard(state: u32) {
     if let Ok(e) = std::env::current_exe() { let _ = std::process::Command::new(e).args(["--garde", &std::process::id().to_string(), &state.to_string()]).spawn(); }
@@ -53,7 +62,8 @@ pub fn guard_main(pid: u32, state: u32) {
     show_taskbar(state);
 }
 
-/// Réserve une bande de l'écran : les fenêtres agrandies s'arrêtent au bord de la barre.
+/// Réserve une bande de l'écran : les fenêtres agrandies s'arrêtent au bord de la barre. Se redemande telle quelle :
+/// passer par `release` d'abord fait recalculer Windows deux fois, et la place se perd.
 pub fn reserve(h: isize, screen: RECT, top: bool, px: i32) {
     let mut d = data(super::windows::hw(h));
     unsafe {
@@ -62,11 +72,6 @@ pub fn reserve(h: isize, screen: RECT, top: bool, px: i32) {
         d.rc = if top { RECT { bottom: screen.top + px, ..screen } } else { RECT { top: screen.bottom - px, ..screen } };
         SHAppBarMessage(ABM_SETPOS, &mut d);
     }
-}
-/// Fixe la zone laissée aux fenêtres, quand Windows ignore `reserve`. Prévenir toutes les apps peut être long.
-pub fn set_room(screen: RECT, top: bool, px: i32) {
-    let mut r = if top { RECT { top: screen.top + px, ..screen } } else { RECT { bottom: screen.bottom - px, ..screen } };
-    unsafe { let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as _), SPIF_SENDCHANGE); }
 }
 pub fn release(h: isize) { unsafe { SHAppBarMessage(ABM_REMOVE, &mut data(super::windows::hw(h))); } }
 

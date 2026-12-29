@@ -1,6 +1,6 @@
 """Essai à deux écrans (GitHub Actions, écran virtuel) : une barre par écran, chacune la sienne.
 Ne pas lancer sur un poste utilisé : la souris est prise."""
-import ctypes, json, os, subprocess, sys, time
+import ctypes, json, os, psutil, subprocess, sys, time
 from ctypes import wintypes
 from pathlib import Path
 from PIL import ImageGrab
@@ -49,6 +49,13 @@ A, B = S[0], S[1]
 p = subprocess.Popen([str(EXE)], env={**os.environ, 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)})
 check('une barre par écran', until(lambda: has(A, 'Open(Start)') and has(B, 'Open(Start)'), 15)); time.sleep(3); shot('01-deux-barres')
 check('barres de Windows cachées', not bars('Shell_SecondaryTrayWnd'), bars('Shell_SecondaryTrayWnd'))
+# Explorer remontre parfois sa barre un instant : elle ne doit jamais se voir
+def alpha(c): h = u.FindWindowW(c, None); a = ctypes.c_ubyte(255); f = wintypes.DWORD(); return a.value if not u.GetLayeredWindowAttributes(h, None, ctypes.byref(a), ctypes.byref(f)) else a.value
+def strip(): return ImageGrab.grab((B[0] + 2, B[3] - 42, B[0] + 90, B[3] - 2), all_screens=True).tobytes()
+sec = u.FindWindowW('Shell_SecondaryTrayWnd', None); proc = psutil.Process(p.pid); before = strip(); proc.suspend()
+u.ShowWindow(sec, 8); u.SetWindowPos(sec, -1, 0, 0, 0, 0, 0x13); time.sleep(0.8); seen = strip(); shot('01b-barre-windows-forcee'); u.SetLayeredWindowAttributes(sec, 0, 255, 2); time.sleep(0.8); full = strip(); shot('01c-temoin'); u.SetLayeredWindowAttributes(sec, 0, 0, 2); proc.resume()
+check('barre de Windows transparente sur le second écran', alpha('Shell_SecondaryTrayWnd') == 0, alpha('Shell_SecondaryTrayWnd')); check('remontrée de force, elle ne se voit pas', seen == before); check('témoin : opaque, elle se verrait', full != before)
+check('et AyBar la recache', until(lambda: not bars('Shell_SecondaryTrayWnd'), 4))
 check('chacune ses tuiles', has(A, 'Open(Postit)') and not has(B, 'Open(Postit)') and has(B, 'Open(Monitor)') and not has(A, 'Open(Monitor)'))
 check('barre en bas du second écran', all(z[2] > B[3] - 140 for z in on(B)), on(B))
 click(has(B, 'Open(Agenda)')); shot('02-panneau-ecran-2')
@@ -112,7 +119,7 @@ r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r)); check('fenêtre agrand
 n.kill(); w.kill(); subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], capture_output=True)
 time.sleep(2.5); click(has(A, 'Open(Start)')); q = has(A, 'Open(Settings)', 'panneau'); q and click(q); shot('06-reglages')
 check('réglages ouverts', q and on(A, 'panneau'), q)
-p.kill(); time.sleep(3); check('tué : les barres de Windows reviennent', bars('Shell_TrayWnd') and bars('Shell_SecondaryTrayWnd'))
+p.kill(); time.sleep(3); check('tué : les barres de Windows reviennent', bars('Shell_TrayWnd') and bars('Shell_SecondaryTrayWnd')); check('et elles se voient', not u.GetWindowLongW(sec, -20) & 0x80000, hex(u.GetWindowLongW(sec, -20)))
 # PC neuf : barre complète sur l'écran principal, plus légère sur l'autre, sans rien régler
 NEUF = OUT / 'neuf'; NEUF.mkdir(exist_ok=True); ZONES.unlink()
 q = subprocess.Popen([str(EXE)], env={**os.environ, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2'), 'AYBAR_ZONES': str(ZONES)})
