@@ -49,6 +49,27 @@ impl Usage {
     /// Moyenne des journées comptées parmi les 7 qui finissent à `d`.
     pub fn mean(&self, d: Day) -> u32 { let l: Vec<u32> = (0..7).map(|i| self.total(d.add(-i))).filter(|t| *t > 0).collect(); if l.is_empty() { 0 } else { l.iter().sum::<u32>() / l.len() as u32 } }
 }
+/// Bilan d'une semaine, du lundi au dimanche.
+#[derive(Debug, Default, PartialEq)]
+pub struct Week { pub total: u32, pub before: u32, pub days: [u32; 7], pub top: Vec<(String, u32)>, /// Journée finie le plus tard, et à quelle heure.
+    pub late: Option<(Day, u32)> }
+impl Usage {
+    pub fn week(&self, monday: Day, end: u32) -> Week {
+        let mut w = Week::default();
+        let mut last = 0;
+        for i in 0..7 {
+            let d = monday.add(i);
+            w.days[i as usize] = self.total(d);
+            w.before += self.total(d.add(-7));
+            for (p, s) in self.top(d) { let f = |p: &str| p.rsplit('\\').next().unwrap_or(p).to_string(); match w.top.iter_mut().find(|x| f(&x.0) == f(&p)) { Some(x) => { x.1 += s; x.0 = p; } None => w.top.push((p, s)) } }
+            // cinq minutes au moins : un clic isolé ne compte pas
+            if let Some(h) = self.day(d).and_then(|x| x.hours.iter().rposition(|s| *s >= 300)).filter(|h| *h >= last) { last = h; w.late = Some((d, (h as u32 + end + 1) % 24)); }
+        }
+        w.total = w.days.iter().sum();
+        w.top.sort_by_key(|x| std::cmp::Reverse(x.1));
+        w
+    }
+}
 pub fn dur(s: u32) -> String { let m = s / 60; if s > 0 && m == 0 { "< 1 min".into() } else if m < 60 { format!("{m} min") } else { format!("{} h {:02}", m / 60, m % 60) } }
 #[cfg(test)]
 mod tests {
@@ -64,6 +85,12 @@ mod tests {
         u.add(d, 300, 4, "c:\\app-1\\discord.exe", 5);
         assert_eq!(u.top(d), [("c:\\app-2\\discord.exe".to_string(), 65)]);
         assert_eq!((u.mean(d), dur(3900), dur(30)), (47, "1 h 05".into(), "< 1 min".into()));
+        let mut u2 = Usage::default();
+        u2.add(d, 60, 4, "a\\lol.exe", 600); // lundi 1 h : encore dimanche
+        u2.add(d.add(1), 150, 4, "a\\lol.exe", 900);
+        u2.add(d.add(2), 1200, 4, "b\\lol.exe", 300);
+        let w = u2.week(d, 4);
+        assert_eq!((w.total, w.before, w.days[0], w.days[2], w.top.len(), w.late), (1200, 600, 900, 300, 1, Some((d, 3))));
         let v = serde_json::json!({ "days": { "2026-12-28": { "apps": { "a.exe": 15, "b.exe": 10 }, "hours": [10, 0, 0, 0, 0, 15], "night": [{ "a.exe": 10 }, {}, {}, {}, {}, {}] } } });
         let u = Usage::from_v1(&v, 4);
         assert_eq!((u.total(d.add(-1)), u.total(d), u.top(d), u.top(d.add(-1))), (10, 15, vec![("b.exe".into(), 10), ("a.exe".into(), 5)], vec![("a.exe".into(), 10)]));

@@ -1,4 +1,4 @@
-# De 52 widgets à 20 tuiles
+# De 52 widgets à 21 tuiles
 
 Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentiel, son panneau a le reste.
 
@@ -18,6 +18,7 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Horloge** | Horloge, Agenda (sur ce PC, iCloud avec les anniversaires des contacts, liens .ics), Météo |
 | **Foot** | Foot, scores cachés si tu veux |
 | **Twitch** | Nouveau : chaînes suivies en direct, cloche pour être prévenu au début |
+| **Séries et animes** | Nouveau : prochain épisode, alerte à la sortie |
 | **Raccourcis** | Raccourcis (deck) ; clic droit : le poser sur la barre |
 | **Notes** | Pense-bête (s'ouvre d'abord : on écrit, c'est gardé), puis Notes : chaque note est un fichier .md du dossier choisi, chaque dessin un .png du leur |
 | **Discord** | Discord (vocal ; les messages non lus restent sur l'icône de l'app) |
@@ -105,6 +106,22 @@ Une fois par jour, entre 5 h et 14 h, quand quelqu'un est devant le PC : rendez-
 ## Twitch
 
 `src/core/twitch.rs`, `src/sys/twitch.rs`, `src/control/twitch.rs`, `src/panels/twitch.rs`. Connexion par code (« device code »), client public : aucun code secret dans AyBar. Seule autorisation demandée : `user:read:follows`. Relu chaque minute, seulement si la tuile est sur une barre visible. L'alerte ne concerne que les chaînes à cloche.
+
+## Séries et animes
+
+`src/core/series.rs`, `src/sys/series.rs`, `src/control/evening.rs`, `src/panels/evening.rs`. Dates et affiches : TVmaze, sans compte, relues toutes les trois heures. Un épisode compte comme sorti dès que son heure passe, sans attendre la relecture. À la première lecture, ce qui est déjà sorti n'est pas annoncé. TVmaze ne connaît pas les titres français.
+
+## Amis en vocal
+
+Le dernier salon d'un serveur où on est entré est retenu (`room`). Hors vocal, `GET_CHANNEL` le relit toutes les dix secondes (`there` dans `src/sys/discord.rs`). Une annonce par rassemblement, jamais en quittant soi-même le salon (`gather`). Un appel privé n'est pas retenu.
+
+## Mode soirée
+
+Écrans : les voiles du mode cinéma. Notifications : « Ne pas déranger » de Windows, par une interface non documentée (`src/sys/quiet.rs`) ; un refus est noté dans le journal. Volume et notifications d'avant sont gardés dans les réglages, donc rendus même après un arrêt brutal.
+
+## Bilan de la semaine
+
+`week` dans `src/core/usage.rs`. L'image est dessinée par la même fonction que le panneau (`card`) et copiée dans le presse-papiers. Rien n'est envoyé. Proposé dans le premier résumé du matin de la semaine.
 
 ## Pendant un direct
 

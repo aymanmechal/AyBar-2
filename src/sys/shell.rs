@@ -167,6 +167,28 @@ pub fn copy(s: &str) {
         let _ = CloseClipboard();
     }
 }
+/// Met une image dans le presse-papiers. `px` : BGRA, du haut vers le bas, sans transparence.
+pub fn copy_image(w: u32, h: u32, px: &[u8]) -> bool {
+    use windows::Win32::Graphics::Gdi::BITMAPINFOHEADER;
+    use windows::Win32::System::{DataExchange::*, Memory::*};
+    let head = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w as i32, biHeight: h as i32, biPlanes: 1, biBitCount: 32, biSizeImage: w * h * 4, ..Default::default() };
+    let (n, line) = (size_of::<BITMAPINFOHEADER>(), w as usize * 4);
+    unsafe {
+        if px.len() < line * h as usize || OpenClipboard(None).is_err() { return false; }
+        let _ = EmptyClipboard();
+        let ok = GlobalAlloc(GMEM_MOVEABLE, n + line * h as usize).is_ok_and(|g| {
+            let p = GlobalLock(g) as *mut u8;
+            if p.is_null() { return false; }
+            std::ptr::copy_nonoverlapping(&head as *const _ as *const u8, p, n);
+            // ce format commence par la ligne du bas
+            for y in 0..h as usize { std::ptr::copy_nonoverlapping(px[(h as usize - 1 - y) * line..].as_ptr(), p.add(n + y * line), line); }
+            let _ = GlobalUnlock(g);
+            SetClipboardData(8, Some(HANDLE(g.0))).is_ok()
+        });
+        let _ = CloseClipboard();
+        ok
+    }
+}
 pub fn paste() -> String {
     use windows::Win32::System::{DataExchange::*, Memory::*};
     unsafe {

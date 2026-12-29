@@ -1,6 +1,7 @@
 //! Fils de fond. Tout ce qui peut attendre (disque, réseau, son, lecteurs) se passe ici ; l'interface reçoit des `Msg`.
 use super::{ai, apps, cal, devices, discord, foot, lueur, twitch, audio::Sound, clip, files, media, net, notes, stats, wall, weather};
 use crate::{app::*, core::{config::{City, Claude, Playlist}, pods::Pods, foot::{Follow, Team}}, ui::C};
+use crate::core::series::Show;
 use std::sync::mpsc::*;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
@@ -26,7 +27,8 @@ pub enum Msg {
     City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), /// Recherche, fichiers trouvés, et si Everything prépare encore sa liste.
     Files(String, Option<Vec<files::File>>, bool), Tray(Vec<(String, String, Option<Px>)>), Badge(isize, Option<Px>),
     Cal(cal::State), Voice(discord::State), Twitch(twitch::State), /// Un logiciel de direct est lancé.
-    Streaming(bool), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Playlist(Playlist), Speed(super::speed::Event), Bt(Vec<super::bt::Device>), Ear([bool; 2]), Chat(super::claude::Event), Login(bool), Backup(super::backup::Event), Update(Result<Option<String>, String>), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
+    Streaming(bool), /// Séries relues ; trouvées pour cette recherche ; suivie, avec ses dates. Profil de notifications d'avant la soirée.
+    Series(Vec<Show>), SeriesFound(String, Vec<Show>), Followed(Show), Hushed(Option<String>), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Playlist(Playlist), Speed(super::speed::Event), Bt(Vec<super::bt::Device>), Ear([bool; 2]), Chat(super::claude::Event), Login(bool), Backup(super::backup::Event), Update(Result<Option<String>, String>), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
 }
 /// Demandes au fil « système ».
 pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), /// Volume de ce qui joue : lecteur, et de combien.
@@ -114,6 +116,26 @@ pub fn game(w: &Work, h: isize, slow: bool) { let o = w.out.clone(); thread(move
 pub fn rest() { thread(super::light::rest); }
 /// Range les apps du PC pour la barre toute prête.
 pub fn arrange(w: &Work) { let o = w.out.clone(); thread(move || { let (l, has) = super::setup::ready(); o.send(Msg::Arranged(l, has)); }); }
+/// Relit ces séries, et l'affiche de celles qui n'en ont pas encore.
+pub fn series(w: &Work, l: Vec<(i64, bool)>) {
+    let o = w.out.clone();
+    thread(move || {
+        let mut got = vec![];
+        for (id, art) in l {
+            let Some(s) = super::series::read(id) else { continue };
+            if art { o.send(Msg::Crest(super::series::poster(id), super::series::image(&s.image))); }
+            got.push(s);
+            // TVmaze accepte vingt demandes en dix secondes
+            std::thread::sleep(Duration::from_millis(600));
+        }
+        o.send(Msg::Series(got));
+    });
+}
+pub fn series_find(w: &Work, q: String) { let o = w.out.clone(); thread(move || { let l = super::series::search(&q).unwrap_or_default(); o.send(Msg::SeriesFound(q, l)); }); }
+pub fn series_follow(w: &Work, id: i64) { let o = w.out.clone(); thread(move || if let Some(s) = super::series::read(id) { o.send(Msg::Crest(super::series::poster(id), super::series::image(&s.image))); o.send(Msg::Followed(s)); }); }
+/// Notifications de Windows : coupées, puis rendues.
+pub fn hush(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Hushed(super::quiet::hush()))); }
+pub fn unhush(p: String) { thread(move || super::quiet::back(&p)); }
 /// Test de débit.
 pub fn speed(w: &Work) { let o = w.out.clone(); thread(move || super::speed::run(|e| o.send(Msg::Speed(e)))); }
 pub fn play(p: Playlist) { thread(move || super::spotify::play(&p)); }

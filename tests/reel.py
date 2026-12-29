@@ -29,6 +29,7 @@ if 'stream-json' in sys.argv:
     say({'type': 'result', 'is_error': False, 'result': 'x'})
 else: say({'is_error': False, 'result': '# Au clair'})
 """, encoding='utf8')
+conf = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))
 ENV = {**os.environ, 'AYBAR_PARTIE': '3', 'AYBAR_SEUL': '6', 'PATH': str(OUT / 'faux') + ';' + os.environ['PATH'], 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)}
 bad = []
 
@@ -75,7 +76,7 @@ def panel(): return any(z[0] == 'panneau' for z in zones())
 def close(): key(27); time.sleep(0.6); (key(27), time.sleep(0.6)) if panel() else None
 
 # faux Discord : même tube, même protocole, un salon avec deux personnes
-heard = []
+heard, salon = [], []  # `salon` : qui y est quand on n'y est pas
 def discord():
     k = ctypes.WinDLL('kernel32', use_last_error=True); k.CreateNamedPipeW.restype = wintypes.HANDLE
     h = wintypes.HANDLE(k.CreateNamedPipeW(r'\\.\pipe\discord-ipc-0', 3, 0, 1, 65536, 65536, 0, None)); k.ConnectNamedPipe(h, None)
@@ -89,6 +90,7 @@ def discord():
     def send(v): b = json.dumps(v).encode(); d = wintypes.DWORD(); k.WriteFile(h, struct.pack('<II', 1, len(b)) + b, len(b) + 8, ctypes.byref(d), None)
     who = lambda i, n: {'nick': n, 'user': {'id': i, 'username': n}, 'voice_state': {}, 'volume': 100}
     vs = {'mute': False, 'deaf': False}
+    room = lambda l: {'id': '9', 'guild_id': '8', 'name': 'Salon', 'voice_states': l}
     try:
         while True:
             op, n = struct.unpack('<II', read(8)); v = json.loads(read(n))
@@ -96,7 +98,8 @@ def discord():
             c, a = v['cmd'], v.get('args', {}); heard.append((c, a))
             if c == 'SET_VOICE_SETTINGS': vs.update(a)
             data = {'AUTHENTICATE': {'user': {'id': '1', 'username': 'Essai'}}, 'GET_VOICE_SETTINGS': vs, 'SET_VOICE_SETTINGS': vs, 'GET_GUILD': {'name': 'Serveur'},
-                    'GET_SELECTED_VOICE_CHANNEL': {'id': '9', 'guild_id': '8', 'name': 'Salon', 'voice_states': [who('1', 'Essai'), who('2', 'Léa')]}}.get(c, {})
+                    'GET_SELECTED_VOICE_CHANNEL': room([who('1', 'Essai'), who('2', 'Léa')]), 'GET_CHANNEL': room([who(str(i + 5), n) for i, n in enumerate(salon)]),
+                    'SELECT_VOICE_CHANNEL': room([who('1', 'Essai'), who('5', 'Messi')]) if a.get('channel_id') else None}.get(c, {})
             send({'cmd': c, 'nonce': v['nonce'], 'data': data})
     except EOFError: pass
 threading.Thread(target=discord, daemon=True).start()
@@ -270,6 +273,10 @@ click(zone('Open(Discord)', 'barre')); shot('34-discord'); check('Discord : salo
 go('Open(DiscordSet)'); time.sleep(0.6); shot('86-discord-pastilles'); go('Dc("unread"'); go('Dc("dot", "#00a8fc")'); go('Dc("size"'); check('Discord : pastilles réglées', until(lambda: (lambda d: d['unread'] and d['dot'] == '#00a8fc' and d['size'] == 's')(json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['discord']), 5)); go('Open(Discord)')
 go('Voice(Mute(true))'); check('Discord : micro coupé', until(lambda: ('SET_VOICE_SETTINGS', {'mute': True}) in heard, 3), heard[-4:])
 go('Voice(Leave)'); check('Discord : salon quitté', until(lambda: any(c == 'SELECT_VOICE_CHANNEL' for c, _ in heard) and not zone('Slide(Voice(1))'), 3), heard[-4:]); shot('35-discord-quitte'); close()
+# les amis arrivent dans le salon : AyBar le dit, puis on les rejoint
+check('vocal : salon retenu', until(lambda: conf()['room'] == {'id': '9', 'name': 'Salon', 'guild': 'Serveur'}, 4), conf()['room']); n = len(heard); until(lambda: any(c == 'GET_CHANNEL' for c, _ in heard[n:]), 15); time.sleep(1); check('vocal : rien à dire d\'un salon vide', not zone('NoticeOff', 'barre'))
+salon[:] = ['Messi', 'Xavi']; check('vocal : prévenu', until(lambda: zone('NoticeOff', 'barre'), 15), heard[-3:]); shot('120-vocal-amis'); go('Open(Discord)', 'barre'); shot('121-vocal-panneau'); n = len(heard); go('Voice(Join(')
+check('vocal : rejoint', until(lambda: any(c == 'SELECT_VOICE_CHANNEL' and a.get('channel_id') == '9' for c, a in heard[n:]) and zone('Slide(Voice(1))', 'panneau'), 6), heard[-4:]); go('Voice(Leave)'); time.sleep(1); close(); salon.clear(); move(700, 300)
 # raccourci à deux étapes, et création d'un autre
 click(zone('Open(Deck)', 'barre')); shot('30-raccourcis'); go('Deck("r1")')
 check('raccourci : les deux étapes sont faites', until(lambda: (OUT / 'commande.txt').exists() and (OUT / 'commande2.txt').exists(), 5))
@@ -356,7 +363,7 @@ click(zone('Open(Ai)', 'barre')); time.sleep(0.4); go('Open(Chat)'); go('ChatMod
 text('encore'); key(13); check('chat : la suite', until(lambda: zone('ChatCopy(3)', 'panneau'), 10)); time.sleep(1); shot('63-chat'); go('ChatCopy(3)'); close()
 clip = subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard'], capture_output=True, text=True).stdout.strip(); check('chat : copié, discussion reprise', 'encore' in clip and clip.endswith('--resume'), clip)
 # sauvegarde : enregistrer, changer le fichier, le reprendre
-SAVE = OUT / 'sauvegarde.json'; conf = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))
+SAVE = OUT / 'sauvegarde.json'
 def options(): go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(2)')
 def typed():  # champ « Nom du fichier » de la fenêtre de Windows
     out = []
@@ -584,8 +591,18 @@ class Twitch(BaseHTTPRequestHandler):
         elif self.path.startswith('/helix/users'): self.rend(200, {'data': [{'id': '1', 'profile_image_url': f'http://127.0.0.1:{tw.server_port}/image'}]})
         else: self.rend(404, {})
 tw = ThreadingHTTPServer(('127.0.0.1', 0), Twitch); threading.Thread(target=tw.serve_forever, daemon=True).start()
+# faux TVmaze : le prochain épisode sort dans `sortie`
+sortie = [0]
+class Tv(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        at = lambda t: time.strftime('%Y-%m-%dT%H:%M:%S+00:00', time.gmtime(t)); ep = lambda i, n, t: {'id': i, 'season': 3, 'number': n, 'airstamp': at(t)}
+        s = {'id': 7, 'name': 'Severance', 'status': 'Running', 'premiered': '2022-02-18', 'image': None}
+        b = json.dumps([{'show': s}] if self.path.startswith('/search') else {**s, '_embedded': {'previousepisode': ep(1, 4, sortie[0] - 9e5), 'nextepisode': ep(2, 5, sortie[0])}}).encode()
+        self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+tv = ThreadingHTTPServer(('127.0.0.1', 0), Tv); threading.Thread(target=tv.serve_forever, daemon=True).start()
 NEUF = OUT / 'pc-neuf'; NEUF.mkdir(exist_ok=True); ZONES.unlink(missing_ok=True); F2 = NEUF / 'AyBar 2' / 'reglages.json'
-p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2'), 'AYBAR_IDS': ',essai', 'AYBAR_TWITCH': f'http://127.0.0.1:{tw.server_port}'})
+p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2'), 'AYBAR_IDS': ',essai', 'AYBAR_SERIES': f'http://127.0.0.1:{tv.server_port}', 'AYBAR_TWITCH': f'http://127.0.0.1:{tw.server_port}'})
 check('PC neuf : accueil', until(lambda: ZONES.exists() and zone('Install', 'panneau'), 20)); mine = lambda: json.loads(F2.read_text(encoding='utf8'))
 check('PC neuf : apps rangées', until(lambda: any(x['type'] == 'folder' for x in mine()['pins']) and mine()['pins'], 25), mine()); time.sleep(1.5); shot('72-pc-neuf')
 names = [x['name'] for x in mine()['pins']]; print('rangement :', [(x['name'], [y['name'] for y in x.get('apps', [])]) for x in mine()['pins']])
@@ -595,6 +612,7 @@ check('PC neuf : ni Claude, ni foot, ni LED d\'office', not {'ai', 'foot', 'lueu
 go('Want("ai")'); check('accueil : Claude ajouté à sa place', until(lambda: (lambda t: t.index('ai') == t.index('monitor') + 1)(mine()['tiles']) and zone('Open(Ai)', 'barre'), 5), mine()['tiles']); shot('107-accueil-choix'); go('Want("ai")'); check('accueil : Claude retiré', until(lambda: 'ai' not in mine()['tiles'], 5))
 go('Want("travail")'); check('accueil : cours ou travail retiré', until(lambda: not {'todos', 'notes', 'timer', 'clip'} & set(mine()['tiles']), 5), mine()['tiles']); go('Want("travail")'); check('accueil : cours ou travail remis', until(lambda: {'todos', 'notes', 'timer', 'clip'} <= set(mine()['tiles']), 5), mine()['tiles'])
 go('Want("twitch")'); check('accueil : Twitch ajouté', until(lambda: zone('Open(Twitch)', 'barre'), 5), mine()['tiles'])
+go('Want("series")'); check('accueil : séries ajoutées', until(lambda: zone('Open(Series)', 'barre'), 5), mine()['tiles'])
 check('copie du jour', (lambda l: len(l) == 1 and (l[0] / 'reglages.json').exists())(list((NEUF / 'AyBar 2' / 'copies').iterdir())))
 go('Close'); click(zone('Open(Folder(', 'barre')); shot('73-dossier-neuf'); check('PC neuf : un dossier s\'ouvre', zone('Run(', 'panneau') or zone('App(', 'panneau')); close()
 go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(1)'); n = len(mine()['pins'])
@@ -610,6 +628,14 @@ move(*zone('Open(Start)', 'barre')); time.sleep(17); check('annonce : la barre n
 # recherche d'un réglage, puis boutons au clavier
 go('Open(Start)', 'barre'); text('pastilles'); time.sleep(0.8); shot('113-recherche-reglage'); key(13); check('recherche : réglage ouvert', until(lambda: zone('Dc(', 'panneau'), 5), zones()[:5]); time.sleep(0.6)
 key(9); time.sleep(0.3); shot('114-clavier'); key(13); check('clavier : Tab puis Entrée', until(lambda: zone('Open(DiscordSet)', 'panneau'), 5), [z for z in zones() if z[0] == 'panneau'][:5]); close()
+# séries : cherchée, suivie, annoncée à l'heure, vue
+sortie[0] = time.time() + 30; go('Open(Series)', 'barre'); go('Focus(Serie)'); text('sev'); key(13); go('SeriesAdd(0)'); check('série : suivie', until(lambda: [(s['name'], s['seen']) for s in mine()['series']] == [('Severance', 1)], 8), mine()['series']); shot('122-serie'); close(); move(700, 300)
+check('série : annoncée à la sortie', until(lambda: mine()['series'][0]['told'] == 2 and zone('NoticeOff', 'barre'), 45), mine()['series']); time.sleep(0.6); shot('123-serie-sortie'); go('Open(Series)', 'barre'); go('SeriesSeen(7)'); check('série : vue', until(lambda: mine()['series'][0]['seen'] == 2, 4), mine()['series']); close(); move(700, 300); until(lambda: not zone('NoticeOff', 'barre'), 20)
+# mode soirée : notifications coupées, puis tout est rendu
+go('Open(System)', 'barre'); go('Evening("go")'); check('soirée : notifications de Windows coupées', until(lambda: mine()['evening']['on'] and mine()['evening']['profile'], 8), mine()['evening']); check('soirée : dans la barre', until(lambda: zone('Open(Evening)', 'barre'), 4)); shot('124-soiree'); go('Evening("go")')
+check('soirée : tout est rendu', until(lambda: not mine()['evening']['on'] and mine()['evening']['profile'] is None and not zone('Open(Evening)', 'barre'), 6), mine()['evening']); close()
+# bilan de la semaine : l'image arrive dans le presse-papiers
+go('Open(Time)', 'barre'); go('Open(Week)'); time.sleep(0.6); go('WeekGo(1)') if zone('WeekGo(1)') and not zone('WeekCopy') else None; go('WeekCopy'); im = until(ImageGrab.grabclipboard, 5); check('bilan : image copiée', im and im.size[0] == 864, im); im and im.save(OUT / '125-bilan-image.png'); shot('125-bilan'); close()
 # direct : la barre reste à l'image ; les panneaux perso n'y sont plus, si on l'a demandé
 import shutil
 obs = OUT / 'faux' / 'obs64.exe'; shutil.copy(W + r'\System32\PING.EXE', obs); at = zone('Open(Start)', 'barre')

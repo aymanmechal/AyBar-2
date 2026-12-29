@@ -1,5 +1,12 @@
 # AyBar 2
 
+## 2.0.0-alpha.21 · 29 décembre 2026
+
+- Tes amis en vocal : AyBar te prévient quand ils arrivent dans votre salon, et tu les rejoins en un clic. La cloche se règle dans la tuile Discord.
+- Nouvelle tuile « Séries et animes » : le prochain épisode, et une alerte à sa sortie.
+- Bilan de la semaine : tes heures, tes apps et ton coucher le plus tardif, en une image à coller où tu veux. Dans Temps d'écran.
+- Mode soirée : écrans éteints, notifications coupées et son réglé en un clic. Tout revient comme avant à la fin. Dans Réglages rapides.
+
 ## 2.0.0-alpha.20 · 29 décembre 2026
 
 - L'accueil demande ce que tu fais sur ton PC, et ne met dans ta barre que ce qui te sert.

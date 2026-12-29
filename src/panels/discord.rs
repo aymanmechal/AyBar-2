@@ -168,6 +168,28 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.button(r(c.x + w + S2, y, w, 36.), "Relier", None, Kind::Main, Act::DiscordLogin);
             y += 36.;
         }
+        Status::Ready if a.cfg.room.is_some() => {
+            let k = a.cfg.room.as_ref().unwrap();
+            let l = a.waiting();
+            y = ui.section(c.x, y, c.w, "Ton salon");
+            let b = r(c.x, y, c.w, 64. + if l.is_empty() { 0. } else { 44. });
+            ui.card(b);
+            ui.text(&k.name, r(b.x + S4, b.y + 12., b.w - 80., 20.), Font::Strong, 14.5, t.ink);
+            ui.text(&k.guild, r(b.x + S4, b.y + 33., b.w - 80., 18.), Font::Text, 12.5, t.muted);
+            let on = a.cfg.room_bell;
+            ui.icon_btn_c(r(b.right() - 48., b.y + 14., 36., 36.), if on { ic::BELL_RINGING } else { ic::BELL }, if on { "Ne plus me prévenir" } else { "Me prévenir quand quelqu'un arrive" }, if on { t.accent_ink } else { t.muted }, Font::Icon, Act::RoomBell);
+            for (i, m) in l.iter().take(5).enumerate() {
+                let k = r(b.x + S4 + i as f32 * 24., b.y + 62., 30., 30.);
+                ui.c.circle(k.cx(), k.cy(), 17., t.surface);
+                match a.crests.get(&m.face) { Some(im) => ui.c.image(im, k, 15., 1.), None => { ui.c.circle(k.cx(), k.cy(), 15., t.accent_soft); ui.c.text(&m.name.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), k, Font::Strong, 13., t.ink, Al::M); } }
+            }
+            let x = b.x + S4 + l.len().min(5) as f32 * 24. + 16.;
+            ui.text(&crate::sys::discord::names(l), r(x, b.y + 62., b.right() - S3 - x, 30.), Font::Text, 13., t.ink);
+            y = b.bottom() + S2;
+            let there = v.there.is_some();
+            ui.button(r(c.x, y, c.w, 40.), if !there { "Rejoindre" } else if l.is_empty() { "Personne : y aller en premier" } else { "Rejoindre" }, Some(ic::HEADPHONES), if l.is_empty() { Kind::Soft } else { Kind::Main }, Act::Voice(Ask::Join(k.id.clone())));
+            y += 40.;
+        }
         _ => {
             let (icon, title, sub) = match v.status {
                 Status::Ready => (ic::HEADPHONES, "Pas dans un salon vocal".to_string(), format!("Relié au compte de {}", v.user)),

@@ -156,11 +156,32 @@ fn first(s: &Shot) {
         s.panel(&format!("{mode}-neuf-tuiles"), &mut a, Panel::Settings, None);
     }
 }
+/// `--guide` : les images du guide des amis (`tools/guide.py`), avec les logos posés dans `captures/avatars`.
+fn guide(s: &Shot) {
+    use crate::core::twitch::Live;
+    use crate::sys::twitch::{face, State, Status};
+    let mut a = demo(false);
+    a.cfg.mode = "clair".into();
+    let mut f = crate::sys::foot::Foot::default();
+    f.read(&a.cfg.teams);
+    a.crests = f.logos.into_iter().filter_map(|(k, v)| v.map(|(w, h, px)| (k, Img::new(w, h, px)))).collect();
+    a.foot[0].next[0].score = Some((5, 0));
+    for (m, n) in a.voice.members.iter_mut().zip(["Ayman", "Messi", "Iniesta", "Xavi"]) { m.name = n.into(); }
+    let l = [("kamet0", "Kameto", "League of Legends", 24_300, 9_100), ("jltomy", "JLTomy", "EA Sports FC 27", 8_400, 5_400), ("mowraa", "Mowraa", "Just Chatting", 3_100, 1_900)];
+    for x in l { if let Some((w, h, px)) = std::fs::read(format!("captures/avatars/{}.png", x.0)).ok().and_then(|b| crate::sys::wall::decode(&b, 96)) { a.crests.insert(face(x.0), Img::new(w, h, px)); } }
+    a.twitch = State { status: Status::Ready, read: true, live: l.iter().map(|x| Live { id: x.0.into(), login: x.0.into(), name: x.1.into(), game: x.2.into(), title: String::new(), viewers: x.3, since: a.unix - x.4 }).collect(), ..Default::default() };
+    a.cfg.twitch = vec!["kamet0".into()];
+    s.panel("discord", &mut a, Panel::Discord, None);
+    s.panel("twitch", &mut a, Panel::Twitch, None);
+    s.panel("foot", &mut a, Panel::Foot, None);
+    s.bar_on("barre", &mut a, (1920., &["start", "apps", "media", "foot", "twitch", "sound", "clock"].map(String::from)), false, None);
+}
 pub fn run(dir: &Path, real: bool) -> Result<()> {
     unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
     let _ = std::fs::create_dir_all(dir);
     let s = Shot { g: Gfx::new()?, dir, scale: if site() { 2. } else if std::env::args().any(|a| a == "--net") { 1.5 } else { 1. } };
     if std::env::args().any(|a| a == "--neuf") { first(&s); return Ok(()); }
+    if std::env::args().any(|a| a == "--guide") { guide(&s); return Ok(()); }
     for mode in ["clair", "sombre"] {
         let mut a = demo(real);
         a.cfg.mode = mode.into();
@@ -366,6 +387,30 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             a.cfg.small = Some([(String::new(), vec!["twitch".to_string()])].into());
             s.bar_on(&format!("{mode}-barre-twitch-petit"), &mut a, (900., &["start", "twitch", "sound", "clock"].map(String::from)), false, None);
             a.cfg.small = None;
+            use crate::core::series::{Ep, Show};
+            let now = a.unix;
+            let ep = |id, season, number, h: i64| Some(Ep { id, season, number, at: now + h * 3600 });
+            s.panel(&format!("{mode}-series-vide"), &mut a, Panel::Series, None);
+            a.cfg.series = vec![Show { id: 1, name: "Severance".into(), last: ep(1, 3, 4, -5), ..Default::default() }, Show { id: 2, name: "One Piece".into(), next: ep(2, 2027, 1, 30), ..Default::default() }, Show { id: 3, name: "Jujutsu Kaisen".into(), ..Default::default() }, Show { id: 4, name: "Breaking Bad".into(), over: true, ..Default::default() }];
+            a.series = Some(vec![Show { id: 5, name: "The Bear".into(), year: "2022".into(), ..Default::default() }, Show { id: 1, name: "Severance".into(), year: "2022".into(), ..Default::default() }]);
+            s.panel(&format!("{mode}-series"), &mut a, Panel::Series, None);
+            let l = ["start", "apps", "media", "series", "discord", "sound", "clock"].map(String::from);
+            let voice = std::mem::take(&mut a.voice);
+            a.cfg.room = Some(Room { id: "1".into(), name: "Général".into(), guild: "Les potes".into() });
+            a.voice = crate::sys::discord::State { status: crate::sys::discord::Status::Ready, there: Some(vec![]), ..Default::default() };
+            s.panel(&format!("{mode}-discord-salon-vide"), &mut a, Panel::Discord, None);
+            a.voice.there = Some(voice.members[1..].to_vec());
+            s.panel(&format!("{mode}-discord-salon"), &mut a, Panel::Discord, None);
+            a.cfg.evening.on = true;
+            s.bar_on(&format!("{mode}-barre-soiree"), &mut a, (1920., &l), false, None);
+            a.cfg.evening.sound = true;
+            s.panel(&format!("{mode}-soiree"), &mut a, Panel::Evening, None);
+            a.cfg.evening = Default::default();
+            a.voice = voice;
+            a.week = -1;
+            s.panel(&format!("{mode}-bilan"), &mut a, Panel::Week, None);
+            (a.week, a.series) = (0, None);
+            a.cfg.series.clear();
             let (v1, tiles) = (std::mem::take(&mut a.cfg.from_v1), a.cfg.tiles.clone());
             a.cfg.tiles.retain(|t| !["ai", "lueur", "foot"].contains(&t.as_str()));
             s.panel(&format!("{mode}-accueil-neuf"), &mut a, Panel::Welcome, None);

@@ -2,6 +2,7 @@
 //! (`core::ids`), un clic suffit, sans code secret ; sinon la personne crée la sienne et colle ses deux codes. Discord demande
 //! « Autoriser » une fois. Codes et jetons : voir `secret`.
 use super::{http, secret, wall};
+use crate::core::config::Room;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs::File;
@@ -23,10 +24,13 @@ pub struct Member { pub id: String, pub name: String, /// Clé de son image dans
     pub volume: f32, pub me: bool }
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct State { pub status: Status, pub error: String, pub user: String, /// Salon et serveur.
-    pub channel: Option<(String, String)>, pub members: Vec<Member>, pub mute: bool, pub deaf: bool }
+    pub channel: Option<(String, String)>, pub members: Vec<Member>, pub mute: bool, pub deaf: bool, /// Salon d'un serveur où on est : à retenir.
+    pub room: Option<Room>, /// Personnes dans le salon retenu quand on n'y est pas. `None` : pas encore lu.
+    pub there: Option<Vec<Member>> }
 #[derive(Clone, PartialEq, Debug)]
 pub enum Ask { /// Numéro de l'app et son code secret ; vide : app d'AyBar.
-    Login(String, String), Logout, Retry, Mute(bool), Deaf(bool), Leave, Volume(String, f32) }
+    Login(String, String), Logout, Retry, Mute(bool), Deaf(bool), Leave, Volume(String, f32), /// Salon à surveiller de loin ; y entrer.
+    Follow(String), Join(String) }
 pub enum Out { State(State), Face(String, Option<(u32, u32, Vec<u8>)>) }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -116,7 +120,7 @@ fn member(v: &Value, me: &str, old: &[Member]) -> Option<(Member, Option<String>
         mute: on("mute", "self_mute"), deaf: on("deaf", "self_deaf"), talks: old.iter().any(|m| m.id == id && m.talks), volume: v["volume"].as_f64().unwrap_or(100.) as f32, me: id == me }, face))
 }
 
-struct Link { c: Option<Creds>, rpc: Option<Rpc>, s: State, me: String, chan: String, faces: Vec<String>, had: Vec<String> }
+struct Link { c: Option<Creds>, rpc: Option<Rpc>, s: State, me: String, chan: String, faces: Vec<String>, had: Vec<String>, follow: String, look: Instant }
 impl Link {
     fn token(&mut self, form: &str) -> Result<(), Fail> {
         let c = self.c.as_mut().ok_or(Fail::Gone)?;
@@ -170,12 +174,14 @@ impl Link {
     fn channel(&mut self, ch: &Value) -> Result<(), Fail> {
         let old = std::mem::take(&mut self.chan);
         if !old.is_empty() { for e in CHANNEL { let _ = self.ask("UNSUBSCRIBE", json!({ "channel_id": old }), Some(e)); } }
-        (self.s.channel, self.s.members) = (None, vec![]);
+        (self.s.channel, self.s.members, self.s.room, self.s.there) = (None, vec![], None, None);
+        self.look = Instant::now();
         let Some(id) = ch["id"].as_str() else { return Ok(()) };
         let guild = match ch["guild_id"].as_str() { Some(g) => self.ask("GET_GUILD", json!({ "guild_id": g }), None).ok().and_then(|g| g["name"].as_str().map(String::from)).unwrap_or_default(), None => String::new() };
         for e in CHANNEL { self.ask("SUBSCRIBE", json!({ "channel_id": id }), Some(e))?; }
         self.chan = id.into();
         self.s.channel = Some((ch["name"].as_str().filter(|n| !n.is_empty()).unwrap_or("Appel privé").into(), guild));
+        if let (true, Some((name, guild))) = (ch["guild_id"].is_string(), &self.s.channel) { self.s.room = Some(Room { id: id.into(), name: name.clone(), guild: guild.clone() }); self.follow = id.into(); }
         for v in ch["voice_states"].as_array().into_iter().flatten() { self.upsert(v); }
         Ok(())
     }
@@ -204,6 +210,21 @@ impl Link {
         }
         Ok(())
     }
+    /// Qui est dans le salon retenu, sans y entrer : relu toutes les dix secondes.
+    fn there(&mut self) -> Result<(), Fail> {
+        if self.follow.is_empty() || !self.chan.is_empty() || self.look > Instant::now() { return Ok(()); }
+        self.look = Instant::now() + Duration::from_secs(10);
+        let v = match self.ask("GET_CHANNEL", json!({ "channel_id": self.follow }), None) {
+            Ok(v) => v,
+            Err(Fail::Gone) => return Err(Fail::Gone),
+            // salon supprimé, ou serveur quitté
+            Err(Fail::Code(c, m)) => { super::log(&format!("Discord : salon retenu illisible ({c} {m})")); self.follow.clear(); self.s.there = None; return Ok(()); }
+        };
+        let l: Vec<_> = v["voice_states"].as_array().into_iter().flatten().filter_map(|v| member(v, &self.me, &[])).collect();
+        for f in l.iter().filter_map(|x| x.1.clone()) { if !self.had.contains(&f) { self.had.push(f.clone()); self.faces.push(f); } }
+        self.s.there = Some(l.into_iter().map(|x| x.0).filter(|m| !m.me).collect());
+        Ok(())
+    }
     fn drop(&mut self, (status, error): (Status, String)) { self.rpc = None; self.chan.clear(); self.s = State { status, error, ..Default::default() }; }
     fn act(&mut self, a: Ask, show: &dyn Fn(&State)) -> Result<(), Fail> {
         match a {
@@ -213,6 +234,8 @@ impl Link {
             Ask::Mute(m) => { let v = self.ask("SET_VOICE_SETTINGS", if m { json!({ "mute": true }) } else { json!({ "mute": false, "deaf": false }) }, None)?; (self.s.mute, self.s.deaf) = (v["mute"] == true, v["deaf"] == true); }
             Ask::Deaf(d) => { let v = self.ask("SET_VOICE_SETTINGS", json!({ "deaf": d }), None)?; (self.s.mute, self.s.deaf) = (v["mute"] == true, v["deaf"] == true); }
             Ask::Leave => { self.ask("SELECT_VOICE_CHANNEL", json!({ "channel_id": null }), None)?; self.channel(&Value::Null)?; }
+            Ask::Follow(id) => { self.follow = id; self.look = Instant::now(); }
+            Ask::Join(id) => { let v = self.ask("SELECT_VOICE_CHANNEL", json!({ "channel_id": id, "timeout": 8 }), None)?; if v["id"] != self.chan.as_str() { self.channel(&v)?; } }
             Ask::Volume(id, v) => { self.ask("SET_USER_VOICE_SETTINGS", json!({ "user_id": id, "volume": v.round() }), None)?; if let Some(m) = self.s.members.iter_mut().find(|m| m.id == id) { m.volume = v; } }
         }
         Ok(())
@@ -221,7 +244,7 @@ impl Link {
 /// Fil à part. S'arrête d'interroger dès que rien n'est relié.
 pub fn run(rx: Receiver<Ask>, out: impl Fn(Out)) {
     let c: Option<Creds> = secret::read("discord");
-    let mut l = Link { s: State { status: if c.is_some() { Status::Closed } else { Status::Off }, ..Default::default() }, c, rpc: None, me: String::new(), chan: String::new(), faces: vec![], had: vec![] };
+    let mut l = Link { s: State { status: if c.is_some() { Status::Closed } else { Status::Off }, ..Default::default() }, c, rpc: None, me: String::new(), chan: String::new(), faces: vec![], had: vec![], follow: String::new(), look: Instant::now() };
     let show = |s: &State| out(Out::State(s.clone()));
     show(&l.s);
     let mut first = true;
@@ -239,7 +262,7 @@ pub fn run(rx: Receiver<Ask>, out: impl Fn(Out)) {
                 r
             }
             Err(RecvTimeoutError::Disconnected) => return,
-            Err(_) if l.rpc.is_some() => l.events(),
+            Err(_) if l.rpc.is_some() => l.events().and_then(|_| l.there()),
             Err(_) if l.s.status == Status::Closed => l.connect(false, &show),
             Err(_) => Ok(()),
         };
@@ -254,6 +277,15 @@ pub fn run(rx: Receiver<Ask>, out: impl Fn(Out)) {
 }
 /// Client ID : 15 à 22 chiffres.
 pub fn valid(id: &str) -> bool { (15..=22).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit()) }
+/// Faut-il annoncer qu'il y a du monde ? Une fois par rassemblement, jamais en quittant soi-même le salon.
+pub fn gather(told: &mut bool, inside: bool, there: Option<&[Member]>) -> bool {
+    if inside { *told = true; return false; }
+    match there { None => false, Some([]) => { *told = false; false } Some(_) => !std::mem::replace(told, true) }
+}
+/// « Messi », « Messi et Xavi », « Messi, Xavi et 2 autres ».
+pub fn names(l: &[Member]) -> String {
+    match l { [] => String::new(), [a] => a.name.clone(), [a, b] => format!("{} et {}", a.name, b.name), [a, b, c] => format!("{}, {} et {}", a.name, b.name, c.name), [a, b, ..] => format!("{}, {} et {} autres", a.name, b.name, l.len() - 2) }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -263,6 +295,15 @@ mod tests {
         b.extend(&frame(3, &json!({}))[..6]);
         assert_eq!(unframe(&mut b), Some((1, json!({ "a": "é" }))));
         assert_eq!((unframe(&mut b), b.len()), (None, 6), "trame incomplète gardée");
+    }
+    #[test]
+    fn rassemblement() {
+        let m = |n: &str| Member { name: n.into(), ..Default::default() };
+        let (l, mut told) = ([m("Messi"), m("Xavi")], false);
+        assert!(!gather(&mut told, false, None) && gather(&mut told, false, Some(&l)) && !gather(&mut told, false, Some(&l)), "une seule fois");
+        assert!(!gather(&mut told, false, Some(&[])) && gather(&mut told, false, Some(&l[..1])), "le salon s'est vidé entre-temps");
+        assert!(!gather(&mut told, true, None) && !gather(&mut told, false, None) && !gather(&mut told, false, Some(&l)), "on vient d'en sortir");
+        assert_eq!((names(&l), names(&[m("a"), m("b"), m("c"), m("d")])), ("Messi et Xavi".into(), "a, b et 2 autres".into()));
     }
     #[test]
     fn personne() {

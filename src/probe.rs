@@ -25,6 +25,8 @@ pub fn run() -> String {
     p("processeur", format!("{:.2}", st.cpu()));
     p("mémoire", format!("{:?}", stats::ram()));
     p("disques", format!("{:?}", stats::disks()));
+    p("dérangement", format!("{:?}", quiet::get()));
+    p("séries", series::read(1505).map_or("rien".into(), |s| format!("{} · {:?} · {:?} · affiche {:?}", s.name, s.last, s.next, series::image(&s.image).map(|i| (i.0, i.1)))));
     p("batterie", format!("{:?}", stats::battery()));
     p("gourmandes", format!("{:?}", st.procs().iter().map(|p| (p.name.clone(), crate::app::size(p.ram), (p.cpu * 100.) as i32)).collect::<Vec<_>>()));
     let t = std::time::Instant::now();

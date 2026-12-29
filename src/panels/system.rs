@@ -35,7 +35,19 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.hit(b, act);
         if cam { ui.icon_btn(r(b.right() - 38., b.cy() - 16., 32., 32.), ic::TEXT_T, "Copier un texte à l'écran (Ctrl+Alt+Maj+T)", Act::ReadText); }
     }
-    y += 4. * (60. + S2) + S2;
+    y += 4. * (60. + S2);
+    let b = r(c.x, y, c.w, 60.);
+    let on = a.cfg.evening.on;
+    ui.card(b);
+    ui.row_bg(key("sys", 8), b, false);
+    let ib = r(b.x + 10., b.cy() - 18., 36., 36.);
+    ui.c.rect(ib, R_CTL, if on { t.accent } else { t.sunk });
+    ui.c.icon(ic::MOON_STARS, ib.cx(), ib.cy(), 19., if on { t.on_accent } else { t.ink });
+    ui.text("Mode soirée", r(ib.right() + 10., b.cy() - 18., 180., 18.), Font::Strong, 13., t.ink);
+    ui.text(if on { "En cours" } else { "Écrans, notifications et son en un clic" }, r(ib.right() + 10., b.cy() + 0.5, b.w - 130., 16.), Font::Text, 11.5, t.muted);
+    ui.hit(b, Act::Open(Panel::Evening));
+    ui.toggle(b.right() - S4, b.cy(), on, "evening", Act::Evening("go"));
+    y += 60. + 2. * S2;
     if !a.tray.is_empty() {
         y = ui.section(c.x, y, c.w, "Icônes cachées");
         let per = 8;
@@ -196,6 +208,8 @@ pub fn time(ui: &mut Ui, a: &App, c: R) -> f32 {
     let now = today(a.now.day, a.now.min, a.cfg.day_end);
     let d = a.use_day;
     let mut y = ui.head(c, "Temps d'écran", "");
+    let w = ui.button_w("Bilan de la semaine", false);
+    ui.button(r(c.right() - w, c.y, w, 32.), "Bilan de la semaine", None, Kind::Soft, Act::Open(Panel::Week));
     let b = r(c.x, y, c.w, 164.);
     ui.card(b);
     ui.text(&crate::core::time::cap(&d.near(now)), r(b.x + S4, b.y + 12., 200., 18.), Font::Text, 13., t.muted);

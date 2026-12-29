@@ -21,6 +21,7 @@ mod more;
 mod places;
 mod tidy;
 mod timer;
+mod evening;
 mod twitch;
 
 struct Hover { bar: usize, act: Act, tip: String, x: i32, y: Option<(i32, i32)>, at: Instant }
@@ -33,15 +34,15 @@ pub struct Core {
     brush: Option<R>, left: Option<Instant>,
     timer_end: Option<Instant>, ringing: Instant, ring_at: Option<Instant>, save_at: Option<Instant>, ai_at: Instant, wx_at: Instant, wall_at: Instant, wall_seen: Option<std::time::SystemTime>, update_at: Instant,
     taskbar: Option<u32>, try_only: bool, files: Vec<Found>, quit: bool, more: more::More, desk: desk::Desk, /// Fenêtres à mettre en place, et quand ; raccourcis pris ; carte : zone, départ, place d'avant, taille ou déplacement.
-    placing: Vec<(Instant, isize, crate::core::places::Place, bool)>, extra: tidy::Extra, hot: bool, map: Option<(R, (f32, f32), crate::core::places::Place, bool)>, every_at: Instant, every_once: bool, /// La version a tenu assez longtemps.
+    placing: Vec<(Instant, isize, crate::core::places::Place, bool)>, extra: tidy::Extra, fun: evening::Fun, hot: bool, map: Option<(R, (f32, f32), crate::core::places::Place, bool)>, every_at: Instant, every_once: bool, /// La version a tenu assez longtemps.
     settled: bool,
 }
 /// Réglages et panneaux qu'on trouve depuis Démarrer : nom, autres mots, où ça mène.
-const PLACES: [(&str, &str, Act); 14] = [
+const PLACES: [(&str, &str, Act); 17] = [
     ("Couleur et thème d'AyBar", "sombre clair accent taille effets résumé matin", Act::Tab(0)), ("Cacher mes infos perso en direct", "obs stream live twitch privé", Act::Tab(0)), ("Tuiles de la barre", "widgets écran", Act::Tab(1)), ("Comportement de la barre", "démarrage mise à jour sauvegarde ville", Act::Tab(2)),
     ("Pastilles de Discord", "notifications messages", Act::Open(Panel::DiscordSet)), ("Où s'ouvrent les apps", "fenêtres place écran", Act::Open(Panel::Places)), ("Alléger ce PC", "démarrage lent jeu", Act::Open(Panel::Lighten)),
     ("Ménage", "ranger nettoyer corbeille", Act::Open(Panel::Tidy)), ("Luminosité des écrans", "cinéma", Act::Open(Panel::Screens)), ("Bluetooth", "casque manette", Act::Open(Panel::Bluetooth)),
-    ("Calendriers", "icloud agenda google", Act::Open(Panel::Calendars)), ("Twitch", "direct live stream chaînes", Act::Open(Panel::Twitch)), ("Presse-papiers", "copier coller historique", Act::Open(Panel::Clip)), ("Nouveautés d'AyBar", "version", Act::Open(Panel::News)),
+    ("Calendriers", "icloud agenda google", Act::Open(Panel::Calendars)), ("Twitch", "direct live stream chaînes", Act::Open(Panel::Twitch)), ("Séries et animes", "épisode sortie", Act::Open(Panel::Series)), ("Mode soirée", "film notifications cinéma ne pas déranger", Act::Open(Panel::Evening)), ("Bilan de la semaine", "temps écran wrapped", Act::Open(Panel::Week)), ("Presse-papiers", "copier coller historique", Act::Open(Panel::Clip)), ("Nouveautés d'AyBar", "version", Act::Open(Panel::News)),
 ];
 fn todos_file() -> std::path::PathBuf { config::dir().join("taches.json") }
 
@@ -50,7 +51,7 @@ fn tile_of(act: &Act) -> Option<&'static str> {
     Some(match act {
         Act::Media(_) => "media", Act::TimerToggle => "timer", Act::Todo(_) => "todos", Act::Voice(_) => "discord",
         Act::Open(p) => match p {
-            Panel::Media => "media", Panel::Timer => "timer", Panel::Todos => "todos", Panel::Foot => "foot", Panel::Twitch => "twitch", Panel::Ai => "ai", Panel::Monitor => "monitor", Panel::Discord => "discord", Panel::Time => "time",
+            Panel::Media => "media", Panel::Timer => "timer", Panel::Todos => "todos", Panel::Foot => "foot", Panel::Twitch => "twitch", Panel::Series => "series", Panel::Ai => "ai", Panel::Monitor => "monitor", Panel::Discord => "discord", Panel::Time => "time",
             Panel::Start => "start", Panel::Deck => "deck", Panel::Postit => "notes", Panel::Clip => "clip", Panel::Tidy => "tidy", Panel::Lueur => "lueur", Panel::Sound => "sound", Panel::System => "system", Panel::Agenda => "clock", _ => return None,
         },
         _ => return None,
@@ -90,7 +91,7 @@ impl Core {
         let now = Instant::now();
         let mut c = Core {
             a, g: Gfx::new()?, bars: vec![], pop: None, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
-            edge: None, hover: None, tip_out: None, press: None, press_y: 0., grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), placing: vec![], extra: Default::default(), hot: false, map: None, every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false, settled: false,
+            edge: None, hover: None, tip_out: None, press: None, press_y: 0., grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), placing: vec![], extra: Default::default(), fun: evening::Fun::new(), hot: false, map: None, every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false, settled: false,
         };
         if !todos_file().exists() { c.save(); }
         if !more::alarms_file().exists() { config::write(&more::alarms_file(), &c.a.alarms); }
@@ -101,6 +102,8 @@ impl Core {
         c.taskbar();
         c.desk_start();
         c.solo_end();
+        c.evening_end();
+        c.room_start();
         c.timer_back();
         c.place_keys();
         c.text_key();
@@ -385,14 +388,19 @@ impl Core {
             Msg::Cal(s) => { if s.error.is_empty() && a.cal.user != s.user { a.user.clear(); } a.pass.clear(); a.cal_busy = false; a.cal = s; }
             Msg::Voice(s) => {
                 // quelqu'un parle : seul le panneau le montre, la barre n'est pas redessinée
-                let same = a.voice.status == s.status && a.voice.channel == s.channel && a.voice.mute == s.mute && a.voice.deaf == s.deaf && a.voice.members.len() == s.members.len();
+                let same = a.voice.status == s.status && a.voice.channel == s.channel && a.voice.mute == s.mute && a.voice.deaf == s.deaf && a.voice.members.len() == s.members.len() && a.voice.there == s.there;
                 a.voice = s;
+                if !same { self.room_seen(); }
                 if same { if let Some(p) = self.pop.as_mut().filter(|p| p.p == Panel::Discord) { p.v.dirty = true; } return; }
             }
             Msg::Notes(m) => self.noted(m),
             Msg::Foot(l) => self.foot(l),
             Msg::Twitch(s) => self.twitch(s),
             Msg::Streaming(on) => self.streaming(on),
+            Msg::Series(l) => self.series_got(l),
+            Msg::SeriesFound(q, l) => { if q == a.serie.text.trim() { a.series = Some(l); } }
+            Msg::Followed(s) => self.series_followed(s),
+            Msg::Hushed(p) => self.hushed(p),
             Msg::Crest(id, p) => { if let Some(i) = img(p) { a.crests.insert(id, i); } }
             Msg::Teams(q, l) => { if q == a.team.text.trim() { a.teams = Some(l.unwrap_or_default()); } }
             Msg::Files(q, l, wait) => {
@@ -621,6 +629,7 @@ impl Core {
         let f = ((x - r.x - 8.) / (r.w - 16.)).clamp(0., 1.);
         let ask = &self.work.ask;
         match s {
+            Sl::Evening => { self.a.cfg.evening.level = f; if self.a.cfg.evening.on { self.a.audio.vol = f; let _ = ask.send(Ask::Volume(false, f)); } }
             Sl::Volume => { self.a.audio.vol = f; self.a.audio.mute = false; let _ = ask.send(Ask::Volume(false, f)); }
             Sl::Mic => { self.a.audio.mic = f; let _ = ask.send(Ask::Volume(true, f)); }
             Sl::Mixer(i) => { if let Some(m) = self.a.audio.mix.get_mut(i) { m.vol = f; let _ = ask.send(Ask::AppVol(m.path.clone(), f)); } }
@@ -870,7 +879,7 @@ impl Core {
     }
 
     // ---------- clavier ----------
-    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Search => Some(&mut self.a.search), Field::Chat => Some(&mut self.a.chat_text), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::SortName => Some(&mut self.a.sort_name), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret), Field::Note => Some(&mut self.a.note_text), Field::Postit => Some(&mut self.a.postit), Field::Time => Some(&mut self.a.when), Field::NoteTitle => Some(&mut self.a.note_title) } }
+    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Serie => Some(&mut self.a.serie), Field::Search => Some(&mut self.a.search), Field::Chat => Some(&mut self.a.chat_text), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::SortName => Some(&mut self.a.sort_name), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret), Field::Note => Some(&mut self.a.note_text), Field::Postit => Some(&mut self.a.postit), Field::Time => Some(&mut self.a.when), Field::NoteTitle => Some(&mut self.a.note_title) } }
     fn typed(&mut self) { if self.a.focus == Some(Field::Search) { self.a.sel = 0; self.find(true); }
         if matches!(self.a.focus, Some(Field::DeckName | Field::DeckValue)) { self.deck_typed(); }
         if self.a.focus == Some(Field::Note) { self.note_typed(); }
@@ -950,6 +959,7 @@ impl Core {
                     self.close();
                 }
             }
+            Some(Field::Serie) => self.series_find(),
             Some(Field::Team) => { let q = self.a.team.text.trim().to_string(); if q.len() > 1 { self.a.teams = None; let _ = self.work.foot.send(Match::Find(q)); } }
             Some(Field::User) => self.a.focus = Some(Field::Pass),
             Some(Field::Postit) => { self.a.postit.insert("\n"); self.typed(); }
@@ -1292,6 +1302,7 @@ impl Core {
     pub fn end(&mut self) {
         self.save_now();
         self.end_note();
+        self.evening_end();
         self.desk_end();
         self.solo_end();
         self.end_dawn();

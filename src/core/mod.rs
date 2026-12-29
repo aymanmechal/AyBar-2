@@ -19,6 +19,7 @@ pub mod share;
 pub mod sort;
 pub mod tidy;
 pub mod time;
+pub mod series;
 pub mod twitch;
 pub mod usage;
 pub mod v1;

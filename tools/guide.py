@@ -1,6 +1,6 @@
 """Le guide pour les amis, deux pages (installer, pourquoi) : docs/AyBar-2-guide.pdf.
 Les chiffres sont mesurés sur un vrai PC (mémoire propre à chaque app) : à refaire s'ils changent beaucoup.
-Avant : `aybar.exe --captures captures/net --net` et `aybar.exe --captures captures/neuf --neuf --net`.
+Avant : les logos dans captures/avatars (kamet0, jltomy, mowraa .png), `aybar.exe --captures captures/guide --guide --net` et `aybar.exe --captures captures/neuf --neuf --net`.
 Puis : uv run --no-project --with playwright python tools/guide.py"""
 import re
 from pathlib import Path
@@ -20,7 +20,7 @@ HTML = f"""<!doctype html><html lang="fr"><meta charset="utf8"><title>Installer 
 body {{ color: #2B1B14; font: 13.5pt/1.4 Texte; -webkit-print-color-adjust: exact }}
 section {{ width: 210mm; height: 297mm; padding: 15mm 16mm 13mm; background: #FBE2D3; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; break-inside: avoid }}
 h1 {{ font: 38pt/1 Titre }} h2 {{ font: 21pt/1.15 Titre }} b {{ font-family: Fort; font-weight: normal }}
-.barre {{ height: 14mm; background: url({u('captures/net/clair-barre-twitch.png')}) center bottom / 335mm auto; border-radius: 4mm }}
+.barre {{ height: 14mm; background: url({u('captures/guide/barre.png')}) center bottom / 280mm auto; border-radius: 4mm }}
 .pas {{ background: #FFF6EF; border-radius: 6mm; padding: 7mm 8mm; display: flex; align-items: center; gap: 7mm }}
 .n {{ flex: none; width: 15mm; height: 15mm; border-radius: 50%; background: #FF6B45; color: #2A1004; font: 23pt/15mm Titre; text-align: center }}
 .pas > div:nth-child(2) {{ flex: 1 }} p {{ margin-top: 1.5mm; color: #6E5246 }} p b {{ color: #2B1B14 }}
@@ -32,7 +32,7 @@ h1 {{ font: 38pt/1 Titre }} h2 {{ font: 21pt/1.15 Titre }} b {{ font-family: For
 .trois {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 5mm }}
 .carte {{ background: #FFF6EF; border-radius: 6mm; padding: 4mm; text-align: center }} .carte p {{ font-size: 12pt; line-height: 1.3 }}
 .vue {{ height: 47mm; border-radius: 3.5mm; background-size: 102% auto; background-repeat: no-repeat; background-color: #FBE2D3; margin-bottom: 4mm }}
-.ecrans {{ background: #FF6B45; color: #2A1004; border-radius: 6mm; padding: 5mm 8mm; text-align: center; font: 15pt/1.3 Fort }}
+.ecrans {{ background: #FF6B45; color: #2A1004; border-radius: 6mm; padding: 5mm 8mm; text-align: center; font: 19pt/1.25 Titre }} .ecrans small {{ display: block; font: 12pt/1.35 Fort; margin-top: 1.5mm }}
 .leger {{ background: #FFF6EF; border-radius: 6mm; padding: 7mm 8mm }}
 .j {{ display: grid; grid-template-columns: 22mm 1fr; align-items: center; margin-top: 3.5mm; font-family: Fort }} .j div {{ display: flex; align-items: center; gap: 3mm }}
 .j + p {{ margin-top: 4mm }} .j i {{ display: block; height: 8mm; border-radius: 2mm; background: #F0CDB9 }} .j.nous i {{ background: #FF6B45 }}
@@ -49,14 +49,14 @@ h1 {{ font: 38pt/1 Titre }} h2 {{ font: 21pt/1.15 Titre }} b {{ font-family: For
 <div class="fin">Tu n'aimes pas ? <b>Clic droit sur la barre, Quitter AyBar.</b> Ta barre Windows revient.</div></section>
 <section><h1>Pourquoi l'utiliser ?</h1>
 <div class="trois">
-<div class="carte"><div class="vue" style="background-image: url({u('captures/net/clair-discord.png')}); background-position: center -14mm"></div><h2>Discord</h2><p>Qui est en vocal,<br>ton micro en un clic</p></div>
-<div class="carte"><div class="vue" style="background-image: url({u('captures/net/clair-twitch.png')}); background-position: center 3mm; background-size: 107%"></div><h2>Twitch</h2><p>Qui est en live,<br>avec une alerte</p></div>
-<div class="carte"><div class="vue" style="background-image: url({u('captures/net/clair-foot.png')}); background-position: center -.6mm"></div><h2>Foot</h2><p>Le score en direct,<br>sans rien chercher</p></div>
+<div class="carte"><div class="vue" style="background-image: url({u('captures/guide/discord.png')}); background-position: center -9mm"></div><h2>Discord</h2><p>Qui est en vocal,<br>ton micro en un clic</p></div>
+<div class="carte"><div class="vue" style="background-image: url({u('captures/guide/twitch.png')}); background-position: center 3mm; background-size: 107%"></div><h2>Twitch</h2><p>Qui est en live,<br>avec une alerte</p></div>
+<div class="carte"><div class="vue" style="background-image: url({u('captures/guide/foot.png')}); background-position: center -.6mm"></div><h2>Foot</h2><p>Le score en direct,<br>sans rien chercher</p></div>
 </div>
-<div class="ecrans">Deux écrans ? Tu joues sur l'un, ta barre reste sur l'autre.</div>
+<div class="ecrans">Tout est rangé et à portée de main.<small>Apps, musique, notes, agenda : tout est dans ta barre.<br>Deux écrans ? Elle reste là pendant que tu joues.</small></div>
 <div class="leger"><h2>Ton PC ne va pas ramer</h2><p>Mémoire utilisée :</p>
 {''.join(f'<div class="j{" nous" if n == "AyBar" else ""}"><span>{n}</span><div><i style="width: {m / MEMOIRE["Chrome"] * 100:.1f}mm"></i>{f"{m:,}".replace(",", " ")} Mo</div></div>' for n, m in MEMOIRE.items())}
-<p><b>{round(MEMOIRE["Discord"] / MEMOIRE["AyBar"])} fois moins que Discord.</b> Sur un PC de 16 Go, c'est 0,3 %.</p></div>
+<p><b>{round(MEMOIRE["Discord"] / MEMOIRE["AyBar"])} fois moins que Discord.</b> PC de 16 Go : 0,3 %. PC de 8 Go : 0,6 %.</p></div>
 <div class="trois">
 <div class="carte"><div class="gros">3,5 Mo</div><p>à télécharger, comme une photo de téléphone</p></div>
 <div class="carte"><div class="gros">Moins de 1 %</div><p>du processeur,<br>en moyenne</p></div>

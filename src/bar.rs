@@ -54,6 +54,7 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], at: (i32, i32), w: f32, full
     let mut names: Vec<&str> = tiles.iter().map(String::as_str).collect();
     if let Some((_, "now")) = b.host { names.push("now"); }
     if !a.cfg.shelf.is_empty() { names.push("shelf"); }
+    if a.cfg.evening.on { names.push("evening"); }
     let tiles = loop {
         let tiles: Vec<(&str, f32)> = names.iter().map(|t| (*t, b.width(t))).filter(|t| t.1 > 0.).collect();
         let mut gw = [0f32; 3];
@@ -137,9 +138,11 @@ impl Bar<'_, '_> {
             "monitor" => { let l = self.gauges(); if l.is_empty() { it } else { let text: f32 = if self.wide_gauges(tight) { l.iter().map(|g| g.text + 5.).sum() } else { 0. }; l.len() as f32 * (it - 14. + 6.) - 6. + 16. + text } }
             "deck" => it + if tight > 2 { 0. } else { self.decks.len() as f32 * (it - 4.) },
             "clip" | "notes" | "tidy" | "shelf" => it,
-            "foot" | "discord" | "time" | "twitch" if tight > 1 => it,
+            "foot" | "discord" | "time" | "twitch" | "series" if tight > 1 => it,
+            "series" => if a.cfg.series.iter().any(|s| s.fresh(a.unix).is_some()) { it + 100. } else { it },
+            "evening" => it,
             "twitch" => if a.twitch.live.is_empty() { it } else { it + 100. },
-            "discord" => if a.voice.channel.is_some() { it + 116. } else { it },
+            "discord" => if a.voice.channel.is_some() || !a.waiting().is_empty() { it + 116. } else { it },
             "time" => 74.,
             "lueur" => it,
             "foot" => if a.foot.iter().any(|f| f.main(a.unix).is_some()) { it + 78. } else { it },
@@ -283,11 +286,20 @@ impl Bar<'_, '_> {
                 let mut tip = match &v.channel { Some((c, g)) => format!("{c}{}{g}", if g.is_empty() { "" } else { " · " }), None => "Discord".into() };
                 if let Some(n) = n { tip += &format!(" · {}", crate::core::badge::text(n)); }
                 if alone { tip += " · les autres apps sont coupées"; }
-                let p = self.base(id, b, Act::Open(Panel::Discord), &tip, on);
-                let icon = self.tight > 1 || !on;
+                let (there, seen) = (a.waiting(), a.cfg.room.as_ref().map_or("", |r| &r.name));
+                if !there.is_empty() { tip = format!("{} : {}", seen, crate::sys::discord::names(there)); }
+                let p = self.base(id, b, Act::Open(Panel::Discord), &tip, on || !there.is_empty());
+                let icon = self.tight > 1 || !on && there.is_empty();
                 let voice = (on && icon).then_some(if v.deaf { Some(ic::SPEAKER_SLASH) } else if v.mute { Some(ic::MICROPHONE_SLASH) } else { None });
                 crate::panels::discord::logo(self.ui.c, &t, &a.cfg.discord, (b.x + self.it / 2., b.cy()), 23. * p, if on || alone { t.accent_ink } else { t.ink }, if on { Font::Fill } else { Font::Icon }, if on { t.surface } else { t.bg }, n, voice);
                 if icon { return; }
+                if !there.is_empty() {
+                    let x = b.x + self.it - 3.;
+                    let w = b.right() - 36. - x;
+                    self.ui.text(&if a.discreet() { format!("{} en vocal", there.len()) } else { crate::sys::discord::names(there) }, r(x, b.cy() - 17., w, 18.), Font::Strong, 12.5, t.ink);
+                    self.ui.text(if a.discreet() { "" } else { seen }, r(x, b.cy() + 0.5, w, 16.), Font::Text, 11.5, t.muted);
+                    if let Some(k) = &a.cfg.room { self.ui.icon_btn_c(r(b.right() - 34., b.cy() - 14., 28., 28.), ic::HEADPHONES, "Rejoindre le salon", t.accent_ink, Font::Icon, Act::Voice(Voice::Join(k.id.clone()))); }
+                }
                 if let Some((c, _)) = &v.channel {
                     let x = b.x + self.it - 3.;
                     let n = v.members.len();
@@ -338,6 +350,25 @@ impl Bar<'_, '_> {
                 self.ui.text(&x.name, r(tx, b.cy() - 17., w, 18.), Font::Strong, 13., t.ink);
                 let sub = if l.len() > 1 { format!("et {} en direct", l.len() - 1) } else if x.game.is_empty() { "en direct".into() } else { x.game.clone() };
                 self.ui.text(&sub, r(tx, b.cy() + 0.5, w, 16.), Font::Text, 11., t.muted);
+            }
+            // là seulement pendant la soirée
+            "evening" => { let p = self.base(id, b, Act::Open(Panel::Evening), "Mode soirée en cours", false); self.ui.c.icon(ic::MOON_STARS, b.cx(), b.cy(), 21. * p, t.accent_ink); }
+            "series" => {
+                let l: Vec<_> = a.cfg.series.iter().filter_map(|s| Some((s, s.fresh(a.unix)?))).collect();
+                let tip = l.first().map_or("Séries et animes".into(), |(s, e)| format!("{} : {} est sorti", s.name, e.label()));
+                let Some((s, e)) = l.first().filter(|_| self.tight < 2) else {
+                    let p = self.base(id, b, Act::Open(Panel::Series), &tip, false);
+                    self.ui.c.icon(ic::TELEVISION, b.cx(), b.cy(), 21. * p, t.ink);
+                    if !l.is_empty() { let k = r(b.cx() + 2., b.cy() - 16., 16., 16.); self.ui.c.circle(k.cx(), k.cy(), 8., t.accent); self.ui.c.text(&l.len().min(99).to_string(), k, Font::Strong, 9.5, t.on_accent, Al::M); }
+                    return;
+                };
+                self.base(id, b, Act::Open(Panel::Series), &tip, true);
+                let k = r(b.x + 8., b.cy() - 14., 20., 28.);
+                crate::panels::poster(self.ui, a, s, k);
+                let tx = k.right() + 9.;
+                let w = b.right() - 8. - tx;
+                self.ui.text(&s.name, r(tx, b.cy() - 17., w, 18.), Font::Strong, 13., t.ink);
+                self.ui.text(&if l.len() > 1 { format!("{} · {} de plus", e.label(), l.len() - 1) } else { format!("{} sorti", e.label()) }, r(tx, b.cy() + 0.5, w, 16.), Font::Text, 11., t.muted);
             }
             "system" => {
                 self.base(id, b, Act::Open(Panel::System), &format!("Réglages rapides · {}", net_name(&a.net)), a.battery.is_some());

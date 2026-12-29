@@ -37,9 +37,9 @@ pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.text(&l.join(", "), r(b.x + S4, b.y + 34., b.w - 2. * S4, 20.), Font::Text, 12.5, t.muted);
         y += 66. + S4;
         y = ui.section(c.x, y, c.w, "Tu fais quoi sur ton PC ?");
-        let mut l = vec![("jeux", ic::GAME_CONTROLLER, "Je joue", "Processeur, mémoire"), ("travail", ic::GRADUATION_CAP, "Cours ou travail", "Tâches, notes, minuteur"), ("foot", ic::SOCCER_BALL, "Je suis le foot", "Le score de ton équipe"), ("ai", ic::CLAUDE_LOGO, "J'utilise Claude", "Ce qu'il te reste"), ("lueur", ic::LIGHTBULB, "J'ai des LED", "Clavier, souris, manette")];
+        let mut l = vec![("jeux", ic::GAME_CONTROLLER, "Je joue", "Processeur, mémoire"), ("travail", ic::GRADUATION_CAP, "Cours ou travail", "Tâches, notes, minuteur"), ("series", ic::TELEVISION, "Séries et animes", "Les épisodes qui sortent"), ("foot", ic::SOCCER_BALL, "Je suis le foot", "Le score de ton équipe"), ("ai", ic::CLAUDE_LOGO, "J'utilise Claude", "Ce qu'il te reste"), ("lueur", ic::LIGHTBULB, "J'ai des LED", "Clavier, souris, manette")];
         if !a.ids.1.is_empty() { l.insert(1, ("twitch", ic::TWITCH_LOGO, "Je regarde Twitch", "Qui est en direct")); }
-        let (w, h) = ((c.w - S2) / 2., 54.);
+        let (w, h) = ((c.w - S2) / 2., 45.);
         for (i, (id, icon, name, help)) in l.iter().enumerate() {
             let b = r(c.x + (i % 2) as f32 * (w + S2), y + (i / 2) as f32 * (h + S2), w, h);
             let on = !a.arranging && crate::core::setup::group(id).iter().any(|t| g.uses(t));
@@ -48,8 +48,8 @@ pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.c.rect(b, R_CARD, t.accent_soft.a(v));
             ui.c.stroke(b, R_CARD, t.line.mix(t.accent, v), 1. + 0.6 * v);
             ui.c.icon(*icon, b.x + 26., b.cy(), 22., if on { t.accent_ink } else { t.muted });
-            ui.text(name, r(b.x + 50., b.y + 8., b.w - 56., 20.), Font::Strong, 13.5, t.ink);
-            ui.text(help, r(b.x + 50., b.y + 28., b.w - 56., 17.), Font::Text, 12., t.muted);
+            ui.text(name, r(b.x + 50., b.y + 4., b.w - 56., 20.), Font::Strong, 13.5, t.ink);
+            ui.text(help, r(b.x + 50., b.y + 23., b.w - 56., 17.), Font::Text, 12., t.muted);
             ui.hit(b, if a.arranging { Act::None } else { Act::Want(id.to_string()) });
         }
         y += l.len().div_ceil(2) as f32 * (h + S2) - S2 + S4;
