@@ -341,7 +341,6 @@ pub fn notes(ui: &mut Ui, a: &App, c: R) -> f32 {
     }
     ui.icon_btn(r(c.x - 4., c.y, 32., 32.), ic::CARET_LEFT, "Pense-bête", Act::Open(Panel::Postit));
     y = ui.head(r(c.x + 34., y, c.w, 0.), "Notes", "");
-    ui.icon_btn(r(c.right() - 104., c.y, 32., 32.), ic::FOLDER_SIMPLE, "Changer de dossier", Act::NoteDir);
     ui.icon_btn(r(c.right() - 68., c.y, 32., 32.), ic::PAINT_BRUSH, "Nouveau dessin", Act::NoteDraw);
     ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::PLUS, "Nouvelle note", Act::NoteNew);
     if a.notes.is_empty() { ui.empty(r(c.x, y, c.w, 150.), ic::NOTE, "Aucune note ici", "Tes notes et tes dessins s'affichent ici"); y += 150.; }
@@ -362,7 +361,21 @@ pub fn notes(ui: &mut Ui, a: &App, c: R) -> f32 {
         y += b.h;
     }
     if !a.note_error.is_empty() { ui.text(&a.note_error, r(c.x + 4., y + S2, c.w, 18.), Font::Text, 12.5, t.danger); y += 26.; }
-    y + P
+    y = ui.section(c.x, y + S4, c.w, "Où ils sont enregistrés");
+    let b = r(c.x, y, c.w, 2. * 50.);
+    ui.card(b);
+    for (i, (l, d, art)) in [("Notes", a.cfg.notes_dir(), false), ("Dessins", a.cfg.draw_dir(), true)].into_iter().enumerate() {
+        let k = r(b.x, b.y + i as f32 * 50., b.w, 50.);
+        if i > 0 { ui.filet(k.x + S4, k.y, k.w - 2. * S4); }
+        let w = ui.button_w("Changer", false);
+        ui.text(l, r(k.x + S4, k.y + 6., k.w - w - 40., 20.), Font::Strong, 13.5, t.ink);
+        ui.text(&crate::core::config::short(&d), r(k.x + S4, k.y + 26., k.w - w - 40., 16.), Font::Text, 12., t.muted);
+        ui.hit_tip(r(k.x, k.y, k.w - w - 20., k.h), Act::Run(d.to_string_lossy().into()), "Ouvrir le dossier");
+        ui.button(r(k.right() - w - 8., k.cy() - 17., w, 34.), "Changer", None, Kind::Soft, Act::NoteDir(art));
+    }
+    y = b.bottom() + S2;
+    ui.text("Ceux déjà enregistrés ne sont pas déplacés.", r(c.x + 2., y, c.w, 20.), Font::Text, 12., t.muted);
+    y + 20. + P
 }
 
 pub fn calendars(ui: &mut Ui, a: &App, c: R) -> f32 {

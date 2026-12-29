@@ -4,6 +4,7 @@
 
 - Clic droit sur une tuile : « Icône seule » ou « Afficher en grand », barre par barre. Aussi dans Réglages → Tuiles. Tes choix d'AyBar 1 sont repris.
 - Claude : le logo au milieu, et l'anneau montre ce que tu as utilisé. En grand, le nom et le pourcentage de chaque compte.
+- Notes et dessins : choisis un dossier pour chacun, en bas de la liste (Pense-bête → « Mes notes »).
 - Dossiers : déplace une app à la souris pour changer l'ordre. Lâche-la sur un sous-dossier pour l'y ranger, ou hors du panneau pour la remettre dans la barre.
 - Dossiers : les couleurs n'apparaissent plus qu'avec le stylo, à côté du nom.
 - Chercher dans tes fichiers marche tout seul : AyBar installe Everything s'il manque, puis le garde lancé. Windows demande ton accord une seule fois.

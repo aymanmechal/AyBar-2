@@ -47,7 +47,8 @@ pub enum Act {
     Set(&'static str, String), Tile(usize), TileMove(usize, i32), TileScreen(usize), TileSame, NameApp(String, String), NameReset,
     Lueur(Cmd), LueurOpen,
     Device(String), Veil(isize, u8), VeilAll, Lang, Boost,
-    NoteOpen(PathBuf), NoteNew, PostitKeep, PostitClear, NoteBack, NoteDel(PathBuf), NoteDir, NoteClear, NoteDraw, Canvas, Tool(Tool), Ink(u32), PenSize(usize), Undo(bool), Wipe,
+    NoteOpen(PathBuf), NoteNew, PostitKeep, PostitClear, NoteBack, NoteDel(PathBuf), /// Choisir le dossier des notes, ou des dessins (`true`).
+    NoteDir(bool), NoteClear, NoteDraw, Canvas, Tool(Tool), Ink(u32), PenSize(usize), Undo(bool), Wipe,
     Voice(Voice), DiscordLogin, DiscordShow,
     CalLogin, CalLogout, CalToggle(String), CalDelete(String), CalSkip(String, Day), CalEdit(Option<Box<Event>>), FeedDel(String),
     TeamAdd(usize), TeamDel(String), TeamRemind(String, u32),

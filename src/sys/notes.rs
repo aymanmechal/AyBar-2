@@ -17,10 +17,10 @@ pub struct Open { pub path: PathBuf, pub text: String, pub crlf: bool, pub at: O
 pub type Art = (u32, u32, Vec<u8>);
 pub enum Ask { /// Dossiers des notes et des dessins.
     List(PathBuf, PathBuf), /// Nouvelle note avec ce texte, nommée d'après sa première ligne.
-    Keep(PathBuf, String), Read(PathBuf), Save(Open), New(PathBuf), Draw(PathBuf, String), Rename(PathBuf, String), Delete(PathBuf), Pick(PathBuf), /// Note, son texte, dossier du compte Claude.
+    Keep(PathBuf, String), Read(PathBuf), Save(Open), New(PathBuf), Draw(PathBuf, String), Rename(PathBuf, String), Delete(PathBuf), Pick(PathBuf, bool), /// Note, son texte, dossier du compte Claude.
     Clear(PathBuf, String, PathBuf) }
 pub enum Out { List(Vec<Note>), Open(Open), /// Écrite : ancien chemin et note à jour (le chemin change si le fichier a été modifié ailleurs).
-    Saved(PathBuf, Open), Dir(PathBuf), Error(String), /// Texte gardé, et nom de sa note.
+    Saved(PathBuf, Open), Dir(PathBuf, bool), Error(String), /// Texte gardé, et nom de sa note.
     Kept(String, String), /// Note relue par Claude.
     Clear(PathBuf, String, std::result::Result<String, String>) }
 
@@ -78,11 +78,11 @@ fn recycle(p: &Path) -> bool {
     let mut s = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(from.as_ptr()), fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI).0 as u16, ..Default::default() };
     unsafe { SHFileOperationW(&mut s) == 0 }
 }
-fn pick(from: &Path) -> Option<PathBuf> {
+fn pick(from: &Path, art: bool) -> Option<PathBuf> {
     unsafe {
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         d.SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
-        let _ = d.SetTitle(w!("Dossier de tes notes"));
+        let _ = d.SetTitle(if art { w!("Où mettre tes dessins ?") } else { w!("Où mettre tes notes ?") });
         if let Ok(i) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(from), None) { let _ = d.SetFolder(&i); }
         d.Show(None).ok()?;
         let n = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
@@ -129,7 +129,7 @@ pub fn run(rx: std::sync::mpsc::Receiver<Ask>, out: impl Fn(Out)) {
             }
             Ask::Delete(p) => { if !recycle(&p) { out(Out::Error("Impossible de mettre ce fichier à la corbeille.".into())); } }
             Ask::Clear(p, t, who) => { let r = clarify(&t, &who); out(Out::Clear(p, t, r)) },
-            Ask::Pick(d) => { if let Some(d) = pick(&d) { out(Out::Dir(d)); } }
+            Ask::Pick(d, art) => { if let Some(d) = pick(&d, art) { out(Out::Dir(d, art)); } }
         }
     }
 }

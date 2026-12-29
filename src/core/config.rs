@@ -183,6 +183,11 @@ impl Config {
     pub fn draw_dir(&self) -> PathBuf { self.drawings.clone().unwrap_or_else(|| self.notes_dir()) }
     pub fn folder(&mut self, id: &str) -> Option<&mut Folder> { find(&mut self.pins, id) }
 }
+/// Dossier sans le début, le même pour tous : « Desktop\\Notes ».
+pub fn short(p: &Path) -> String {
+    let home = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default();
+    p.strip_prefix(&home).ok().filter(|s| !s.as_os_str().is_empty()).unwrap_or(p).to_string_lossy().into()
+}
 fn near<T>(m: &BTreeMap<String, T>, at: (i32, i32)) -> Option<&String> {
     m.keys().find(|k| k.split_once(',').and_then(|(x, y)| Some((x.parse::<i32>().ok()?, y.parse::<i32>().ok()?))).is_some_and(|p| p.0.abs_diff(at.0) < 9 && p.1.abs_diff(at.1) < 9))
 }

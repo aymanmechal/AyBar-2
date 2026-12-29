@@ -322,6 +322,18 @@ def settings(act):
 settings('Export'); check('sauvegarde enregistrée', until(SAVE.exists, 6)); time.sleep(0.5)
 v = json.loads(SAVE.read_text(encoding='utf8')); v['fichiers']['reglages.json']['seconds'] = True; v['fichiers']['taches.json'][0]['text'] = 'Reprise'; SAVE.write_text(json.dumps(v), encoding='utf8'); close()
 settings('Import'); check('sauvegarde reprise', until(lambda: conf()['seconds'] and conf()['replace'] and 'Reprise' in (DIR / 'taches.json').read_text(encoding='utf8'), 6), conf()); close(); time.sleep(1)
+# dossiers des notes et des dessins, chacun le sien
+MINE = {}
+for art in ('false', 'true'):
+    d = OUT / f'choix {art}'; d.mkdir(exist_ok=True); MINE[art] = str(d)
+    go('Open(Postit)', 'barre'); go('Open(Notes)'); time.sleep(0.8); shot('84-dossiers'); go(f'NoteDir({art})'); until(typed, 10); time.sleep(2)
+    for _ in range(4):
+        key(17, 65); text(str(d)); time.sleep(0.5)
+        if str(d) in typed(): break
+        time.sleep(1.5)
+    key(13); time.sleep(1.5)
+    if u.GetForegroundWindow() and typed(): shot('85-choix'); key(13); time.sleep(1)
+check('dossiers des notes et des dessins', until(lambda: conf()['notes'] == MINE['false'] and conf()['drawings'] == MINE['true'], 5), (conf()['notes'], conf()['drawings'])); close(); time.sleep(0.6)
 # renommer une app
 click(app(), right=True); click(zone('NameApp', 'panneau')); text('Lettres'); shot('47-renommer'); key(13); time.sleep(1.2)
 names = json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['names']; check('app renommée', any(k.endswith('charmap.exe') and v == 'Lettres' for k, v in names.items()), names)

@@ -264,7 +264,11 @@ impl Core {
                 }
             }
             notes::Out::Kept(t, name) => { if a.postit.text == t { a.postit.clear(); self.save_postit(); } self.a.notice = Some(("Gardé dans tes notes".into(), name, self.a.clock + 6.)); }
-            notes::Out::Dir(d) => { a.cfg.notes = Some(d.clone()); a.note = None; self.save(); self.note(self.all_notes()); }
+            notes::Out::Dir(d, art) => {
+                a.notice = Some((if art { "Dessins" } else { "Notes" }.into(), config::short(&d), a.clock + 8.));
+                // les dessins suivaient les notes : ils restent où ils sont
+                if art { a.cfg.drawings = Some(d); } else { a.cfg.drawings = Some(a.cfg.draw_dir()); a.cfg.notes = Some(d); }
+                a.note = None; self.save(); self.note(self.all_notes()); }
             notes::Out::Error(e) => { self.more.busy = false; if a.note.as_ref().is_some_and(|n| !n.path.exists()) && !a.note_dirty { a.note = None; let _ = self.work.notes.send(notes::Ask::List(a.cfg.notes_dir(), a.cfg.draw_dir())); } self.a.note_error = e; }
         }
     }
@@ -408,7 +412,7 @@ impl Core {
             Act::PenSize(i) => self.a.pen.size = i,
             Act::Undo(back) => if self.a.paint.as_mut().is_some_and(|p| p.undo(back)) { self.painted(); },
             Act::Wipe => if self.a.paint.as_mut().is_some_and(Paint::wipe) { self.painted(); },
-            Act::NoteDir => { let d = self.a.cfg.notes_dir(); self.close(); self.note(notes::Ask::Pick(d)); }
+            Act::NoteDir(art) => { let d = if art { self.a.cfg.draw_dir() } else { self.a.cfg.notes_dir() }; self.close(); self.note(notes::Ask::Pick(d, art)); }
             Act::Lighten(..) | Act::LightenAll | Act::LightenBack | Act::Clear(_) | Act::Moves(_) | Act::Device(_) | Act::Veil(..) | Act::VeilAll | Act::Lang | Act::Boost => self.desk(act),
             Act::DiscordLogin => {
                 let (i, s) = (self.a.client.text.trim().to_string(), self.a.client_secret.text.trim().to_string());
