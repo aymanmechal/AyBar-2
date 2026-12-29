@@ -17,6 +17,7 @@ mod desk;
 mod discord;
 mod folder;
 mod more;
+mod timer;
 
 struct Hover { bar: usize, act: Act, tip: String, x: i32, at: Instant }
 pub struct Core {
@@ -77,6 +78,7 @@ impl Core {
         c.taskbar();
         c.desk_start();
         c.solo_end();
+        c.timer_back();
         c.screens();
         Ok(c)
     }
@@ -241,7 +243,7 @@ impl Core {
             let l = if self.a.timer.up { now.saturating_duration_since(e) } else { e.saturating_duration_since(now) }.as_secs_f32();
             self.a.timer.left = l;
             if l <= 0. && self.a.timer.focus > 0 { self.next_focus(); }
-            else if l <= 0. && !self.a.timer.up { self.timer_end = None; self.a.timer = Default::default(); self.ring("Minuteur terminé".into()); }
+            else if l <= 0. && !self.a.timer.up { self.timer_end = None; self.a.timer = Default::default(); self.a.cfg.run = None; self.save(); self.ring("Minuteur terminé".into()); }
         }
         let n = self.a.now;
         if let Some(t) = self.a.todos.iter_mut().find(|t| !t.done && !t.rung && t.due == Some(n.day) && t.min.is_some_and(|m| m <= n.min && n.min < m + 5)) { t.rung = true; let s = t.text.clone(); self.ring(s); self.save(); }
@@ -503,6 +505,7 @@ impl Core {
             return;
         }
         match v.at(m).map(|x| x.act.clone()) {
+            Some(Act::Dial(k)) => self.turn(k, d.signum() as i32),
             Some(Act::Open(Panel::Sound | Panel::System)) | Some(Act::Slide(Sl::Volume)) => { let n = (self.a.audio.vol + d.signum() * 0.02).clamp(0., 1.); self.a.audio.vol = n; self.a.vol_until = self.a.clock + 2.; let _ = self.work.ask.send(Ask::Volume(false, n)); }
             Some(Act::App(k)) => { let l: Vec<isize> = self.a.wins_of(&k).iter().map(|w| w.hwnd).collect(); if l.len() > 1 { let i = l.iter().position(|w| *w == self.a.active).unwrap_or(0) as i32; wins::show(l[(i - d.signum() as i32).rem_euclid(l.len() as i32) as usize]); } }
             _ => {}
@@ -543,6 +546,7 @@ impl Core {
             Panel::News => (self.a.news, self.a.old_news) = (Some(0), false),
             Panel::Ai => { let _ = self.work.slow.send(Slow::Ai(self.a.cfg.claude.clone())); }
             Panel::Chat => self.a.focus = Some(Field::Chat),
+            Panel::Timer => self.timer_open(),
             Panel::Todos => self.a.focus = Some(Field::Todo),
             Panel::Postit => { self.a.postit.end(true, false); self.a.focus = Some(Field::Postit); }
             _ => {}
@@ -615,7 +619,7 @@ impl Core {
                 l.push(bad(ic::TRASH, if e.repeats { "Supprimer toute la série" } else { "Supprimer" }, Act::CalDelete(e.href.clone())));
                 Some(l)
             }
-            Act::Alarm(i) => {
+            Act::Alarm(i) | Act::AlarmEdit(i) => {
                 let a = self.a.alarms.get(*i)?;
                 let tick = |on: bool| if on { ic::CHECK } else { ' ' };
                 Some(vec![it(' ', &format!("Réveil de {:02}:{:02}", a.min / 60, a.min % 60), Act::None), it(tick(a.sure), "Confirmer que je suis levé", Act::AlarmSure(*i)), it(tick(a.wake), "Sortir le PC de veille", Act::AlarmWake(*i)), bad(ic::TRASH, "Supprimer", Act::AlarmDel(*i))])
@@ -721,7 +725,7 @@ impl Core {
         self.dirty(); }
     fn char(&mut self, c: char) {
         if c.is_control() || self.pop.as_ref().is_none_or(|p| p.closing) { return; }
-        if self.a.focus.is_none() && self.pop.as_ref().is_some_and(|p| p.p == Panel::Timer) { self.a.focus = Some(Field::Time); }
+        if self.a.focus.is_none() && self.pop.as_ref().is_some_and(|p| p.p == Panel::Timer) { self.a.focus = Some(Field::Time); if matches!(self.a.clock_tab, 1 | 2) { self.a.clock_tab = 0; } }
         if let Some(e) = self.edit() { e.insert(&c.to_string()); self.typed(); }
     }
     fn key(&mut self, k: u16, ctrl: bool, shift: bool) {
@@ -776,7 +780,7 @@ impl Core {
             Some(Field::Time) => {
                 use crate::core::alarm::{typed, Typed};
                 let s = self.a.when.text.clone();
-                match typed(&s, self.a.now) { Some(Typed::Timer(m)) => self.act(Act::Timer(m), x, b), Some(Typed::Alarm(_)) => { self.add_alarm(&s); } None => return }
+                match typed(&s, self.a.now) { Some(Typed::Timer(m)) => self.act(Act::Timer(m), x, b), Some(Typed::Alarm(_)) => { self.add_alarm(&s); self.a.clock_tab = 3; } None => { if s.is_empty() && self.a.clock_tab == 0 && !self.a.timer.set() { self.act(Act::Timer(self.a.cfg.minutes), x, b); } return; } }
                 self.a.when.clear();
             }
             Some(Field::Note) => { self.a.note_text.insert("\n"); self.typed(); }
@@ -929,11 +933,7 @@ impl Core {
             Act::Mute => { self.a.audio.mute = !self.a.audio.mute; ask(self, Ask::Mute(false)); }
             Act::MicMute => { self.a.audio.mic_mute = !self.a.audio.mic_mute; ask(self, Ask::Mute(true)); }
             Act::MixMute(i) => { if let Some(m) = self.a.audio.mix.get_mut(i) { m.mute = !m.mute; let p = m.path.clone(); ask(self, Ask::AppMute(p)); } }
-            Act::Timer(m) => { self.a.timer = Timer { total: m * 60, left: m as f32 * 60., on: true, up: false, focus: 0 }; self.timer_end = Some(Instant::now() + Duration::from_secs(m as u64 * 60)); }
-            Act::Focus25 => { self.a.timer = Timer { total: 1500, left: 1500., on: true, up: false, focus: 1 }; self.timer_end = Some(Instant::now() + Duration::from_secs(1500)); }
-            Act::Chrono => { self.a.timer = Timer { on: true, up: true, ..Default::default() }; self.timer_end = Some(Instant::now()); }
-            Act::TimerToggle => { let t = &mut self.a.timer; t.on = !t.on; let d = Duration::from_secs_f32(t.left); self.timer_end = if t.on { if t.up { Instant::now().checked_sub(d) } else { Some(Instant::now() + d) } } else { None }; }
-            Act::TimerStop => { self.a.timer = Default::default(); self.timer_end = None; }
+            Act::Timer(_) | Act::Focus25 | Act::FocusSkip | Act::Chrono | Act::Lap | Act::TimerAdd(_) | Act::TimerToggle | Act::TimerStop | Act::ClockTab(_) | Act::Dial(_) | Act::Step(..) | Act::AlarmEdit(_) | Act::AlarmSave | Act::AlarmCancel | Act::AlarmRepeat(_) => self.timer_act(act),
             Act::RingStop => self.stop_ring(),
             Act::Todo(id) => { if let Some(t) = self.a.todos.iter_mut().find(|t| t.id == id) { t.done = !t.done; t.on = t.done.then_some(self.a.now.day); } self.again(id); let n = self.a.todos.len(); if n > 200 { if let Some(i) = self.a.todos.iter().position(|t| t.done && t.on != Some(self.a.now.day)) { self.a.todos.remove(i); } } self.save(); }
             Act::TodoDel(id) => { self.a.todos.retain(|t| t.id != id); self.save(); }
@@ -991,7 +991,7 @@ impl Core {
         match k {
             "mode" => c.mode = v, "accent" => { c.accent = v; self.wall_at = Instant::now(); self.next = Instant::now(); } "fx" => c.fx = v,
             "size" => { c.size = v; again = true; } "top" => { c.top = on; again = true; } "stretch" => { c.stretch = on; again = true; } "screens" => { c.all_screens = on; again = true; } "autohide" => { c.autohide = on; again = true; }
-            "winkey" => c.winkey = on, "seconds" => c.seconds = on, "everything" => { c.everything = on; if on { (c.everything_asked, self.every_at) = (false, Instant::now()); } } "game" => { c.game = on; if !on { self.calm(); } } "pods_pause" => c.pods_pause = on, "ai_solo" => c.ai_solo = on, "ai_chain" => c.ai_chain = on, "no_spoil" => { c.no_spoil = on; self.a.score.clear(); } "ai_alert" => c.ai_alert = if on { 80 } else { 0 },
+            "winkey" => c.winkey = on, "seconds" => c.seconds = on, "ring_leds" => c.ring_leds = on, "everything" => { c.everything = on; if on { (c.everything_asked, self.every_at) = (false, Instant::now()); } } "game" => { c.game = on; if !on { self.calm(); } } "pods_pause" => c.pods_pause = on, "ai_solo" => c.ai_solo = on, "ai_chain" => c.ai_chain = on, "no_spoil" => { c.no_spoil = on; self.a.score.clear(); } "ai_alert" => c.ai_alert = if on { 80 } else { 0 },
             "login" => { c.login = on; shell::set_login(on); }
             "replace" => { if on && self.a.v1 { return; } c.replace = on; self.taskbar(); again = true; }
             "cinema" => c.cinema = on, "film" => { c.film = v; }

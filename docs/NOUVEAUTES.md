@@ -4,6 +4,9 @@
 
 - Clic droit sur une tuile : « Icône seule » ou « Afficher en grand », barre par barre. Aussi dans Réglages → Tuiles. Tes choix d'AyBar 1 sont repris.
 - Claude : le logo au milieu, et l'anneau montre ce que tu as utilisé. En grand, le nom et le pourcentage de chaque compte.
+- Minuteur refait, avec quatre onglets. Choisis la durée aux boutons ou à la molette, ajoute 1 ou 5 minutes en route. Le chronomètre a ses tours.
+- Focus : durées au choix, longue pause après quatre tours, « Passer », et tes tours du jour. Réveil : choisis l'heure et les jours, ou clique sur un réveil pour le modifier.
+- Un minuteur en cours reprend si AyBar redémarre. Tes LED Lueur respirent quand ça sonne.
 - Discord retrouve ses réglages (tuile Discord, puis la roue) : pastilles des messages et du vocal, nombre ou point, couleurs, taille, et gardées jusqu'à ce que tu ouvres Discord.
 - Discord : son volume dans son panneau, et « Rien que Discord » pour couper le son des autres apps. Micro, casque et salon aussi au clic droit.
 - Notes et dessins : choisis un dossier pour chacun, en bas de la liste (Pense-bête → « Mes notes »).

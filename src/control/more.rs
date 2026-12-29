@@ -51,16 +51,6 @@ impl Core {
             }
         }
     }
-    /// Focus : la phase suivante part toute seule, avec un seul carillon.
-    pub(super) fn next_focus(&mut self) {
-        let n = self.a.timer.focus + 1;
-        let min = if n % 2 == 0 { 5 } else { 25 };
-        self.a.timer = Timer { total: min * 60, left: min as f32 * 60., on: true, up: false, focus: n };
-        self.timer_end = Some(Instant::now() + Duration::from_secs(min as u64 * 60));
-        crate::sys::chime::play();
-        self.a.notice = Some((if n % 2 == 0 { "Pause de 5 min" } else { "Au travail, 25 min" }.into(), format!("Focus, tour {}", n.div_ceil(2)), self.a.clock + 10.));
-        self.dirty();
-    }
     /// Écoute les AirPods seulement s'ils servent de sortie et si l'option est cochée.
     fn hear(&mut self) {
         let want = self.a.cfg.pods_pause && self.a.audio.name.contains("AirPods");
@@ -90,7 +80,9 @@ impl Core {
         // l'aube change doucement : un envoi toutes les cinq secondes suffit
         if n.sec % 5 != 0 { return; }
         let end = self.more.awake.as_ref().filter(|a| a.dawn > 0 && (self.a.ring.is_some() || unix() < self.more.hold)).map(|a| a.glow(1.));
-        let want = self.a.alarms.iter().filter_map(|a| a.light(n)).next().or(end);
+        let want = self.a.alarms.iter().filter_map(|a| a.light(n)).next().or(end)
+            // une sonnerie sans aube : les LED respirent en corail
+            .or((self.a.ring.is_some() && self.a.cfg.ring_leds && self.a.lueur.up).then_some((0xFF6B45, if n.sec % 10 < 5 { 1. } else { 0.3 })));
         if want != self.more.dawn { self.more.dawn = want; let _ = self.work.lueur.send(Some(lueur::Cmd::Dawn(want))); }
     }
     /// « réveil 6h50 en semaine » : ajouté comme réveil, pas comme tâche.
@@ -100,6 +92,14 @@ impl Core {
         self.a.alarms.sort_by_key(|a| a.min);
         self.save_alarms();
         true
+    }
+    /// Réveil choisi dans le panneau : ajouté, ou modifié sans perdre son aube ni ses options.
+    pub(super) fn save_form(&mut self) {
+        let f = self.a.form.clone();
+        match f.edit.and_then(|i| self.a.alarms.get_mut(i)) { Some(x) => (x.min, x.repeat, x.on, x.rung) = (f.min, f.repeat, true, None), None => self.a.alarms.push(Alarm::new(f.min, f.repeat)) }
+        self.a.alarms.sort_by_key(|a| a.min);
+        self.a.form.edit = None;
+        self.save_alarms();
     }
     pub(super) fn stop_ring(&mut self) {
         // premier clic : il demande si tu es levé, et continue de sonner
@@ -386,7 +386,7 @@ impl Core {
             Act::AlarmSure(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.sure = !a.sure; } self.save_alarms(); self.close(); }
             Act::AlarmWake(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.wake = !a.wake; } self.save_alarms(); self.close(); }
             Act::Bt(id, on) => { self.a.bt_busy = Some(id.clone()); crate::sys::worker::bluetooth(&self.work, Some((id, on))); }
-            Act::AlarmDel(i) => { if i < self.a.alarms.len() { self.a.alarms.remove(i); } self.save_alarms(); }
+            Act::AlarmDel(i) => { self.a.form.edit = None; if i < self.a.alarms.len() { self.a.alarms.remove(i); } self.save_alarms(); }
             Act::Restore => if let Some(u) = self.a.undo.take() {
                 let c = &mut self.a.cfg;
                 (c.tiles, c.second, c.bars) = u.bars;

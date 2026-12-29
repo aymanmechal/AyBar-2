@@ -7,6 +7,7 @@ mod more;
 mod settings;
 mod start;
 mod system;
+mod timer;
 pub use start::{cell_at, cell_in};
 pub use more::{pick, when, DECK_ICONS};
 use crate::app::*;
@@ -31,7 +32,7 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Start => start::start(ui, a, c),
         Panel::Folder(id) => start::folder(ui, a, c, id),
         Panel::Media => daily::media(ui, a, c),
-        Panel::Timer => daily::timer(ui, a, c),
+        Panel::Timer => timer::timer(ui, a, c),
         Panel::Todos => daily::todos(ui, a, c),
         Panel::Postit => daily::postit(ui, a, c),
         Panel::Agenda => daily::agenda(ui, a, c),

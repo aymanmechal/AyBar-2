@@ -101,6 +101,12 @@ pub struct Config {
     /// Pastilles de Discord.
     pub discord: super::badge::Badges, /// Apps coupées par « Rien que Discord », à rendre.
     pub solo: Vec<String>,
+    /// Dernière durée choisie, en minutes.
+    pub minutes: u32, /// Focus : travail, pause, longue pause.
+    pub focus: [u32; 3], /// Tours finis ce jour-là.
+    pub focus_done: (String, u32), /// Compte en cours.
+    pub run: Option<Run>, /// LED de Lueur pendant une sonnerie.
+    pub ring_leds: bool,
     /// Everything installé et gardé lancé, pour chercher dans les fichiers.
     pub everything: bool, /// Son installation a déjà été proposée.
     pub everything_asked: bool,
@@ -112,6 +118,9 @@ pub struct Config {
     /// Tout premier lancement.
     #[serde(skip)] pub fresh: bool,
 }
+/// Minuteur en cours, tel qu'il était à la seconde `at`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Run { pub total: u32, pub left: f32, pub up: bool, pub on: bool, pub focus: u32, pub at: i64 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Claude { pub dir: PathBuf, #[serde(default)] pub name: String, #[serde(default)] pub hidden: bool }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -124,7 +133,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            playlists: vec![], game: true, discord: Default::default(), solo: vec![], everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            playlists: vec![], game: true, discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
@@ -145,6 +154,8 @@ impl Config {
         self.dim = self.dim.clamp(0.1, 0.95);
         if self.claude.is_empty() { self.claude.push(Claude { dir: crate::sys::claude::home(), ..Default::default() }); }
         self.day_end = self.day_end.min(6);
+        self.minutes = self.minutes.clamp(1, 1440);
+        for m in &mut self.focus { *m = (*m).clamp(1, 120); }
         if !crate::ui::ACCENTS.iter().any(|a| a.0 == self.accent) { self.accent = d.accent; }
         if !["s", "m", "l"].contains(&self.size.as_str()) { self.size = d.size; }
         if !["tous", "calme", "aucun"].contains(&self.fx.as_str()) { self.fx = d.fx; }

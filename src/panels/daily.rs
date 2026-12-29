@@ -4,7 +4,7 @@ use super::start::hue_of;
 use crate::core::{paint::{Paint, Tool}, time::*};
 
 /// Ce qui sonne : arrêter, ou cinq minutes de plus.
-fn ringing(ui: &mut Ui, a: &App, c: R, y: f32) -> f32 {
+pub fn ringing(ui: &mut Ui, a: &App, c: R, y: f32) -> f32 {
     let t = ui.t;
     let Some(l) = &a.ring else { return y };
     let b = r(c.x, y, c.w, 56.);
@@ -64,60 +64,6 @@ pub fn media(ui: &mut Ui, a: &App, c: R) -> f32 {
         if a.cfg.playlists.is_empty() { ui.text("Épingle tes playlists", r(x, b.y, end - x, b.h), Font::Text, 13., t.muted); }
         ui.icon_btn(r(b.right() - 44., b.y + 9., 34., 34.), ic::PLUS, "Épingler le lien Spotify copié", Act::PlaylistAdd);
         y += 52. + S2;
-    }
-    y + P - S2
-}
-pub fn timer(ui: &mut Ui, a: &App, c: R) -> f32 {
-    let t = ui.t;
-    let tm = &a.timer;
-    let mut y = ringing(ui, a, c, c.y);
-    if tm.set() {
-        let b = r(c.x, y, c.w, 172.);
-        ui.card(b);
-        let rest = tm.focus > 0 && tm.focus % 2 == 0;
-        let (cx, cy) = (b.x + 86., b.cy());
-        ui.c.ring(cx, cy, 66., 8., if tm.up { (tm.left / 60.).fract() } else { tm.left / tm.total.max(1) as f32 }, t.sunk, if rest { t.mint } else { t.accent });
-        ui.c.text(&clock(tm.shown()), r(cx - 60., cy - 20., 120., 40.), Font::Title, if tm.shown() >= 3600 { 24. } else { 30. }, t.ink, Al::M);
-        let x = b.x + 172.;
-        let w = b.right() - 14. - x;
-        ui.text(if rest { "Pause" } else if tm.focus > 0 { "Focus" } else if tm.up { "Chronomètre" } else { "Minuteur" }, r(x, b.y + 22., w, 22.), Font::Strong, 15., t.ink);
-        let end = (a.now.min * 60 + a.now.sec + tm.shown()) / 60 % 1440;
-        ui.text(&if !tm.on { "En pause".into() } else if tm.up { "En marche".into() } else { format!("Fini à {:02}:{:02}", end / 60, end % 60) }, r(x, b.y + 44., w, 18.), Font::Text, 13., t.muted);
-        ui.button(r(x, b.y + 76., w, 36.), if tm.on { "Pause" } else { "Reprendre" }, Some(if tm.on { ic::PAUSE } else { ic::PLAY }), Kind::Main, Act::TimerToggle);
-        ui.button(r(x, b.y + 118., w, 34.), "Arrêter", None, Kind::Soft, Act::TimerStop);
-        y += b.h + S2;
-    } else {
-        let w = (c.w - 2. * S2) / 3.;
-        for (i, m) in [5, 10, 15, 25, 45, 60].into_iter().enumerate() { ui.button(r(c.x + (i % 3) as f32 * (w + S2), y + (i / 3) as f32 * 46., w, 38.), &if m == 60 { "1 h".to_string() } else { format!("{m} min") }, None, Kind::Soft, Act::Timer(m)); }
-        y += 92.;
-        let w = (c.w - S2) / 2.;
-        ui.button(r(c.x, y, w, 38.), "Chronomètre", Some(ic::TIMER), Kind::Ghost, Act::Chrono);
-        ui.button(r(c.x + w + S2, y, w, 38.), "Focus 25 / 5", Some(ic::HOURGLASS), Kind::Ghost, Act::Focus25);
-        y += 38. + S2;
-    }
-    ui.field(r(c.x, y, c.w, 40.), Some(ic::PLUS), &a.when, a.focus == Some(Field::Time), "12 min, ou réveil 7h en semaine", Field::Time);
-    y += 40.;
-    if let Some(x) = crate::core::alarm::typed(&a.when.text, a.now) {
-        use crate::core::alarm::Typed;
-        ui.text(&match x { Typed::Timer(m) => format!("Minuteur de {m} min"), Typed::Alarm(x) => format!("Réveil à {:02}:{:02} · {}", x.min / 60, x.min % 60, x.label().to_lowercase()) }, r(c.x + 4., y + 6., c.w, 18.), Font::Text, 12.5, t.accent_ink);
-        y += 24.;
-    }
-    y += S2;
-    if !a.alarms.is_empty() {
-        let b = r(c.x, y, c.w, a.alarms.len().min(4) as f32 * 52.);
-        ui.card(b);
-        for (i, x) in a.alarms.iter().take(4).enumerate() {
-            let k = r(b.x, b.y + i as f32 * 52., b.w, 52.);
-            if i > 0 { ui.filet(k.x + 48., k.y, k.w - 48. - S4); }
-            let col = if x.on { t.ink } else { t.muted };
-            ui.c.icon(ic::ALARM, k.x + 26., k.cy(), 21., if x.on { t.accent_ink } else { t.muted });
-            ui.text(&format!("{:02}:{:02}", x.min / 60, x.min % 60), r(k.x + 48., k.y + 7., 70., 22.), Font::Title, 17., col);
-            ui.text(&x.label(), r(k.x + 48., k.y + 29., k.w - 170., 16.), Font::Text, 12., t.muted);
-            if ui.hot(k) { ui.icon_btn(r(k.right() - 92., k.cy() - 15., 30., 30.), ic::TRASH, "Supprimer le réveil", Act::AlarmDel(i)); }
-            if a.lueur.installed { ui.icon_btn_c(r(k.right() - 122., k.cy() - 15., 30., 30.), ic::SUN, "Aube sur tes LED : 20 min, 40 min ou aucune", if x.dawn > 0 { t.accent_ink } else { t.muted }, if x.dawn > 0 { Font::Fill } else { Font::Icon }, Act::AlarmDawn(i)); }
-            ui.toggle(k.right() - S3, k.cy(), x.on, &format!("al{i}"), Act::Alarm(i));
-        }
-        y += b.h + S2;
     }
     y + P - S2
 }

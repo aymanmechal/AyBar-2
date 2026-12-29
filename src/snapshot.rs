@@ -187,6 +187,16 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.panel(&format!("{mode}-dossier-modifie"), &mut a, Panel::Folder(id), None);
         (a.hue, a.editing, a.focus) = (None, false, None);
         for (n, p) in [("musique", Panel::Media), ("minuteur", Panel::Timer), ("taches", Panel::Todos), ("pense-bete-vide", Panel::Postit)] { s.panel(&format!("{mode}-{n}"), &mut a, p, None); }
+        for (i, n) in [(1, "chrono"), (2, "focus"), (3, "reveil")] { a.clock_tab = i; s.panel(&format!("{mode}-minuteur-{n}"), &mut a, Panel::Timer, None); }
+        a.clock_tab = 1;
+        a.timer = Timer { total: 0, left: 83.42, on: false, up: true, focus: 0 };
+        a.laps = vec![21.4, 40.05, 62.8];
+        s.panel(&format!("{mode}-minuteur-tours"), &mut a, Panel::Timer, None);
+        a.clock_tab = 0;
+        a.timer = Timer { total: 900, left: 754., on: true, up: false, focus: 0 };
+        s.panel(&format!("{mode}-minuteur-compte"), &mut a, Panel::Timer, None);
+        a.laps.clear();
+        a.clock_tab = 2;
         a.timer = Timer { total: 1500, left: 912., on: true, up: false, focus: 1 };
         a.postit.set("Code du portail : 48B2\nRappeler Karim pour samedi");
         a.vol_until = 1.;

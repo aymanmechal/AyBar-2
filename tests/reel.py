@@ -170,7 +170,11 @@ click(zone('Open(Postit)', 'barre')); text('code 48'); key(13); text('suite'); t
 click(zone('Open(Postit)', 'barre')); text(' et fin'); click(zone('PostitClear', 'panneau')); close(); check('pense-bête effacé', until(lambda: pb() == '', 4), pb()); click(zone('Restore', 'barre')); check('pense-bête rendu', until(lambda: pb() == 'code 48\nsuite et fin', 4), pb())
 click(zone('Open(Postit)', 'barre')); click(zone('PostitKeep', 'panneau')); check('gardé en note', until(lambda: (OUT / 'notes' / 'code 48.md').exists() and pb() == '', 5), pb()); close()
 # chronomètre : lancé, il compte, puis arrêté
-click(zone('Open(Timer)', 'barre')); click(zone('Chrono', 'panneau')); time.sleep(1.2); shot('52-chrono'); ok = until(lambda: zone('TimerToggle', 'panneau')); go('TimerStop'); check('chronomètre', ok and until(lambda: zone('Chrono', 'panneau'))); close()
+# durée choisie aux boutons et à la molette, puis une minute de plus en route
+run = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8')); go('Open(Timer)', 'barre'); go('ClockTab(0)'); m0 = run()['minutes']
+go('Step(Minutes, 5)'); go('Step(Minutes, 1)'); check('minuteur : durée aux boutons', until(lambda: run()['minutes'] == m0 // 5 * 5 + 6, 5), (m0, run()['minutes'])); move(*zone('Dial(Minutes)', 'panneau')); u.mouse_event(0x800, 0, 0, 120, 0); check('minuteur : durée à la molette', until(lambda: run()['minutes'] == m0 // 5 * 5 + 7, 5), run()['minutes']); shot('88-minuteur-choix')
+go(f"Timer({run()['minutes']})"); go('TimerAdd(1)'); check('minuteur : une minute de plus', until(lambda: run()['run'] and run()['run']['total'] > run()['minutes'] * 60, 5), run()['run']); shot('89-minuteur-plus'); go('TimerStop'); check('minuteur arrêté', until(lambda: run()['run'] is None, 5))
+go('ClockTab(1)'); go('Chrono'); time.sleep(1.2); go('Lap'); shot('52-chrono'); ok = until(lambda: zone('TimerToggle', 'panneau')); go('TimerToggle'); go('TimerStop'); check('chronomètre', ok and until(lambda: zone('Chrono', 'panneau'))); close()
 # test de débit : un vrai, chez Cloudflare
 click(zone('Open(System)', 'barre')); click(zone('Open(Net)', 'panneau')); again = zone('SpeedTest', 'panneau'); click(again); time.sleep(4); shot('54-debit')
 tests = lambda: json.loads((DIR / 'debits.json').read_text(encoding='utf8')); done = lambda: (DIR / 'debits.json').exists() and tests()[-1]['down'] > 1e6 and tests()[-1]['up'] > 1e6
@@ -180,7 +184,7 @@ print('MESURE débit :', tests()[-1] if (DIR / 'debits.json').exists() else 'ref
 # réveil : même champ, puis il sonne à la minute suivante
 soon = time.localtime(time.time() + 90); click(zone('Open(Timer)', 'barre')); text(f'alarme {soon.tm_hour}h{soon.tm_min:02}'); key(13); time.sleep(0.8); shot('49-reveil')
 click(zone('Alarm(0)', 'panneau'), right=True); shot('60-menu-reveil'); click(zone('AlarmWake(0)', 'panneau')); click(zone('Open(Timer)', 'barre')); click(zone('Alarm(0)', 'panneau'), right=True); click(zone('AlarmSure(0)', 'panneau'))
-click(zone('Open(Timer)', 'barre')); click(zone('Focus25', 'panneau')); time.sleep(1.2); shot('61-focus'); ok = until(lambda: zone('TimerToggle', 'panneau')); go('TimerStop'); check('Focus', ok); close()
+click(zone('Open(Timer)', 'barre')); go('ClockTab(2)'); go('Focus25'); time.sleep(1.2); shot('61-focus'); ok = until(lambda: zone('TimerToggle', 'panneau')); go('TimerStop'); check('Focus', ok); close()
 click(zone('Open(System)', 'barre')); click(zone('Open(Bluetooth)', 'panneau')); time.sleep(1); shot('62-bluetooth'); check('panneau Bluetooth', zone('Set("pods_pause"', 'panneau')); close()
 al = json.loads((DIR / 'reveils.json').read_text(encoding='utf8')); check('réveil ajouté', len(al) == 1 and al[0]['min'] == soon.tm_hour * 60 + soon.tm_min and al[0]['sure'] and al[0]['wake'], al)
 # agenda : sans iCloud, l'ajout devient une tâche du jour dit
