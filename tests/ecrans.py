@@ -76,6 +76,12 @@ def chrome(): return next((r for r in bars('Chrome_WidgetWin_1') if r[0] <= A[0]
 check('Chrome en plein écran', until(chrome, 25), bars('Chrome_WidgetWin_1')); check('relais avec Chrome', until(lambda: has(B, 'Open(Postit)'), 12), [z[0] for z in on(B)]); print('Chrome avant le clic :', chrome())
 click(has(B, 'Open(Time)')); time.sleep(3); print('Chrome après le clic :', chrome()); check('Chrome : un clic garde le relais', has(B, 'Open(Postit)'), bars('Chrome_WidgetWin_1')); shot('14-relais-chrome')
 u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); time.sleep(3); check('Chrome : toujours le relais, panneau fermé', has(B, 'Open(Postit)') and not [r for r in bars('AyBar2') if (r[0], r[2]) == (A[0], A[2])], bars('AyBar2')); shot('15-relais-chrome-ferme')
+# la barre principale montrée un instant par-dessus la vidéo : le relais reste
+wide = lambda: [r for r in bars('AyBar2') if (r[0], r[2]) == (A[0], A[2])]
+def edge(): u.SetCursorPos((A[0] + A[2]) // 2, A[3] - 1); u.mouse_event(1, 0, 0, 0, 0)
+edge(); check('Chrome : la barre principale se montre', until(wide, 6), bars('AyBar2')); time.sleep(4.5); print('Chrome, barre montrée :', chrome()); check('barre montrée : toujours le relais', has(B, 'Open(Postit)'), [z[0] for z in on(B)]); shot('17-barre-montree')
+click(has(A, 'Open(Agenda)')); time.sleep(4.5); print('Chrome, clic sur la barre montrée :', chrome()); check('clic sur la barre montrée : toujours le relais', has(B, 'Open(Postit)') and on(A, 'panneau'), [z[0] for z in on(B)]); shot('18-clic-barre-montree')
+u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); time.sleep(0.6); u.SetCursorPos((A[0] + A[2]) // 2, A[3] // 3); u.mouse_event(1, 1, 0, 0, 0); time.sleep(4.5); print('Chrome, barre repartie :', chrome()); check('barre repartie : toujours le relais', has(B, 'Open(Postit)'), [z[0] for z in on(B)]); shot('19-barre-repartie')
 subprocess.run(['taskkill', '/f', '/im', 'chrome.exe'], capture_output=True); check('Chrome fermé : barre habituelle', until(lambda: not has(B, 'Open(Postit)') and has(B, 'Open(Monitor)'), 10), [z[0] for z in on(B)]); time.sleep(1)
 # la barre de relais se voit pendant qu'on la règle
 click(has(A, 'Open(Start)')); click(until(lambda: has(A, 'Open(Settings)', 'panneau'), 5)); click(until(lambda: has(A, 'Tab(1)', 'panneau'), 5)); click(until(lambda: has(A, 'TileScreen(2)', 'panneau'), 5))
