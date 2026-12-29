@@ -442,6 +442,15 @@ check('toujours en marche', p.poll() is None)
 p.kill(); check('tué : la barre de Windows revient', until(tray, 6)); shot('16-apres-arret')
 p = start(); until(lambda: not tray(), 12); time.sleep(2)
 check('relancé : barre cachée de nouveau', not tray())
+# Lueur : le vrai installeur de GitHub, puis le panneau simple
+import urllib.request
+def glow(): return json.loads(urllib.request.urlopen('http://127.0.0.1:6743/status', timeout=3).read())
+go('Open(Lueur)', 'barre'); shot('101-lueur-proposer'); go('GlowGet'); ok = until(lambda: zone('GlowFull', 'panneau'), 180); time.sleep(3); shot('102-lueur-couleurs')
+check('Lueur installé, panneau simple', ok and conf()['glow_simple'], (DIR / 'aybar.log').read_text(encoding='utf8')[-300:])
+if ok:
+    go('Lueur(Color('); time.sleep(1.5); g = glow(); check('Lueur : couleur choisie depuis AyBar', g['mode'] == 'static', g)
+    subprocess.run([str(Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'Lueur' / 'Lueur.exe'), '--quit'], timeout=30)
+close()
 click(zone('Open(Agenda)', 'barre'), right=True); shot('17-menu-barre'); z = zone('Quit', 'panneau')
 check('menu de la barre', z)
 if z: click(z)

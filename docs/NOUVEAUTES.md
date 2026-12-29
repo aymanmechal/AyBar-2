@@ -11,6 +11,8 @@
 - Musique : si deux lecteurs sont ouverts, choisis lequel commander. Un clic sur la pochette ouvre sa fenêtre.
 - Claude : renomme un compte d'un clic droit, et choisis le modèle du petit chat.
 - Réveil : volume réglable, couleurs et force de l'aube.
+- Couleur des LED : si tu as un clavier, une souris ou une manette à LED, AyBar te propose une fois d'installer Lueur, avec un panneau simple.
+- Place en bas de l'écran : si Windows tarde à la donner, AyBar la redemande jusqu'à l'avoir. Il abandonnait après cinq essais.
 
 ## 2.0.0-alpha.11 · 29 décembre 2026
 

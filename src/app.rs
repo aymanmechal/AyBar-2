@@ -14,7 +14,7 @@ pub enum Panel { Start, Folder(String), Media, Timer, Todos, Agenda, System, Mon
     Postit, Sound, Net, Bluetooth, Chat, Screens, Time, Settings, News, Welcome, /// Renommer une app : clé et nom d'origine.
     Name(String, String), Menu(Vec<Item>) }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Banner { Ring, Undo, Notice, Next }
+pub enum Banner { Ring, Undo, Notice, Glow, Next }
 /// Ligne de menu : icône, texte, action. `Act::None` : titre.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item { pub icon: char, pub label: String, pub act: Act, pub danger: bool }
@@ -65,6 +65,8 @@ pub enum Act {
     NoteDir(bool), NoteClear, NoteDraw, Canvas, Tool(Tool), Ink(u32), PenSize(usize), Undo(bool), Wipe,
     Voice(Voice), DiscordLogin, DiscordShow, /// Pastilles : réglage et valeur ; effacer ; rien que Discord.
     Dc(&'static str, String), DcSeen, Solo,
+    /// Installer Lueur ; ne plus le proposer ; passer au panneau complet.
+    GlowGet, GlowNo, GlowFull,
     /// Événement qu'on écrit : répétition, rappel, en retrait.
     PlanRule(usize), PlanRemind(usize), PlanQuiet, /// Lecteur à suivre ; sa fenêtre devant.
     MediaFrom(String), MediaShow, /// Aube du réveil modifié : durée, couleurs.
@@ -222,7 +224,9 @@ pub struct App {
     pub badges: HashMap<isize, Rc<Img>>, /// Non-lus de Discord par fenêtre, et le plus fort depuis qu'il a été ouvert.
     pub unread: HashMap<isize, u8>, pub held: Option<u8>,
     pub awake: bool,
-    pub lueur: Lueur,
+    pub lueur: Lueur, /// Matériel à LED trouvé : sa marque, et jusqu'à quand le dire.
+    pub glow: Option<(&'static str, f32)>, /// Lueur s'installe ; logiciel de marque qui le gênerait ; à mettre en couleur fixe dès qu'il répond.
+    pub glow_busy: bool, pub glow_rival: Option<&'static str>, pub glow_new: bool,
     pub foot: Vec<Follow>, pub crests: HashMap<String, Rc<Img>>, pub team: Edit, pub teams: Option<Vec<Team>>,
     pub cal: Cals, pub cal_busy: bool, pub plan: Edit, pub user: Edit, pub pass: Edit, pub feed: Edit,
     pub screens: Vec<Screen>, pub pods: Option<Pods>, /// Langue du clavier, et nombre de langues.
@@ -246,7 +250,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, tint: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, indexing: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            relaying: false, tile_drag: None, place_sel: None, script: None, pop_at: (0, 0), media_vol: (0., -1.), plan_opt: (0, 10, false), drag_on: None, todo_edit: None, awake_until: 0, clock_tab: 0, laps: vec![], form: Form { min: 480, repeat: crate::core::alarm::Repeat::Once, edit: None }, unread: HashMap::new(), held: None, lift: None, editing: false, every_busy: false, light: None, cut_now: vec![], focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, arranging: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
+            relaying: false, tile_drag: None, place_sel: None, script: None, pop_at: (0, 0), media_vol: (0., -1.), glow: None, glow_busy: false, glow_rival: None, glow_new: false, plan_opt: (0, 10, false), drag_on: None, todo_edit: None, awake_until: 0, clock_tab: 0, laps: vec![], form: Form { min: 480, repeat: crate::core::alarm::Repeat::Once, edit: None }, unread: HashMap::new(), held: None, lift: None, editing: false, every_busy: false, light: None, cut_now: vec![], focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, arranging: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }
@@ -313,6 +317,7 @@ impl App {
         if self.ring.is_some() { return Some(Banner::Ring); }
         if self.undo.as_ref().is_some_and(|u| self.clock < u.until) { return Some(Banner::Undo); }
         if self.notice.as_ref().is_some_and(|n| self.clock < n.2) { return Some(Banner::Notice); }
+        if self.glow.is_some_and(|g| self.clock < g.1) { return Some(Banner::Glow); }
         self.soon().map(|_| Banner::Next)
     }
     /// Événement de l'agenda dans moins de 30 minutes, ou qui vient de commencer.

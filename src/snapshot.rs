@@ -335,6 +335,15 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.voice = v;
         s.panel(&format!("{mode}-foot"), &mut a, Panel::Foot, None);
         s.panel(&format!("{mode}-lueur"), &mut a, Panel::Lueur, None);
+        a.cfg.glow_simple = true;
+        s.panel(&format!("{mode}-lueur-couleurs"), &mut a, Panel::Lueur, None);
+        a.cfg.glow_simple = false;
+        let on = std::mem::take(&mut a.lueur);
+        a.glow_rival = Some("iCUE");
+        s.panel(&format!("{mode}-lueur-proposer"), &mut a, Panel::Lueur, None);
+        a.glow = Some(("Corsair", 1e9));
+        s.bar_on(&format!("{mode}-barre-lueur"), &mut a, (1920., &["start", "apps", "todos", "sound", "clock"].map(String::from)), false, None);
+        (a.lueur, a.glow) = (on, None);
         s.panel(&format!("{mode}-raccourcis"), &mut a, Panel::Deck, None);
         a.deck_name.set("Muet");
         a.deck_value.set("Ctrl+Maj+Truc");

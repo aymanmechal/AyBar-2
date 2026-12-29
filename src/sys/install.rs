@@ -91,7 +91,7 @@ fn newest(l: &Value, now: &str) -> Option<(String, String, String)> {
         Some((rank(v)?, (v.trim_start_matches('v').to_string(), a["browser_download_url"].as_str()?.to_string(), a["digest"].as_str()?.strip_prefix("sha256:")?.to_lowercase())))
     }).max_by_key(|x| x.0).filter(|x| rank(now).is_some_and(|n| x.0 > n)).map(|x| x.1)
 }
-fn sha256(b: &[u8]) -> String {
+pub fn sha256(b: &[u8]) -> String {
     let mut o = [0u8; 32];
     if unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, b, &mut o) }.is_err() { return String::new(); }
     o.iter().map(|x| format!("{x:02x}")).collect()

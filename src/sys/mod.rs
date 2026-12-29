@@ -14,6 +14,7 @@ pub mod discord;
 pub mod everything;
 pub mod files;
 pub mod foot;
+pub mod glow;
 pub mod http;
 pub mod install;
 pub mod keys;

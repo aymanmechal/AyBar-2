@@ -8,10 +8,18 @@ pub fn lueur(ui: &mut Ui, a: &App, c: R) -> f32 {
     let l = &a.lueur;
     let mut y = ui.head(c, "Lueur", "");
     if !l.up {
-        ui.empty(r(c.x, y, c.w, 130.), ic::LIGHTBULB, if l.installed { "Lueur n'est pas lancé" } else { "Lueur n'est pas installé" }, "Il pilote les LED autour de ton PC");
-        if l.installed { ui.button(r(c.cx() - 80., y + 134., 160., 36.), "Lancer Lueur", None, Kind::Main, Act::LueurOpen); } else { ui.button(r(c.cx() - 80., y + 134., 160., 36.), "Télécharger Lueur", None, Kind::Main, Act::OpenUrl("https://github.com/aymanmechal/Lueur/releases/latest".into())); }
-        return y + 170. + P;
+        let (title, sub) = if a.glow_busy { ("Lueur s'installe…", "Une minute environ") } else if a.glow_new { ("Lueur démarre…", "Il cherche tes appareils") } else if l.installed { ("Lueur n'est pas lancé", "Il pilote les LED de ton PC") } else { ("La couleur de tes LED", "Clavier, souris, manette, bandes lumineuses") };
+        ui.empty(r(c.x, y, c.w, 130.), ic::LIGHTBULB, title, sub);
+        y += 134.;
+        if a.glow_busy { return y + P; }
+        if l.installed { ui.button(r(c.cx() - 80., y, 160., 36.), "Lancer Lueur", None, Kind::Main, Act::LueurOpen); return y + 36. + P; }
+        ui.button(r(c.cx() - 100., y, 200., 38.), "Installer Lueur", Some(ic::DOWNLOAD_SIMPLE), Kind::Main, Act::GlowGet);
+        y += 38. + S3;
+        for s in ["Gratuit, du même auteur qu'AyBar.", "17 Mo à télécharger, environ 85 Mo de mémoire."] { ui.c.text(s, r(c.x, y, c.w, 18.), Font::Text, 12.5, t.muted, Al::M); y += 19.; }
+        if let Some(n) = a.glow_rival { y += S2; ui.c.text(&format!("Ferme {n} d'abord : les deux se gêneraient."), r(c.x, y, c.w, 18.), Font::Strong, 12.5, t.warn, Al::M); y += 20.; }
+        return y + P;
     }
+    if a.cfg.glow_simple { return colors(ui, a, c, y); }
     ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::ARROW_SQUARE_OUT, "Ouvrir Lueur", Act::LueurOpen);
     // les LED en ce moment, et l'interrupteur
     let b = r(c.x, y, c.w, 72.);
@@ -40,28 +48,43 @@ pub fn lueur(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.toggle(k.right(), k.cy(), l.auto, "lauto", Act::Lueur(Cmd::Auto(!l.auto)));
         y += 52. + S4;
     }
-    if on {
-        let b = r(c.x, y, c.w, 48.);
-        ui.card(b);
-        ui.c.icon(ic::SUN, b.x + 24., b.cy(), 19., t.muted);
-        ui.slider(r(b.x + 48., b.y + 8., b.w - 48. - 62., 32.), l.bright, Sl::Glow);
-        ui.c.text(&format!("{:.0} %", l.bright * 100.), r(b.right() - 58., b.y, 46., b.h), Font::Strong, 12.5, t.ink, Al::R);
-        y += 48. + S4;
-    }
-    if !l.devices.is_empty() {
-        y = ui.section(c.x, y, c.w, "Appareils");
-        let n = l.devices.len();
-        let h = n.min(4) as f32 * 42.;
-        ui.card(r(c.x, y, c.w, h));
-        ui.scroll("ldev", r(c.x, y, c.w, h), n as f32 * 42., |ui, y0| for (i, d) in l.devices.iter().enumerate() {
-            let b = r(c.x, y0 + i as f32 * 42., c.w - 6., 42.);
-            if i > 0 { ui.filet(b.x + S4, b.y, b.w - 2. * S4); }
-            ui.text(&d.name, r(b.x + S4, b.y, b.w - 80., b.h), Font::Text, 13.5, t.ink);
-            ui.toggle(b.right() - S3, b.cy(), d.on, &d.key, Act::Lueur(Cmd::Device(d.key.clone(), !d.on)));
-        });
-        y += h;
-    }
-    y + P
+    if on { y = strength(ui, a, c, y); }
+    devices(ui, a, c, y) + P
+}
+/// Panneau simple : une couleur, sa force et les appareils.
+fn colors(ui: &mut Ui, a: &App, c: R, mut y: f32) -> f32 {
+    let (t, l) = (ui.t, &a.lueur);
+    ui.toggle(c.right() - 4., c.y + 15., l.lit(), "glow", Act::Lueur(Cmd::Toggle));
+    if !l.linked { ui.text("Il cherche encore tes appareils…", r(c.x + 2., y, c.w, 20.), Font::Text, 12.5, t.muted); y += 24.; }
+    y = swatches(ui, r(c.x, y, c.w, 0.), &format!("#{}", l.color), |h| Act::Lueur(Cmd::Color(u32::from_str_radix(&h[1..], 16).unwrap_or(0))), None) + S2;
+    if l.lit() { y = strength(ui, a, c, y); }
+    y = devices(ui, a, c, y);
+    if !l.devices.is_empty() { y += S3; }
+    ui.button(r(c.x, y, c.w, 36.), "Ambilight et effets", Some(ic::ARROW_SQUARE_OUT), Kind::Ghost, Act::GlowFull);
+    y + 36. + P
+}
+fn strength(ui: &mut Ui, a: &App, c: R, y: f32) -> f32 {
+    let b = r(c.x, y, c.w, 48.);
+    ui.card(b);
+    ui.c.icon(ic::SUN, b.x + 24., b.cy(), 19., ui.t.muted);
+    ui.slider(r(b.x + 48., b.y + 8., b.w - 48. - 62., 32.), a.lueur.bright, Sl::Glow);
+    ui.c.text(&format!("{:.0} %", a.lueur.bright * 100.), r(b.right() - 58., b.y, 46., b.h), Font::Strong, 12.5, ui.t.ink, Al::R);
+    y + 48. + S4
+}
+fn devices(ui: &mut Ui, a: &App, c: R, mut y: f32) -> f32 {
+    let (t, l) = (ui.t, &a.lueur);
+    if l.devices.is_empty() { return y; }
+    y = ui.section(c.x, y, c.w, "Appareils");
+    let n = l.devices.len();
+    let h = n.min(4) as f32 * 42.;
+    ui.card(r(c.x, y, c.w, h));
+    ui.scroll("ldev", r(c.x, y, c.w, h), n as f32 * 42., |ui, y0| for (i, d) in l.devices.iter().enumerate() {
+        let b = r(c.x, y0 + i as f32 * 42., c.w - 6., 42.);
+        if i > 0 { ui.filet(b.x + S4, b.y, b.w - 2. * S4); }
+        ui.text(&d.name, r(b.x + S4, b.y, b.w - 80., b.h), Font::Text, 13.5, t.ink);
+        ui.toggle(b.right() - S3, b.cy(), d.on, &d.key, Act::Lueur(Cmd::Device(d.key.clone(), !d.on)));
+    });
+    y + h
 }
 /// `n` couleurs réparties sur toute la bande.
 pub fn pick(l: &[u32], n: usize) -> Vec<u32> { if l.len() <= n { l.to_vec() } else { (0..n).map(|i| l[i * l.len() / n]).collect() } }

@@ -208,7 +208,7 @@ impl Core {
             Panel::Notes => self.all_my_notes(),
             Panel::Bluetooth => crate::sys::worker::bluetooth(&self.work, None),
             Panel::Welcome => self.note(self.all_notes()),
-            Panel::Lueur => self.more.glow_at = Instant::now(),
+            Panel::Lueur => { self.a.glow = None; self.more.glow_at = Instant::now(); if !self.a.lueur.installed { crate::sys::worker::glow_look(&self.work); } }
             Panel::Foot => { self.a.team.clear(); self.a.teams = None; }
             Panel::DeckEdit(id) => { self.a.step = 0; self.load_button(&id.clone()); }
             _ => {}
@@ -509,6 +509,7 @@ impl Core {
                 }
                 let _ = self.work.lueur.send(Some(c));
             }
+            a @ (Act::GlowGet | Act::GlowNo | Act::GlowFull) => self.glow_act(a),
             Act::LueurOpen => { self.close(); if let Some(e) = lueur::exe() { apps::run(&e.to_string_lossy(), false); } self.more.glow_at = Instant::now() + Duration::from_secs(3); }
             Act::TeamAdd(i) => { if let Some(t) = self.a.teams.take().and_then(|l| l.into_iter().nth(i)) { if !self.a.cfg.teams.iter().any(|x| x.id == t.id) { self.a.cfg.teams.push(t); } } self.a.team.clear(); self.a.focus = None; self.save(); self.foot_soon(60); }
             Act::TeamDel(id) => { self.a.cfg.teams.retain(|t| t.id != id); self.a.foot.retain(|f| f.team.id != id); self.save(); }

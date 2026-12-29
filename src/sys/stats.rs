@@ -62,6 +62,18 @@ impl Meter {
         l
     }
 }
+/// Noms de tous les programmes lancés.
+pub fn names() -> Vec<String> {
+    let mut l = vec![];
+    unsafe {
+        let Ok(s) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return l };
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(s, &mut e).is_ok();
+        while more { l.push(super::text(&e.szExeFile)); more = Process32NextW(s, &mut e).is_ok(); }
+        let _ = CloseHandle(s);
+    }
+    l
+}
 /// Tous les programmes : numéro, chemin en minuscules, mémoire.
 pub fn all() -> Vec<(u32, String, f64)> {
     let mut l = vec![];

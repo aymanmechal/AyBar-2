@@ -10,7 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 type Px = (u32, u32, Vec<u8>);
 pub enum Msg {
     /// Everything : installation finie, ou `None` pour un simple lancement.
-    Everything(Option<Result<(), &'static str>>),
+    Everything(Option<Result<(), &'static str>>), GlowSeen(Option<&'static str>, Option<&'static str>), GlowGot(Result<(), &'static str>),
     /// Messages non lus de Discord, par fenêtre.
     Unread(isize, Option<u8>), /// Apps coupées pour n'entendre que Discord ; `None` : Discord ne fait pas de son.
     Solo(Option<Vec<String>>),
@@ -85,6 +85,9 @@ pub fn backup(w: &Work, save: bool) { let o = w.out.clone(); let _ = std::thread
 pub fn update(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Update(super::install::update()))); }
 /// Installe Everything, ou le lance.
 pub fn everything(w: &Work, install: bool) { let o = w.out.clone(); thread(move || { let r = if install { Some(super::everything::install()) } else { super::everything::start(); std::thread::sleep(Duration::from_secs(3)); None }; o.send(Msg::Everything(r)); }); }
+/// Cherche du matériel à LED, puis un logiciel de marque déjà lancé.
+pub fn glow_look(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::GlowSeen(super::glow::found(), super::glow::rival()))); }
+pub fn glow_get(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::GlowGot(super::glow::install()))); }
 /// Met des fenêtres à leur place. Hors du fil de l'interface : une app bloquée ne bloque pas la barre.
 pub fn place(l: Vec<(isize, crate::core::places::Place)>, new: bool) { thread(move || for (h, p) in l { super::places::apply(h, &p, new); }); }
 /// Alléger ce PC : fait un changement s'il y en a un, puis relit tout.

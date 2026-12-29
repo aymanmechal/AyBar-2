@@ -20,7 +20,7 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Raccourcis** | Raccourcis (deck) ; clic droit : le poser sur la barre |
 | **Notes** | Pense-bête (s'ouvre d'abord : on écrit, c'est gardé), puis Notes : chaque note est un fichier .md du dossier choisi, chaque dessin un .png du leur |
 | **Discord** | Discord (vocal ; les messages non lus restent sur l'icône de l'app) |
-| **Lueur** | Lueur |
+| **Lueur** | Lueur. Panneau simple (couleur, luminosité, appareils) quand AyBar l'a installé ; proposé une seule fois à qui a du matériel à LED (`src/sys/glow.rs`) |
 | **Bureau** | Afficher le bureau |
 
 Touche Windows (quand AyBar remplace la barre) : seule, ou avec S ou Q, elle ouvre Démarrer ; avec 1 à 9, la case de ce rang ; avec B, Réglages rapides ; avec Alt+D, l'horloge.

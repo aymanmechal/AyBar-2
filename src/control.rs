@@ -16,6 +16,7 @@ mod ai;
 mod desk;
 mod discord;
 mod folder;
+mod glow;
 mod more;
 mod places;
 mod timer;
@@ -133,9 +134,10 @@ impl Core {
             let Some(w) = work_of(b.mon) else { continue };
             let room = if top { w.top - b.screen.top } else { b.screen.bottom - w.bottom };
             if room >= b.reserved { b.tries = 0; continue; }
-            if b.tries == 5 { continue; }
-            b.tries += 1;
-            crate::sys::log(&format!("place perdue sur l'écran {},{} : redemandée", b.screen.left, b.screen.top));
+            // de plus en plus espacé : redemander chaque seconde peut empêcher Windows de finir
+            b.tries = b.tries.saturating_add(1);
+            if !b.tries.is_power_of_two() && b.tries % 30 != 0 { continue; }
+            if b.tries <= 32 { crate::sys::log(&format!("place perdue sur l'écran {},{} : redemandée", b.screen.left, b.screen.top)); }
             let h = b.v.h.0 as isize;
             shell::release(h);
             shell::reserve(h, b.screen, top, b.reserved);
@@ -265,6 +267,7 @@ impl Core {
         self.alarms(now);
         self.upkeep(now);
         self.keep_everything(now);
+        self.offer_glow();
         if self.bars.iter().all(|b| b.hidden) { self.cover(); return; }
         if self.taskbar.is_some() { shell::hide_again(); self.keep_room(); }
         if self.ai_at <= now { self.ai_at = now + Duration::from_secs(300); let _ = self.work.slow.send(Slow::Ai(self.a.cfg.claude.clone())); }
@@ -347,7 +350,9 @@ impl Core {
             Msg::Clips(l) => a.clips = l.map(|l| l.into_iter().map(|(_, r)| match r { Raw::Text(s) => Clip::Text(s), Raw::Image(w, h, p) => Clip::Image(Img::new(w, h, p)) }).collect()),
             Msg::Tray(l) => a.tray = l.into_iter().filter_map(|(k, t, p)| Some((k, t, img(p)?))).collect(),
             Msg::Badge(h, p) => { match img(p) { Some(i) => { a.badges.insert(h, i); } None => { a.badges.remove(&h); } } }
-            Msg::Lueur(l) => { let v = a.lueur.bright; let held = matches!(self.grab, Some((Sl::Glow, _))); if a.lueur == l { return; } a.lueur = l; if held { a.lueur.bright = v; } }
+            Msg::Lueur(l) => { let v = a.lueur.bright; let held = matches!(self.grab, Some((Sl::Glow, _))); if a.lueur == l { return; } a.lueur = l; if held { a.lueur.bright = v; } self.glow_first(); }
+            Msg::GlowSeen(b, r) => self.glow_seen(b, r),
+            Msg::GlowGot(r) => self.glow_got(r),
             Msg::Cal(s) => { if s.error.is_empty() && a.cal.user != s.user { a.user.clear(); } a.pass.clear(); a.cal_busy = false; a.cal = s; }
             Msg::Voice(s) => {
                 // quelqu'un parle : seul le panneau le montre, la barre n'est pas redessinée

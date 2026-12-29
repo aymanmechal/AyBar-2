@@ -455,6 +455,7 @@ impl Bar<'_, '_> {
             Banner::Ring => Strip { icon: ic::BELL, title: a.ring.clone().unwrap_or_default(), sub: if a.sure { "Tu es bien levé ?" } else { "Ça sonne" }.into(), warn: true, act: Act::Open(Panel::Timer), btns: vec![(ic::STOP, Act::RingStop, if a.sure { "Je suis levé" } else { "Arrêter" })], ..Default::default() },
             Banner::Undo => Strip { icon: ic::TRASH, title: a.undo.as_ref().map_or("", |u| u.what).into(), sub: "Clique pour annuler".into(), act: Act::Restore, btns: vec![(ic::ARROW_U_UP_LEFT, Act::Restore, "Annuler")], ..Default::default() },
             Banner::Notice => { let (title, sub, _) = a.notice.clone().unwrap_or_default(); Strip { icon: ic::SPARKLE, title, sub, act: Act::NoticeOff, ..Default::default() } }
+            Banner::Glow => Strip { icon: ic::LIGHTBULB, title: format!("Tes LED {}", a.glow.map_or("", |g| g.0)), sub: "Choisis leur couleur ici".into(), act: Act::Open(Panel::Lueur), btns: vec![(ic::X, Act::GlowNo, "Non merci")], ..Default::default() },
             Banner::Next => { let (n, m) = a.soon().unwrap_or_default(); Strip { icon: ic::CALENDAR_CHECK, title: n.into(), sub: if m <= 0 { "C'est maintenant".into() } else { format!("Dans {m} min") }, act: Act::Open(Panel::Agenda), ..Default::default() } }
         };
         self.strip(id, b, s);
