@@ -276,12 +276,12 @@ go('Voice(Leave)'); check('Discord : salon quitté', until(lambda: any(c == 'SEL
 # les amis arrivent dans le salon : AyBar le dit, puis on les rejoint
 check('vocal : salon retenu', until(lambda: conf()['room'] == {'id': '9', 'name': 'Salon', 'guild': 'Serveur'}, 4), conf()['room']); n = len(heard); until(lambda: any(c == 'GET_CHANNEL' for c, _ in heard[n:]), 15); time.sleep(1); check('vocal : rien à dire d\'un salon vide', not zone('NoticeOff', 'barre'))
 salon[:] = ['Messi', 'Xavi']; check('vocal : prévenu', until(lambda: zone('NoticeOff', 'barre'), 15), heard[-3:]); shot('120-vocal-amis'); go('Open(Discord)', 'barre'); shot('121-vocal-panneau'); n = len(heard); go('Voice(Join(')
-check('vocal : rejoint', until(lambda: any(c == 'SELECT_VOICE_CHANNEL' and a.get('channel_id') == '9' for c, a in heard[n:]) and zone('Slide(Voice(1))', 'panneau'), 6), heard[-4:]); go('Voice(Leave)'); time.sleep(1); close(); salon.clear(); move(700, 300)
+check('vocal : rejoint', until(lambda: any(c == 'SELECT_VOICE_CHANNEL' and a.get('channel_id') == '9' for c, a in heard[n:]) and zone('Slide(Voice(1))', 'panneau'), 6), heard[-4:]); go('Voice(Leave)'); time.sleep(1); close(); salon.clear(); move(700, 300); until(lambda: not zone('NoticeOff', 'barre'), 25); time.sleep(0.8)  # l'avis qui part décale les tuiles
 # raccourci à deux étapes, et création d'un autre
 click(zone('Open(Deck)', 'barre')); shot('30-raccourcis'); go('Deck("r1")')
 check('raccourci : les deux étapes sont faites', until(lambda: (OUT / 'commande.txt').exists() and (OUT / 'commande2.txt').exists(), 5))
 click(zone('Open(Deck)', 'barre')); go('DeckNew'); text('Essai'); go('DeckKind(2)'); text('ctrl+truc'); time.sleep(0.8); shot('31-raccourci'); close(); time.sleep(0.6)
-go('Open(Deck)', 'barre'); time.sleep(0.4); click(zone('Deck("r1")', 'panneau'), right=True); go('DeckBar("r1")'); check('raccourci posé sur la barre', until(lambda: zone('Deck("r1")', 'barre'), 5)); shot('100-raccourci-barre')
+go('Open(Deck)', 'barre'); click(until(lambda: zone('Deck("r1")', 'panneau'), 6), right=True); go('DeckBar("r1")'); check('raccourci posé sur la barre', until(lambda: zone('Deck("r1")', 'barre'), 5)); shot('100-raccourci-barre')
 (OUT / 'commande.txt').unlink(missing_ok=True); go('Deck("r1")', 'barre'); check('raccourci lancé depuis la barre', until(lambda: (OUT / 'commande.txt').exists(), 5)); time.sleep(1)
 click(zone('Deck("r1")', 'barre'), right=True); go('DeckBar("r1")'); check('raccourci retiré de la barre', until(lambda: not zone('Deck("r1")', 'barre'), 5))
 deck = json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['deck']
@@ -630,7 +630,7 @@ go('Open(Start)', 'barre'); text('pastilles'); time.sleep(0.8); shot('113-recher
 key(9); time.sleep(0.3); shot('114-clavier'); key(13); check('clavier : Tab puis Entrée', until(lambda: zone('Open(DiscordSet)', 'panneau'), 5), [z for z in zones() if z[0] == 'panneau'][:5]); close()
 # séries : cherchée, suivie, annoncée à l'heure, vue
 sortie[0] = time.time() + 30; go('Open(Series)', 'barre'); go('Focus(Serie)'); text('sev'); key(13); go('SeriesAdd(0)'); check('série : suivie', until(lambda: [(s['name'], s['seen']) for s in mine()['series']] == [('Severance', 1)], 8), mine()['series']); shot('122-serie'); close(); move(700, 300)
-check('série : annoncée à la sortie', until(lambda: mine()['series'][0]['told'] == 2 and zone('NoticeOff', 'barre'), 45), mine()['series']); time.sleep(0.6); shot('123-serie-sortie'); go('Open(Series)', 'barre'); go('SeriesSeen(7)'); check('série : vue', until(lambda: mine()['series'][0]['seen'] == 2, 4), mine()['series']); close(); move(700, 300); until(lambda: not zone('NoticeOff', 'barre'), 20)
+check('série : annoncée à la sortie', until(lambda: mine()['series'][0]['told'] == 2 and zone('NoticeOff', 'barre'), 45), mine()['series']); time.sleep(0.6); shot('123-serie-sortie'); go('Open(Series)', 'barre'); go('SeriesSeen(7)'); check('série : vue', until(lambda: mine()['series'][0]['seen'] == 2, 4), mine()['series']); close(); move(700, 300); until(lambda: not zone('NoticeOff', 'barre'), 25); time.sleep(0.8)
 # mode soirée : notifications coupées, puis tout est rendu
 go('Open(System)', 'barre'); go('Evening("go")'); check('soirée : notifications de Windows coupées', until(lambda: mine()['evening']['on'] and mine()['evening']['profile'], 8), mine()['evening']); check('soirée : dans la barre', until(lambda: zone('Open(Evening)', 'barre'), 4)); shot('124-soiree'); go('Evening("go")')
 check('soirée : tout est rendu', until(lambda: not mine()['evening']['on'] and mine()['evening']['profile'] is None and not zone('Open(Evening)', 'barre'), 6), mine()['evening']); close()
