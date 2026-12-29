@@ -27,7 +27,7 @@ pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(Strin
     Solo(Option<Vec<String>>), Device(String), Media(i32), Seek(f32), Watch(Watch), ClipPut(String), ClipClear }
 /// Ce que le panneau ouvert a besoin de lire en plus.
 #[derive(Clone, Copy, Default, PartialEq)]
-pub struct Watch { pub mix: bool, pub net: bool, pub procs: bool, pub clips: bool, pub calm: bool }
+pub struct Watch { pub mix: bool, pub net: bool, pub procs: bool, pub gpu: bool, pub clips: bool, pub calm: bool }
 pub enum Slow { Weather(Option<City>, String), Ai(Vec<Claude>), Wall }
 pub enum Match { Follow(Vec<Team>), Find(String) }
 
@@ -179,7 +179,7 @@ fn system(rx: Receiver<Ask>, o: Out) {
     let (mut la, mut lm, mut ln, mut lb) = (None, None, None, None);
     let mut ids: Vec<String> = vec![];
     let mut n = 0u32;
-    let mut gpu = None;
+    let mut gpu: Option<devices::GpuMeter> = None;
     let mut next = Instant::now();
     loop {
         let wait = next.saturating_duration_since(Instant::now());
@@ -221,8 +221,9 @@ fn system(rx: Receiver<Ask>, o: Out) {
         if w.net || n % 5 == 0 { if let Some(x) = diff(&mut ln, net_m.read()) { o.send(Msg::Net(x)); } }
         if n % 10 == 0 { if let Some(b) = diff(&mut lb, stats::battery()) { o.send(Msg::Battery(b)); } }
         if n % 30 == 0 { o.send(Msg::Disks(stats::disks())); }
-        if w.procs && n % 2 == 0 { o.send(Msg::Procs(st.procs())); if n == 0 && gpu.is_none() { gpu = devices::GpuMeter::new(); } else if let Some(g) = &gpu { o.send(Msg::Gpu(g.read())); } }
-        if !w.procs { gpu = None; }
+        if w.procs && n % 2 == 0 { o.send(Msg::Procs(st.procs())); }
+        // carte graphique : seulement si un panneau ou la barre la montre
+        if !(w.procs || w.gpu) { gpu = None; } else if n % 2 == 0 { if let Some(g) = &gpu { o.send(Msg::Gpu(g.read())); } else if n % 30 == 0 { gpu = devices::GpuMeter::new(); } }
         n += 1;
     }
 }

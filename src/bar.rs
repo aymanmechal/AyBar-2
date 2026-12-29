@@ -22,11 +22,14 @@ struct Bar<'a, 'b> { ui: &'a mut Ui<'b>, a: &'a App, it: f32, y: f32, top: bool,
     tight: u8, /// Message en cours, et la tuile qui le montre.
     host: Option<(Banner, &'static str)>, /// Pas d'une app à la suivante.
     cell: f32, /// Tuiles que tu veux en icône seule.
-    small: &'a [String] }
+    small: &'a [String], /// Jauges de cette barre.
+    shown: Vec<String> }
+/// Une jauge de la tuile Ressources. `free` : place libre d'un disque ; `text` : largeur de sa valeur.
+struct Gauge { id: String, name: String, v: f32, icon: Option<char>, free: Option<f64>, text: f32 }
 
 /// Dessine la barre dans une fenêtre de largeur `w`. `full` : 0 = pilule, 1 = pleine largeur. Renvoie la boîte de la barre.
 /// `away` : la barre est rangée hors de l'écran.
-pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], small: &[String], w: f32, full: bool, away: bool) -> R {
+pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], at: (i32, i32), w: f32, full: bool, away: bool) -> R {
     let h = height(&a.cfg.size);
     let f = ui.spring(key("full", 0), if full { 1. } else { 0. }, 20., 0.);
     let top = a.cfg.top;
@@ -39,7 +42,7 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], small: &[String], w: f32, fu
         ui.hit(e, Act::None);
         return e;
     }
-    let mut b = Bar { ui, a, it: h - 2. * PAD, y: y0 + PAD, top, tight: 0, small, host: a.host(tiles), cell: h - 2. * PAD + 2. };
+    let mut b = Bar { ui, a, it: h - 2. * PAD, y: y0 + PAD, top, tight: 0, small: a.cfg.small_at(at), shown: a.cfg.gauges_at(at), host: a.host(tiles), cell: h - 2. * PAD + 2. };
     // largeur de chaque groupe, et place entre les groupes
     let gap = |t: &str| if t == "start" || t == "desktop" { 4. } else { PAD };
     let sep = 13.;
@@ -100,6 +103,15 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], small: &[String], w: f32, fu
 }
 
 impl Bar<'_, '_> {
+    fn gauges(&self) -> Vec<Gauge> {
+        self.a.gauge_list().into_iter().filter(|g| self.shown.contains(&g.0)).map(|(id, name, v)| {
+            let free = self.a.stats.disks.iter().find(|d| d.0 == id).map(|d| d.1);
+            let icon = match id.as_str() { "cpu" => Some(ic::CPU), "ram" => Some(ic::MEMORY), "gpu" => Some(ic::GRAPHICS_CARD), _ => None };
+            Gauge { text: if free.is_some() { 48. } else { 33. }, id, name, v, icon, free }
+        }).collect()
+    }
+    /// Valeurs écrites à côté des anneaux, tant que la place le permet.
+    fn wide_gauges(&self, tight: u8) -> bool { tight == 0 }
     /// Nom et pourcentage de chaque compte : gardés plus longtemps quand il n'y en a qu'un.
     fn ai_long(&self, tight: u8) -> bool { tight < if self.a.bar_accounts().len() > 1 { 2 } else { 3 } }
     /// Place d'une tuile : 4, son icône seule. Un message en cours garde sa largeur.
@@ -115,8 +127,7 @@ impl Bar<'_, '_> {
             "todos" => if a.open_todos().is_empty() { it } else { [190., 160., 130., it, it][tight as usize] },
             "sound" => it,
             "ai" => { let (n, d) = (a.bar_accounts().len() as f32, it - 14.); if tight == 4 || n == 0. { it } else if self.ai_long(tight) { n * (d + 7. + AI_TEXT) + (n - 1.) * 8. + 16. } else { n * d + (n - 1.) * 6. + 20. } }
-            "monitor" if tight == 4 => it,
-            "monitor" => 2. * (it - 14.) + 6. + 20.,
+            "monitor" => { let l = self.gauges(); if l.is_empty() { it } else { let text: f32 = if self.wide_gauges(tight) { l.iter().map(|g| g.text + 5.).sum() } else { 0. }; l.len() as f32 * (it - 14. + 6.) - 6. + 16. + text } }
             "clip" | "deck" | "notes" => it,
             "foot" | "discord" | "time" if tight > 1 => it,
             "discord" => if a.voice.channel.is_some() { it + 116. } else { it },
@@ -194,13 +205,24 @@ impl Bar<'_, '_> {
                 }
             }
             "monitor" => {
-                self.base(id, b, Act::Open(Panel::Monitor), &format!("Processeur {:.0} % · Mémoire {:.0} %", a.stats.cpu * 100., a.stats.ram * 100.), true);
+                let l = self.gauges();
+                let tip = l.iter().map(|g| match g.free { Some(f) => format!("{} : {} libres", g.name, size(f)), None => format!("{} : {:.0} %", g.name, g.v * 100.) }).collect::<Vec<_>>().join(" · ");
+                self.base(id, b, Act::Open(Panel::Monitor), if l.is_empty() { "Ressources" } else { &tip }, true);
                 let d = self.it - 14.;
-                let one = self.tight == 4;
-                for (i, (v, icon)) in [(a.stats.cpu, ic::CPU), (a.stats.ram, ic::MEMORY)].into_iter().take(if one { 1 } else { 2 }).enumerate() {
-                    let (cx, cy) = (if one { b.cx() } else { b.x + 10. + d / 2. } + i as f32 * (d + 6.), b.cy());
-                    self.ui.c.ring(cx, cy, d / 2. - 1.5, 3., v, t.sunk, if v > 0.9 { t.danger } else { t.accent });
-                    self.ui.c.icon(icon, cx, cy, d * 0.5, t.muted);
+                if l.is_empty() { self.ui.c.icon(ic::GAUGE, b.cx(), b.cy(), 20., t.muted); return; }
+                let mut x = b.x + 8.;
+                for g in &l {
+                    let (cx, cy) = (x + d / 2., b.cy());
+                    let hot = g.v > if g.free.is_some() { 0.93 } else { 0.9 };
+                    self.ui.c.ring(cx, cy, d / 2. - 1.5, 3., g.v, t.sunk, if hot { t.danger } else { t.accent });
+                    match g.icon { Some(i) => self.ui.c.icon(i, cx, cy, d * 0.5, t.muted), None => self.ui.c.text(&g.id[..1], r(cx - d / 2., cy - d / 2., d, d), Font::Strong, 12., t.muted, Al::M) }
+                    x += d;
+                    if self.wide_gauges(self.tight) {
+                        let s = match g.free { Some(f) => size(f).replace(",0 ", " "), None => format!("{:.0} %", g.v * 100.) };
+                        self.ui.c.text(&s, r(x + 5., b.y, g.text, b.h), Font::Strong, 12.5, if hot { t.danger } else { t.ink }, Al::L);
+                        x += g.text + 5.;
+                    }
+                    x += 6.;
                 }
             }
             "clip" => { let p = self.base(id, b, Act::Open(Panel::Clip), "Presse-papiers", false); self.ui.c.icon(ic::CLIPBOARD_TEXT, b.cx(), b.cy(), 21. * p, t.ink); }

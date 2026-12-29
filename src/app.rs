@@ -37,7 +37,8 @@ pub enum Act {
     Result(usize), Tab(usize), Tour(bool), /// Nouveautés : déplier une version ; `OldNews` : celles d'AyBar 1.
     News(usize), OldNews, /// Barre conseillée : demander, puis refaire.
     ArrangeAsk, Arrange, /// Tuile en icône seule ou en grand, sur la barre du clic ; `SmallAt` : depuis les réglages.
-    Small(String), SmallAt(usize),
+    Small(String), SmallAt(usize), /// Jauge montrée ou non sur cette barre.
+    Gauge(String),
     /// Alléger ce PC : une app du démarrage, toutes les conseillées, tout rendre, transparence, animations.
     Lighten(String, bool), LightenAll, LightenBack, Clear(bool), Moves(bool),
     Media(i32), Mute, MicMute, MixMute(usize),
@@ -179,7 +180,8 @@ pub struct App {
     /// App qu'on fait glisser : identifiant et position de la souris.
     pub drag: Option<(String, f32)>, /// Case d'un dossier ouvert qui suit la souris.
     pub lift: Option<Lift>, /// Minuteur : onglet, tours du chronomètre (secondes), réveil choisi.
-    pub clock_tab: usize, pub laps: Vec<f32>, pub form: Form, /// Dossier ouvert en modification : nom et couleur.
+    /// Barre d'où vient le panneau ouvert : position de son écran.
+    pub pop_at: (i32, i32), pub clock_tab: usize, pub laps: Vec<f32>, pub form: Form, /// Dossier ouvert en modification : nom et couleur.
     pub editing: bool, /// Everything s'installe ou se lance.
     pub every_busy: bool,
     /// Dernières fenêtres actives, la plus récente à la fin.
@@ -216,7 +218,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, tint: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            clock_tab: 0, laps: vec![], form: Form { min: 480, repeat: crate::core::alarm::Repeat::Once, edit: None }, unread: HashMap::new(), held: None, lift: None, editing: false, every_busy: false, light: None, cut_now: vec![], focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, arranging: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
+            pop_at: (0, 0), clock_tab: 0, laps: vec![], form: Form { min: 480, repeat: crate::core::alarm::Repeat::Once, edit: None }, unread: HashMap::new(), held: None, lift: None, editing: false, every_busy: false, light: None, cut_now: vec![], focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, arranging: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }
@@ -261,6 +263,13 @@ impl App {
     }
     /// Discord dans le mélangeur, s'il fait du son.
     pub fn discord_mix(&self) -> Option<usize> { self.audio.mix.iter().position(|m| crate::sys::badge::ours(&m.path)) }
+    /// Jauges possibles sur ce PC : identifiant, nom, valeur (0 à 1).
+    pub fn gauge_list(&self) -> Vec<(String, String, f32)> {
+        let s = &self.stats;
+        let mut l = vec![("cpu".to_string(), "Processeur".to_string(), s.cpu), ("ram".into(), "Mémoire".into(), s.ram), ("gpu".into(), "Carte graphique".into(), s.gpu.as_ref().map_or(0., |g| g.load))];
+        l.extend(s.disks.iter().take(4).map(|(n, free, total)| (n.clone(), format!("Disque {n}"), 1. - (free / total.max(1.)) as f32)));
+        l
+    }
     pub fn wins_of(&self, key: &str) -> Vec<&Win> { self.wins.iter().filter(|w| w.key == key).collect() }
     pub fn late(&self, t: &Todo) -> bool { !t.done && t.due.is_some_and(|d| d < self.now.day || (d == self.now.day && t.min.is_some_and(|m| m < self.now.min))) }
     pub fn open_todos(&self) -> Vec<&Todo> {

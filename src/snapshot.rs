@@ -120,7 +120,7 @@ impl Shot<'_> {
         let h = bar::window_h(&a.cfg.size);
         let mut m = Mem::default();
         let mut c = Canvas::new(&self.g, w, h, self.scale).unwrap();
-        for i in 0..60 { c.begin(); let mut u = Ui::new(&mut c, a.theme(), &mut m, mouse.filter(|_| i > 1), false, 0.03, a.fx()); bar::draw(&mut u, a, tiles, a.cfg.small_at((0, 0)), w, full, false); c.end(); self.icons(a); }
+        for i in 0..60 { c.begin(); let mut u = Ui::new(&mut c, a.theme(), &mut m, mouse.filter(|_| i > 1), false, 0.03, a.fx()); bar::draw(&mut u, a, tiles, (0, 0), w, full, false); c.end(); self.icons(a); }
         self.save(name, &c, a.dark());
     }
     fn panel(&self, name: &str, a: &mut App, p: Panel, mouse: Option<(f32, f32)>) {
@@ -169,6 +169,11 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.cfg.small = Some([(String::new(), crate::core::config::SIZED.map(String::from).to_vec())].into());
         s.bar(&format!("{mode}-barre-icones"), &mut a, false, None);
         a.cfg.small = None;
+        a.cfg.gauges = Some([(String::new(), ["cpu", "ram", "gpu", "C:", "D:"].map(String::from).to_vec())].into());
+        s.bar_on(&format!("{mode}-barre-ressources"), &mut a, (1920., &["start", "apps", "media", "monitor", "sound", "clock"].map(String::from)), false, None);
+        a.cfg.small = Some([(String::new(), vec!["monitor".to_string()])].into());
+        s.bar_on(&format!("{mode}-barre-ressources-icone"), &mut a, (1920., &["start", "apps", "media", "monitor", "sound", "clock"].map(String::from)), false, None);
+        (a.cfg.gauges, a.cfg.small) = (None, None);
         s.bar_on(&format!("{mode}-barre-claude"), &mut a, (1920., &["start", "apps", "media", "ai", "monitor", "sound", "clock"].map(String::from)), false, None);
         a.cfg.seconds = true;
         s.bar(&format!("{mode}-barre-large"), &mut a, true, None);

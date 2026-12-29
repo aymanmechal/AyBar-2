@@ -245,16 +245,33 @@ pub fn monitor(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let s = &a.stats;
     let mut y = ui.head(c, "Ressources", "");
+    // ce que la barre d'où vient ce panneau montre en permanence
+    let shown = a.cfg.gauges_at(a.pop_at);
+    let l = a.gauge_list();
+    let b = r(c.x, y, c.w, 46.);
+    ui.card(b);
+    ui.text("Dans la barre", r(b.x + 12., b.y, 100., b.h), Font::Strong, 13., t.ink);
+    for (i, (id, name, _)) in l.iter().enumerate() {
+        let k = r(b.right() - 7. - (l.len() - i) as f32 * 36., b.y + 6., 34., 34.);
+        let on = shown.contains(id);
+        let v = ui.ease(key(id, 91), if on { 1. } else { 0. });
+        let z = ui.press(key(id, 92), k);
+        ui.c.rect(k.zoom(z), R_CTL, t.sunk.mix(t.accent, v));
+        let col = if on { t.on_accent } else { t.muted };
+        match id.as_str() { "cpu" => ui.c.icon(ic::CPU, k.cx(), k.cy(), 18., col), "ram" => ui.c.icon(ic::MEMORY, k.cx(), k.cy(), 18., col), "gpu" => ui.c.icon(ic::GRAPHICS_CARD, k.cx(), k.cy(), 18., col), d => ui.c.text(d, k, Font::Strong, 12.5, col, Al::M) }
+        ui.hit_tip(k, Act::Gauge(id.clone()), &format!("{} {}", if on { "Ne plus montrer :" } else { "Montrer :" }, name.to_lowercase()));
+    }
+    y = b.bottom() + S2;
     let hw = (c.w - S2) / 2.;
     for (i, (l, v, sub, h)) in [("Processeur", s.cpu, String::new(), &s.cpu_hist), ("Mémoire", s.ram, format!("{} / {}", size(s.ram_used), size(s.ram_total)), &s.ram_hist)].into_iter().enumerate() {
-        let b = r(c.x + i as f32 * (hw + S2), y, hw, 116.);
+        let b = r(c.x + i as f32 * (hw + S2), y, hw, 100.);
         ui.card(b);
         ui.text(l, r(b.x + 12., b.y + 9., b.w - 24., 18.), Font::Strong, 12.5, t.muted);
         ui.text(&format!("{:.0} %", v * 100.), r(b.x + 12., b.y + 27., b.w - 24., 28.), Font::Title, 23., t.ink);
         ui.c.text(&sub, r(b.x + 70., b.y + 9., b.w - 82., 18.), Font::Text, 11.5, t.muted, Al::R);
-        ui.c.graph(r(b.x + 12., b.y + 64., b.w - 24., 40.), h, if v > 0.9 { t.danger } else { t.accent });
+        ui.c.graph(r(b.x + 12., b.y + 64., b.w - 24., 28.), h, if v > 0.9 { t.danger } else { t.accent });
     }
-    y += 116. + S2;
+    y += 100. + S2;
     if let Some(g) = &s.gpu {
         let b = r(c.x, y, c.w, 58.);
         ui.card(b);
@@ -281,9 +298,9 @@ pub fn monitor(ui: &mut Ui, a: &App, c: R) -> f32 {
     y = b.bottom() + S4;
     y = ui.section(c.x, y, c.w, "Apps les plus gourmandes");
     let l = &s.procs;
-    let b = r(c.x, y, c.w, l.len().clamp(1, 6) as f32 * 40. + 4.);
+    let b = r(c.x, y, c.w, l.len().clamp(1, 4) as f32 * 40. + 4.);
     ui.card(b);
-    for (i, p) in l.iter().take(6).enumerate() {
+    for (i, p) in l.iter().take(4).enumerate() {
         let k = r(b.x + 2., b.y + 2. + i as f32 * 40., b.w - 4., 40.);
         let hot = ui.hot(k);
         let im = a.icon(&p.path);

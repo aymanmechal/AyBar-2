@@ -81,3 +81,7 @@ Clic droit sur une tuile, ou Réglages → Tuiles. Le choix est propre à chaque
 ## Discord
 
 Panneau et réglages : `src/panels/discord.rs`, `src/control/discord.rs`. Le nombre de messages est lu sur la pastille que Discord pose sur la barre de Windows (`src/sys/badge.rs`, comparée à ses propres images), donc seulement quand AyBar remplace cette barre. « Rien que Discord » rend le son en quittant AyBar, ou à son lancement après un arrêt brutal. Non repris d'AyBar 1 : deviner un appel au son continu, quand le vocal n'est pas relié.
+
+## Jauges de Ressources
+
+`gauges` dans `src/core/config.rs`, une liste par barre : `cpu`, `ram`, `gpu` ou un disque (« C: »). Les chiffres s'effacent les premiers quand la barre est pleine, les anneaux restent. La carte graphique n'est mesurée que si une barre ou le panneau la montre (toutes les deux secondes).

@@ -239,6 +239,9 @@ v = next((int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.star
 click((500, 300)); check('un clic le rallume', until(lambda: not black(), 3)); close()
 # clic droit sur Discord
 click(zone('Open(Discord)', 'barre'), right=True); shot('87-discord-menu'); check('Discord : clic droit', zone('Voice(Leave)', 'panneau') and zone('Solo', 'panneau') and zone('Small("discord")', 'panneau')); close()
+# jauges de la barre : un disque en plus, puis en moins
+gau = lambda: (json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['gauges'] or {}).get('', []); go('Open(Monitor)', 'barre'); go('Gauge("C:")'); check('jauge : disque dans la barre', until(lambda: gau() == ['cpu', 'ram', 'C:'], 5), gau()); time.sleep(1); shot('90-jauges'); go('Gauge("C:")'); check('jauge : retirée', until(lambda: gau() == ['cpu', 'ram'], 5), gau()); close()
+click(zone('Open(Monitor)', 'barre'), right=True); check('jauges au clic droit', zone('Gauge("ram")', 'panneau')); shot('91-jauges-menu'); close()
 # performances élevées, puis plan d'avant rendu ; carte graphique
 plan = lambda: subprocess.run(['powercfg', '/getactivescheme'], capture_output=True, text=True).stdout.strip()
 was = plan(); subprocess.run(['powercfg', '/setactive', '381b4222-f694-41f0-9685-ff5bb260df2e']); was = plan()

@@ -179,7 +179,7 @@ impl Core {
             let Some(c) = v.c.as_mut() else { continue };
             c.begin();
             let mut u = Ui::new(c, th, &mut v.m, v.mouse, v.down, dt, fx);
-            b.r = bar::draw(&mut u, &self.a, self.a.cfg.shown_at((b.screen.left, b.screen.top), b.full), self.a.cfg.small_at((b.screen.left, b.screen.top)), w, b.full, b.away);
+            b.r = bar::draw(&mut u, &self.a, self.a.cfg.shown_at((b.screen.left, b.screen.top), b.full), (b.screen.left, b.screen.top), w, b.full, b.away);
             let (hits, bz) = (std::mem::take(&mut u.hits), u.busy);
             c.end();
             (v.hits, v.busy, v.dirty) = (hits, bz, false);
@@ -196,7 +196,7 @@ impl Core {
             let w = panels::width(&p.p, &self.a);
             // une note devient un dessin : le panneau change de largeur
             let pw = ((w + 2. * M) * s).ceil() as i32;
-            if p.v.c.as_ref().is_none_or(|c| c.pw != pw) { p.v.c = Canvas::new(&self.g, w + 2. * M, 780. + 2. * M, s).ok(); }
+            if p.v.c.as_ref().is_none_or(|c| c.pw != pw) { p.v.c = Canvas::new(&self.g, w + 2. * M, 1100. + 2. * M, s).ok(); }
             let dt = p.v.dt();
             let v = &mut p.v;
             let Some(c) = v.c.as_mut() else { return true };

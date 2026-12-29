@@ -79,6 +79,7 @@ impl Core {
         c.desk_start();
         c.solo_end();
         c.timer_back();
+        c.rewatch();
         c.screens();
         Ok(c)
     }
@@ -191,7 +192,7 @@ impl Core {
     }
     fn rewatch(&mut self) {
         let p = self.pop.as_ref().filter(|p| !p.closing).map(|p| &p.p);
-        let w = Watch { mix: matches!(p, Some(Panel::Sound | Panel::Discord)), net: matches!(p, Some(Panel::System | Panel::Net)), procs: p == Some(&Panel::Monitor), clips: p == Some(&Panel::Clip), calm: !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden) };
+        let w = Watch { mix: matches!(p, Some(Panel::Sound | Panel::Discord)), net: matches!(p, Some(Panel::System | Panel::Net)), procs: p == Some(&Panel::Monitor), gpu: self.a.cfg.gpu(), clips: p == Some(&Panel::Clip), calm: !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden) };
         if w != self.watch { self.watch = w; let _ = self.work.ask.send(Ask::Watch(w)); }
     }
     fn save(&mut self) { self.save_at = Some(Instant::now() + Duration::from_millis(400)); }
@@ -272,7 +273,7 @@ impl Core {
         // la barre n'est redessinée que si quelque chose de visible a changé
         let a = &self.a;
         let pc = |v: f32| (v * 50.) as i32;
-        let s = format!("{}|{}|{}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}", if a.cfg.seconds { format!("{}{}", a.now.hm(), a.now.sec) } else { a.now.hm() }, pc(a.stats.cpu), pc(a.stats.ram), pc(a.audio.vol), a.banner().map(|b| (b, a.clock < a.vol_until)), a.battery, a.timer.shown(), a.media.as_ref().map(|m| (m.title.clone(), m.playing, if m.dur > 0. { (m.pos / m.dur * 100.) as i32 } else { 0 })), a.soon().map(|n| n.1), a.ring, a.net.on) + &a.foot.iter().filter_map(|f| f.main(a.unix)).map(|m| format!("{:?}{}{}", m.score, m.clock, (m.start - a.unix) / 60)).collect::<String>();
+        let s = format!("{}|{}|{}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}", if a.cfg.seconds { format!("{}{}", a.now.hm(), a.now.sec) } else { a.now.hm() }, pc(a.stats.cpu), pc(a.stats.ram), pc(a.audio.vol) + if a.cfg.gpu() { a.stats.gpu.as_ref().map_or(0, |g| 1000 * (1 + pc(g.load))) } else { 0 } + 100_000 * a.stats.disks.len() as i32, a.banner().map(|b| (b, a.clock < a.vol_until)), a.battery, a.timer.shown(), a.media.as_ref().map(|m| (m.title.clone(), m.playing, if m.dur > 0. { (m.pos / m.dur * 100.) as i32 } else { 0 })), a.soon().map(|n| n.1), a.ring, a.net.on) + &a.foot.iter().filter_map(|f| f.main(a.unix)).map(|m| format!("{:?}{}{}", m.score, m.clock, (m.start - a.unix) / 60)).collect::<String>();
         if s != self.sig { self.sig = s; for b in &mut self.bars { b.v.dirty = true; } }
         if let Some(p) = &mut self.pop { if matches!(p.p, Panel::Media | Panel::Timer | Panel::Monitor | Panel::System | Panel::Net | Panel::Time) { p.v.dirty = true; } }
     }
@@ -556,6 +557,7 @@ impl Core {
         // changement de panneau : même fenêtre, même place, sans clignoter
         if let Some(q) = &mut self.pop { if !q.closing && q.bar == bar && !matches!(p, Panel::Menu(_)) && !matches!(q.p, Panel::Menu(_)) && q.x == x { q.p = p; q.v.c = None; q.v.m = Mem::default(); q.v.dirty = true; self.rewatch(); return; } }
         let Some(h) = create(w!("AyBar2"), WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) else { return };
+        self.a.pop_at = (self.bars[bar].screen.left, self.bars[bar].screen.top);
         self.pop = Some(Pop { v: View::new(h, self.bars[bar].v.scale), p, x, bar, height: 320., closing: false, since: Instant::now() });
         unsafe { let _ = ShowWindow(h, SW_SHOWNOACTIVATE); if !SetForegroundWindow(h).as_bool() { wins::show(h.0 as isize); } let _ = SetFocus(Some(h)); }
         self.rewatch();
@@ -631,6 +633,7 @@ impl Core {
                     l.push(it(' ', TILES.iter().find(|t| t.0 == id).map_or("", |t| t.1), Act::None));
                     l.push(if self.a.cfg.small_at((b.screen.left, b.screen.top)).iter().any(|t| t == id) { it(ic::ARROWS_OUT, "Afficher en grand", Act::Small(id.into())) } else { it(ic::ARROWS_IN, "Icône seule", Act::Small(id.into())) });
                     l.push(line());
+                    if id == "monitor" { let on = self.a.cfg.gauges_at((b.screen.left, b.screen.top)); for (g, name, _) in self.a.gauge_list() { l.push(it(if on.contains(&g) { ic::CHECK } else { ' ' }, &name, Act::Gauge(g))); } l.push(line()); }
                     if id == "discord" { self.discord_menu(&mut l); }
                 }
                 l.extend([it(ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)), it(ic::SQUARES_FOUR, "Choisir les tuiles", Act::Tab(1)), it(ic::CHART_BAR, "Gestionnaire des tâches", Act::Run("taskmgr.exe".into())), it(ic::STACK, "Vue des tâches", Act::TaskView), it(ic::DESKTOP, "Afficher le bureau", Act::Desktop), line(), it(ic::X, "Quitter AyBar", Act::Quit)]);
@@ -954,6 +957,7 @@ impl Core {
                 }
             }
             Act::Set(k, v) => self.set(k, v),
+            Act::Gauge(id) => { if let Some(b) = self.bars.get(bar) { let at = (b.screen.left, b.screen.top); self.a.cfg.flip_gauge(at, &id); } self.rewatch(); self.save(); }
             Act::Small(id) => { if let Some(b) = self.bars.get(bar) { let at = (b.screen.left, b.screen.top); self.a.cfg.flip_small(at, &id); } self.save(); self.close(); }
             Act::SmallAt(i) => { let at = self.tile_at().unwrap_or_default(); self.a.cfg.flip_small(at, TILES[i].0); self.save(); }
             Act::Tile(i) => { let id = TILES[i].0; let at = self.tile_at(); let l = self.a.cfg.edit_tiles(at); if l.iter().any(|t| t == id) { l.retain(|t| t != id); } else { l.push(id.into()); } self.save(); }

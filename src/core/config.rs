@@ -63,6 +63,8 @@ pub struct Config {
     pub bars: BTreeMap<String, Vec<String>>,
     /// Tuiles en icône seule, par barre : position de l'écran, ou vide pour le principal. `None` : pas encore repris d'AyBar 1.
     pub small: Option<BTreeMap<String, Vec<String>>>,
+    /// Jauges de la tuile Ressources, par barre comme `small` : cpu, ram, gpu, ou un disque (« C: »).
+    pub gauges: Option<BTreeMap<String, Vec<String>>>,
     /// Noms choisis pour les apps, par clé.
     pub names: BTreeMap<String, String>,
     /// Secondes à l'horloge.
@@ -133,7 +135,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            playlists: vec![], game: true, discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            playlists: vec![], game: true, discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
@@ -165,16 +167,13 @@ impl Config {
     fn own(&self, at: (i32, i32)) -> Option<&String> { near(&self.bars, at) }
     /// Tuiles en icône seule sur cet écran. Un écran sans choix à lui suit le principal.
     pub fn small_at(&self, at: (i32, i32)) -> &[String] {
-        let Some(s) = &self.small else { return &[] };
-        (at != (0, 0)).then(|| near(s, at)).flatten().and_then(|k| s.get(k)).or(s.get("")).map_or(&[], |l| l)
+        on_bar(&self.small, at).map_or(&[], |l| l)
     }
-    pub fn flip_small(&mut self, at: (i32, i32), id: &str) {
-        let mut l = self.small_at(at).to_vec();
-        if l.iter().any(|t| t == id) { l.retain(|t| t != id); } else { l.push(id.into()); }
-        let s = self.small.get_or_insert_default();
-        let k = if at == (0, 0) { String::new() } else { near(s, at).cloned().unwrap_or(format!("{},{}", at.0, at.1)) };
-        s.insert(k, l);
-    }
+    pub fn flip_small(&mut self, at: (i32, i32), id: &str) { let l = self.small_at(at).to_vec(); flip(&mut self.small, l, at, id); }
+    pub fn gauges_at(&self, at: (i32, i32)) -> Vec<String> { on_bar(&self.gauges, at).cloned().unwrap_or_else(|| vec!["cpu".into(), "ram".into()]) }
+    pub fn flip_gauge(&mut self, at: (i32, i32), id: &str) { let l = self.gauges_at(at); flip(&mut self.gauges, l, at, id); }
+    /// Au moins une barre montre la carte graphique.
+    pub fn gpu(&self) -> bool { self.uses("monitor") && self.gauges.iter().flat_map(|m| m.values()).flatten().any(|g| g == "gpu") }
     /// L'écran principal est toujours en (0, 0).
     fn apart(&self, at: (i32, i32)) -> bool { at != (0, 0) && !self.second.is_empty() }
     /// Barre allégée d'office, que personne n'a encore réglée.
@@ -201,6 +200,18 @@ impl Config {
 pub fn short(p: &Path) -> String {
     let home = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default();
     p.strip_prefix(&home).ok().filter(|s| !s.as_os_str().is_empty()).unwrap_or(p).to_string_lossy().into()
+}
+/// Choix d'une barre, sinon celui de la principale.
+fn on_bar(m: &Option<BTreeMap<String, Vec<String>>>, at: (i32, i32)) -> Option<&Vec<String>> {
+    let m = m.as_ref()?;
+    (at != (0, 0)).then(|| near(m, at)).flatten().and_then(|k| m.get(k)).or(m.get(""))
+}
+/// Ajoute ou retire `id` de la liste `l`, et la garde pour cette barre.
+fn flip(m: &mut Option<BTreeMap<String, Vec<String>>>, mut l: Vec<String>, at: (i32, i32), id: &str) {
+    if l.iter().any(|t| t == id) { l.retain(|t| t != id); } else { l.push(id.into()); }
+    let m = m.get_or_insert_default();
+    let k = if at == (0, 0) { String::new() } else { near(m, at).cloned().unwrap_or(format!("{},{}", at.0, at.1)) };
+    m.insert(k, l);
 }
 fn near<T>(m: &BTreeMap<String, T>, at: (i32, i32)) -> Option<&String> {
     m.keys().find(|k| k.split_once(',').and_then(|(x, y)| Some((x.parse::<i32>().ok()?, y.parse::<i32>().ok()?))).is_some_and(|p| p.0.abs_diff(at.0) < 9 && p.1.abs_diff(at.1) < 9))
@@ -230,6 +241,7 @@ pub fn load() -> Config {
         let mut c = c.clean();
         if c.from_v1 && !c.bar_pins { bar_pins(&mut c, None, &read(&v1).unwrap_or_default()); write(&p, &c); }
         if c.from_v1 && c.small.is_none() { c.small = Some(small(&read(&v1).unwrap_or_default())); write(&p, &c); }
+        if c.from_v1 && c.gauges.is_none() { c.gauges = Some(gauges(&read(&v1).unwrap_or_default(), &drives())); write(&p, &c); }
         return c;
     }
     if p.exists() { let _ = std::fs::copy(&p, p.with_extension("illisible.json")); } // jamais écrasé sans copie
@@ -293,6 +305,20 @@ fn small(v: &Value) -> BTreeMap<String, Vec<String>> {
     m.insert(String::new(), list(&v["iconWidgets"]));
     m
 }
+/// Jauges qu'AyBar 1 montrait sur chaque barre. Son widget Stockage : tous les disques.
+fn gauges(v: &Value, disks: &[String]) -> BTreeMap<String, Vec<String>> {
+    let list = |v: &Value| -> Vec<String> {
+        let has = |w: &str| v.as_array().is_some_and(|l| l.iter().any(|x| x == w));
+        let mut l: Vec<String> = ["cpu", "ram", "gpu"].into_iter().filter(|w| has(w)).map(String::from).collect();
+        if has("storage") { l.extend(disks.iter().cloned()); }
+        if l.is_empty() { l = vec!["cpu".into(), "ram".into()]; }
+        l
+    };
+    let mut m: BTreeMap<_, _> = v["widgetsScreens"].as_object().into_iter().flatten().map(|(k, l)| (k.clone(), list(l))).collect();
+    m.insert(String::new(), list(&v["widgets"]));
+    m
+}
+fn drives() -> Vec<String> { crate::sys::stats::disks().into_iter().map(|d| d.0).collect() }
 /// Réglages d'AyBar 1 → 2 : apps, dossiers et leur couleur, ordre, mode, accent, taille, ville.
 pub fn import(v: &Value) -> Config {
     let s = |k: &str| v[k].as_str().unwrap_or("");
@@ -325,7 +351,7 @@ pub fn import(v: &Value) -> Config {
         size: match s("size") { "small" => "s", "large" => "l", _ => "m" }.into(),
         accent: if s("accent") == "wallpaper" { "fond" } else { "corail" }.into(),
         fx: match s("fx") { "calm" => "calme", "off" => "aucun", _ => "tous" }.into(),
-        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, bars, names, seconds: v["clockSeconds"] == true, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), feeds: list(&v["calendars"]), notes: Some(s("notesDir")).filter(|d| !d.is_empty()).map(PathBuf::from), drawings: Some(s("drawDir")).filter(|d| !d.is_empty()).map(PathBuf::from), from_v1: true, fresh: false, small: Some(small(v)),
+        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, bars, names, seconds: v["clockSeconds"] == true, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), feeds: list(&v["calendars"]), notes: Some(s("notesDir")).filter(|d| !d.is_empty()).map(PathBuf::from), drawings: Some(s("drawDir")).filter(|d| !d.is_empty()).map(PathBuf::from), from_v1: true, fresh: false, small: Some(small(v)), gauges: Some(gauges(v, &drives())),
         playlists: list(&v["spotifyPins"]), pods_pause: v["airpodsPause"] == true, ai_chain: v["claudeChain"] == true, no_spoil: v["footNoSpoil"] == true, claude: claude(v), ai_alert: v["claudeAlert"].as_u64().unwrap_or(80) as u32,
         cinema: v["cinema"] == true, day_end: v["screenDayEnd"].as_u64().unwrap_or(0) as u32,
         city: c["lat"].as_f64().zip(c["lon"].as_f64()).map(|(lat, lon)| City { name: c["name"].as_str().unwrap_or("Ma ville").into(), lat, lon }),
@@ -352,6 +378,16 @@ mod tests {
         c.flip_small((0, 1080), "todos");
         c.flip_small((0, 0), "media");
         assert_eq!((c.small_at((0, 1080)), c.small_at((0, 0)).len()), (&["ai".into()][..], 3));
+    }
+    #[test]
+    fn gauges_per_bar() {
+        let v = serde_json::json!({ "widgets": ["start", "claude"], "widgetsScreens": { "-1920,0": ["storage", "gpu", "cpu", "ram"] } });
+        let mut c = Config { gauges: Some(gauges(&v, &["C:".into(), "D:".into()])), ..Default::default() };
+        assert_eq!((c.gauges_at((0, 0)).join(" "), c.gauges_at((-1920, 0)).join(" ")), ("cpu ram".into(), "cpu ram gpu C: D:".into()));
+        assert!(c.gpu());
+        c.flip_gauge((-1920, 0), "gpu");
+        assert!(!c.gpu() && c.gauges_at((-1920, 0)).len() == 4);
+        assert_eq!(Config::default().gauges_at((0, 0)).len(), 2);
     }
     #[test]
     fn same_order_as_v1() {
