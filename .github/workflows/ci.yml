@@ -56,10 +56,17 @@ jobs:
         with:
           name: AyBar-2
           path: exe
+      - uses: actions/cache@v5
+        with:
+          path: ecran.zip
+          key: ecran-629B51E9
       - name: Second écran virtuel
         shell: powershell
         run: |
-          Invoke-WebRequest https://www.amyuni.com/downloads/usbmmidd_v2.zip -OutFile ecran.zip
+          # le site ne répond pas toujours
+          for ($i = 0; $i -lt 6 -and -not (Test-Path ecran.zip); $i++) {
+            try { Invoke-WebRequest https://www.amyuni.com/downloads/usbmmidd_v2.zip -OutFile ecran.zip } catch { Write-Host $_; Start-Sleep 30 }
+          }
           if ((Get-FileHash ecran.zip).Hash -ne '629B51E9944762BAE73948171C65D09A79595CF4C771A82EBC003FBBA5B24F51') { throw 'pilote différent de celui vérifié' }
           Expand-Archive ecran.zip .
           cd usbmmidd_v2
