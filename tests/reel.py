@@ -175,15 +175,15 @@ go('Open(Todos)', 'barre'); go('TodoEdit(1)'); key(17, 65); text('Dentiste Paul 
 todos = lambda: json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
 go('Open(Todos)', 'barre'); go('TodoPick(1)'); shot('105-priorite'); go('TodoPrio(1, 1)'); check('priorité choisie au drapeau', until(lambda: todos()[0]['prio'] == 1 and zone('TodoPick(1)', 'panneau'), 5), todos()); go('TodoMark'); go('TodoMark'); text('Loyer'); key(13)
 check('priorité donnée en ajoutant', until(lambda: [(t['text'], t['prio']) for t in todos()] == [('Dentiste Paul', 1), ('Loyer', 2)], 5), todos()); shot('106-priorites'); move(*next((int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a == 'TodoEdit(2)')); time.sleep(0.4); go('TodoDel(2)'); check('tâche retirée', until(lambda: len(todos()) == 1, 5), todos()); close(); until(lambda: zone('Todo(1)', 'barre'), 12)
-click(zone('Todo(1)', 'barre')); check('tâche cochée dans la barre', until(lambda: todos()[0]['done'] and not panel(), 4), todos()); click(zone('Open(Todos)', 'barre')); click(zone('Todo(1)', 'panneau')); check('tâche décochée', until(lambda: not todos()[0]['done'], 4)); close()
+click(zone('Todo(1)', 'barre')); check('tâche cochée dans la barre', until(lambda: todos()[0]['done'] and not panel(), 4), todos()); click(zone('Open(Todos)', 'barre')); go('Todo(1)'); check('tâche décochée', until(lambda: not todos()[0]['done'], 4)); close()
 # minuteur tapé, mis en pause depuis la barre
-click(zone('Open(Timer)', 'barre')); text('12 min'); time.sleep(0.3); shot('67-minuteur'); key(13); time.sleep(0.6); check('minuteur tapé', until(lambda: zone('TimerStop', 'panneau'))); close(); click(zone('TimerToggle', 'barre')); time.sleep(0.4); shot('68-pause'); click(zone('Open(Timer)', 'barre')); click(zone('TimerStop', 'panneau')); close()
+click(zone('Open(Timer)', 'barre')); text('12 min'); time.sleep(0.3); shot('67-minuteur'); key(13); time.sleep(0.6); check('minuteur tapé', until(lambda: zone('TimerStop', 'panneau'))); close(); click(zone('TimerToggle', 'barre')); time.sleep(0.4); shot('68-pause'); click(zone('Open(Timer)', 'barre')); go('TimerStop'); close()
 # pense-bête : un clic, on écrit, il est encore là ensuite ; puis gardé en note
 pb = lambda: json.loads((DIR / 'pense-bete.json').read_text(encoding='utf8')) if (DIR / 'pense-bete.json').exists() else None
 click(zone('Open(Postit)', 'barre')); text('code 48'); key(13); text('suite'); time.sleep(0.4); shot('69-pense-bete'); close(); check('pense-bête gardé', until(lambda: pb() == 'code 48\nsuite', 4), pb())
 go('Open(Postit)', 'barre'); go('NoteClear'); check('pense-bête mis au clair (faux Claude)', until(lambda: pb() == '# Au clair', 10), pb()); shot('92-pense-bete-clair'); key(17, 90); check('Ctrl+Z le rend', until(lambda: pb() == 'code 48\nsuite', 5), pb()); close()
-click(zone('Open(Postit)', 'barre')); text(' et fin'); click(zone('PostitClear', 'panneau')); close(); check('pense-bête effacé', until(lambda: pb() == '', 4), pb()); click(zone('Restore', 'barre')); check('pense-bête rendu', until(lambda: pb() == 'code 48\nsuite et fin', 4), pb())
-click(zone('Open(Postit)', 'barre')); click(zone('PostitKeep', 'panneau')); check('gardé en note', until(lambda: (OUT / 'notes' / 'code 48.md').exists() and pb() == '', 5), pb()); close()
+click(zone('Open(Postit)', 'barre')); text(' et fin'); go('PostitClear'); close(); check('pense-bête effacé', until(lambda: pb() == '', 4), pb()); click(zone('Restore', 'barre')); check('pense-bête rendu', until(lambda: pb() == 'code 48\nsuite et fin', 4), pb())
+click(zone('Open(Postit)', 'barre')); go('PostitKeep'); check('gardé en note', until(lambda: (OUT / 'notes' / 'code 48.md').exists() and pb() == '', 5), pb()); close()
 # chronomètre : lancé, il compte, puis arrêté
 # durée choisie aux boutons et à la molette, puis une minute de plus en route
 run = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8')); go('Open(Timer)', 'barre'); go('ClockTab(0)'); m0 = run()['minutes']
@@ -191,51 +191,51 @@ go('Step(Minutes, 5)'); go('Step(Minutes, 1)'); check('minuteur : durée aux bou
 go(f"Timer({run()['minutes']})"); go('TimerAdd(1)'); check('minuteur : une minute de plus', until(lambda: run()['run'] and run()['run']['total'] > run()['minutes'] * 60, 5), run()['run']); shot('89-minuteur-plus'); go('TimerStop'); check('minuteur arrêté', until(lambda: run()['run'] is None, 5))
 go('ClockTab(1)'); go('Chrono'); time.sleep(1.2); go('Lap'); shot('52-chrono'); ok = until(lambda: zone('TimerToggle', 'panneau')); go('TimerToggle'); go('TimerStop'); check('chronomètre', ok and until(lambda: zone('Chrono', 'panneau'))); close()
 # test de débit : un vrai, chez Cloudflare
-click(zone('Open(System)', 'barre')); click(zone('Open(Net)', 'panneau')); again = zone('SpeedTest', 'panneau'); click(again); time.sleep(4); shot('54-debit')
+click(zone('Open(System)', 'barre')); go('Open(Net)'); again = zone('SpeedTest', 'panneau'); click(again); time.sleep(4); shot('54-debit')
 tests = lambda: json.loads((DIR / 'debits.json').read_text(encoding='utf8')); done = lambda: (DIR / 'debits.json').exists() and tests()[-1]['down'] > 1e6 and tests()[-1]['up'] > 1e6
 # Cloudflare refuse parfois les machines de GitHub : AyBar s'arrête, le dit, et le bouton « Lancer le test » revient
 check('test de débit, ou refus du serveur', until(lambda: done() or zone('SpeedTest', 'panneau') == again, 45)); time.sleep(0.5); shot('55-debit-fini'); close()
 print('MESURE débit :', tests()[-1] if (DIR / 'debits.json').exists() else 'refusé par le serveur')
 # réveil : même champ, puis il sonne à la minute suivante
 soon = time.localtime(time.time() + 90); click(zone('Open(Timer)', 'barre')); text(f'alarme {soon.tm_hour}h{soon.tm_min:02}'); key(13); time.sleep(0.8); shot('49-reveil')
-click(zone('Alarm(0)', 'panneau'), right=True); shot('60-menu-reveil'); click(zone('AlarmWake(0)', 'panneau')); click(zone('Open(Timer)', 'barre')); click(zone('Alarm(0)', 'panneau'), right=True); click(zone('AlarmSure(0)', 'panneau'))
+click(zone('Alarm(0)', 'panneau'), right=True); shot('60-menu-reveil'); go('AlarmWake(0)'); click(zone('Open(Timer)', 'barre')); click(zone('Alarm(0)', 'panneau'), right=True); go('AlarmSure(0)')
 click(zone('Open(Timer)', 'barre')); go('ClockTab(2)'); go('Focus25'); time.sleep(1.2); shot('61-focus'); ok = until(lambda: zone('TimerToggle', 'panneau')); go('TimerStop'); check('Focus', ok); close()
-click(zone('Open(System)', 'barre')); click(zone('Open(Bluetooth)', 'panneau')); time.sleep(1); shot('62-bluetooth'); check('panneau Bluetooth', zone('Set("pods_pause"', 'panneau')); close()
+click(zone('Open(System)', 'barre')); go('Open(Bluetooth)'); time.sleep(1); shot('62-bluetooth'); check('panneau Bluetooth', zone('Set("pods_pause"', 'panneau')); close()
 al = json.loads((DIR / 'reveils.json').read_text(encoding='utf8')); check('réveil ajouté', len(al) == 1 and al[0]['min'] == soon.tm_hour * 60 + soon.tm_min and al[0]['sure'] and al[0]['wake'], al)
 # agenda : sans iCloud, l'événement reste sur ce PC
-click(zone('Open(Agenda)', 'barre')); click(zone('Focus(Plan)', 'panneau')); text('Piscine demain 18h'); key(13); time.sleep(0.8); shot('32-agenda')
+click(zone('Open(Agenda)', 'barre')); go('Focus(Plan)'); text('Piscine demain 18h'); key(13); time.sleep(0.8); shot('32-agenda')
 mine_ev = lambda: (DIR / 'agenda.json').read_text(encoding='utf8') if (DIR / 'agenda.json').exists() else ''
 check('agenda : événement gardé sur ce PC', until(lambda: 'SUMMARY:Piscine' in mine_ev() and 'T180000' in mine_ev(), 5), mine_ev())
 go('CalEdit(Some'); go('PlanRule(2)'); go('PlanRemind(3)'); shot('98-agenda-options'); key(13)
 check('agenda : répétition et rappel', until(lambda: 'RRULE:FREQ=WEEKLY' in mine_ev() and [60, False] in list(json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['events'].values()), 5), mine_ev())
-click(zone('Open(Calendars)', 'panneau')); shot('33-calendriers'); check('écran des calendriers', zone('CalLogin', 'panneau'))
+go('Open(Calendars)'); shot('33-calendriers'); check('écran des calendriers', zone('CalLogin', 'panneau'))
 # iCloud : relier, série, modifier, un jour en moins, supprimer
-click(zone('Focus(User)', 'panneau')); text('ay'); click(zone('Focus(Pass)', 'panneau')); text('pw'); key(13)
+go('Focus(User)'); text('ay'); go('Focus(Pass)'); text('pw'); key(13)
 check('iCloud relié, contacts compris', until(lambda: zone('CalToggle("contacts:")', 'panneau'), 8), dav_log); shot('57-icloud')
 has = lambda *w: any(all(x in t for x in w) for t in ics.values())
-click(zone('Open(Agenda)', 'panneau')); click(zone('Focus(Plan)', 'panneau')); text('Yoga chaque jour 23h55'); key(13)
+go('Open(Agenda)'); go('Focus(Plan)'); text('Yoga chaque jour 23h55'); key(13)
 check('iCloud : série ajoutée', until(lambda: has('SUMMARY:Yoga', 'T235500', 'RRULE:FREQ=DAILY'), 5), ics); time.sleep(1.2)
 click(until(lambda: zone('CalEdit(Some', 'panneau'), 5) or (0, 0)); time.sleep(0.3); shot('58-modifier'); key(17, 65); text('Boxe 23h50'); key(13)
 check('iCloud : série modifiée', until(lambda: has('SUMMARY:Boxe', 'T235000', 'RRULE'), 5), ics); time.sleep(1.2)
 click(until(lambda: zone('CalEdit(Some', 'panneau'), 5) or (0, 0), right=True); shot('59-menu-agenda'); z = zone('CalSkip(', 'panneau'); z and click(z)
 check('iCloud : un jour retiré', until(lambda: has('SUMMARY:Boxe', 'EXDATE'), 5), ics)
-click(zone('Open(Agenda)', 'barre')); click(zone('Focus(Plan)', 'panneau')); text('Rdv 23h30'); key(13); until(lambda: has('SUMMARY:Rdv'), 5); time.sleep(1.2)
+click(zone('Open(Agenda)', 'barre')); go('Focus(Plan)'); text('Rdv 23h30'); key(13); until(lambda: has('SUMMARY:Rdv'), 5); time.sleep(1.2)
 click(until(lambda: zone('CalEdit(Some', 'panneau'), 5) or (0, 0), right=True); z = zone('CalDelete(', 'panneau'); z and click(z)
 check('iCloud : événement supprimé', until(lambda: not has('SUMMARY:Rdv') and ('DELETE', next((p for m, p in dav_log if m == 'DELETE'), '')) in dav_log, 5), ics)
 close()
 # notes : créer, écrire sur plusieurs lignes, cliquer dans le texte, renommer
 NOTES = OUT / 'notes'
-click(zone('Open(Postit)', 'barre')); click(zone('Open(Notes)', 'panneau')); click(zone('NoteNew', 'panneau')); time.sleep(0.6); text('un'); key(13); text('deux'); key(13); text('trois')
+click(zone('Open(Postit)', 'barre')); go('Open(Notes)'); go('NoteNew'); time.sleep(0.6); text('un'); key(13); text('deux'); key(13); text('trois')
 x, y = zone('Focus(Note)', 'panneau'); key(38); key(36); text('ici '); key(17, 90); key(17, 89); time.sleep(1.4); shot('36-note')
 n = NOTES / 'Nouvelle note.md'
 check('note écrite toute seule', n.exists() and n.read_bytes() == b'un\r\nici deux\r\ntrois', n.read_bytes() if n.exists() else 'absente')
-click(zone('NoteClear', 'panneau')); check('mise au clair (faux Claude)', until(lambda: n.read_bytes() == b'# Au clair', 8), n.read_bytes()); shot('42-au-clair')
-click(zone('Focus(Note)', 'panneau')); key(17, 90); time.sleep(1.2); check('Ctrl+Z la défait', n.read_bytes() == b'un\r\nici deux\r\ntrois', n.read_bytes())
-click(zone('Focus(NoteTitle)', 'panneau')); key(17, 65); text('courses'); key(13); time.sleep(0.8); close()
+go('NoteClear'); check('mise au clair (faux Claude)', until(lambda: n.read_bytes() == b'# Au clair', 8), n.read_bytes()); shot('42-au-clair')
+go('Focus(Note)'); key(17, 90); time.sleep(1.2); check('Ctrl+Z la défait', n.read_bytes() == b'un\r\nici deux\r\ntrois', n.read_bytes())
+go('Focus(NoteTitle)'); key(17, 65); text('courses'); key(13); time.sleep(0.8); close()
 check('note renommée', (NOTES / 'courses.md').exists() and not n.exists(), list(NOTES.iterdir()))
 # dessin : un trait à la souris, enregistré tout seul, puis annulé
 from PIL import Image
-click(zone('Open(Postit)', 'barre')); time.sleep(0.6); click(zone('NoteDraw', 'panneau')); time.sleep(0.8)
+click(zone('Open(Postit)', 'barre')); time.sleep(0.6); go('NoteDraw'); time.sleep(0.8)
 x, y = zone('Canvas', 'panneau'); move(x - 60, y); u.mouse_event(2, 0, 0, 0, 0)
 for i in range(-60, 61, 12): move(x + i, y)
 u.mouse_event(4, 0, 0, 0, 0); time.sleep(1.4); shot('43-dessin')
@@ -248,10 +248,10 @@ if not zone('RingStop', 'barre'): print('un rappel sonnait avant le réveil'); u
 check('un premier clic ne suffit pas', zone('RingStop', 'barre')); click(zone('RingStop', 'barre')); check('réveil arrêté', until(lambda: not zone('RingStop', 'barre'), 3))
 # mode cinéma : écran noir, un clic le rallume
 black = lambda: ImageGrab.grab().resize((8, 8)).convert('L').getextrema()[1] < 8
-click(zone('Open(System)', 'barre')); click(zone('Open(Screens)', 'panneau')); time.sleep(0.8); shot('37-ecrans')
+click(zone('Open(System)', 'barre')); go('Open(Screens)'); time.sleep(0.8); shot('37-ecrans')
 v = next((int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('Veil(') and a.endswith(', 1)')); click(v); time.sleep(0.5); shot('38-assombri')
 check('écran assombri, les clics passent', zone('Slide(Shade(0))', 'panneau')); close()
-click(zone('Open(System)', 'barre')); click(zone('Open(Screens)', 'panneau')); time.sleep(0.4)
+click(zone('Open(System)', 'barre')); go('Open(Screens)'); time.sleep(0.4)
 v = next((int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('Veil(') and a.endswith(', 2)')); click(v); close(); check('écran noir', until(black, 3)); shot('39-noir')
 click((500, 300)); check('un clic le rallume', until(lambda: not black(), 3)); close()
 # clic droit sur Discord
@@ -262,18 +262,18 @@ click(zone('Open(Monitor)', 'barre'), right=True); check('jauges au clic droit',
 # performances élevées, puis plan d'avant rendu ; carte graphique
 plan = lambda: subprocess.run(['powercfg', '/getactivescheme'], capture_output=True, text=True).stdout.strip()
 was = plan(); subprocess.run(['powercfg', '/setactive', '381b4222-f694-41f0-9685-ff5bb260df2e']); was = plan()
-click(zone('Open(Monitor)', 'barre')); time.sleep(4.5); shot('40-ressources'); click(zone('Boost', 'panneau')); a = plan(); click(zone('Boost', 'panneau')); close()
+click(zone('Open(Monitor)', 'barre')); time.sleep(4.5); shot('40-ressources'); go('Boost'); a = plan(); go('Boost'); close()
 check('performances élevées puis retour', '8c5e7fda' in a and plan() == was, [was, a, plan()])
 click(zone('Open(Time)', 'barre')); time.sleep(0.5); shot('41-temps'); close()
 # vocal Discord : salon, micro, sortie
 click(zone('Open(Discord)', 'barre')); shot('34-discord'); check('Discord : salon et personnes', zone('Slide(Voice(1))', 'panneau'))
 go('Open(DiscordSet)'); time.sleep(0.6); shot('86-discord-pastilles'); go('Dc("unread"'); go('Dc("dot", "#00a8fc")'); go('Dc("size"'); check('Discord : pastilles réglées', until(lambda: (lambda d: d['unread'] and d['dot'] == '#00a8fc' and d['size'] == 's')(json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['discord']), 5)); go('Open(Discord)')
-click(zone('Voice(Mute(true))', 'panneau')); check('Discord : micro coupé', until(lambda: ('SET_VOICE_SETTINGS', {'mute': True}) in heard, 3), heard[-4:])
-click(zone('Voice(Leave)', 'panneau')); check('Discord : salon quitté', until(lambda: any(c == 'SELECT_VOICE_CHANNEL' for c, _ in heard) and not zone('Slide(Voice(1))'), 3), heard[-4:]); shot('35-discord-quitte'); close()
+go('Voice(Mute(true))'); check('Discord : micro coupé', until(lambda: ('SET_VOICE_SETTINGS', {'mute': True}) in heard, 3), heard[-4:])
+go('Voice(Leave)'); check('Discord : salon quitté', until(lambda: any(c == 'SELECT_VOICE_CHANNEL' for c, _ in heard) and not zone('Slide(Voice(1))'), 3), heard[-4:]); shot('35-discord-quitte'); close()
 # raccourci à deux étapes, et création d'un autre
-click(zone('Open(Deck)', 'barre')); shot('30-raccourcis'); click(zone('Deck("r1")', 'panneau'))
+click(zone('Open(Deck)', 'barre')); shot('30-raccourcis'); go('Deck("r1")')
 check('raccourci : les deux étapes sont faites', until(lambda: (OUT / 'commande.txt').exists() and (OUT / 'commande2.txt').exists(), 5))
-click(zone('Open(Deck)', 'barre')); click(zone('DeckNew', 'panneau')); text('Essai'); click(zone('DeckKind(2)', 'panneau')); text('ctrl+truc'); time.sleep(0.8); shot('31-raccourci'); close(); time.sleep(0.6)
+click(zone('Open(Deck)', 'barre')); go('DeckNew'); text('Essai'); go('DeckKind(2)'); text('ctrl+truc'); time.sleep(0.8); shot('31-raccourci'); close(); time.sleep(0.6)
 go('Open(Deck)', 'barre'); time.sleep(0.4); click(zone('Deck("r1")', 'panneau'), right=True); go('DeckBar("r1")'); check('raccourci posé sur la barre', until(lambda: zone('Deck("r1")', 'barre'), 5)); shot('100-raccourci-barre')
 (OUT / 'commande.txt').unlink(missing_ok=True); go('Deck("r1")', 'barre'); check('raccourci lancé depuis la barre', until(lambda: (OUT / 'commande.txt').exists(), 5)); time.sleep(1)
 click(zone('Deck("r1")', 'barre'), right=True); go('DeckBar("r1")'); check('raccourci retiré de la barre', until(lambda: not zone('Deck("r1")', 'barre'), 5))
@@ -348,12 +348,12 @@ r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r))
 u.ShowWindow(h, 9); u.PostMessageW(h, 16, 0, 0); time.sleep(1)
 # supprimer un raccourci, puis changer d'avis
 decks = lambda: len(json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['deck'])
-click(zone('Open(Deck)', 'barre')); time.sleep(0.4); click(zone('Deck("r1")', 'panneau'), right=True); click(zone('DeckDel("r1")', 'panneau')); close()
+click(zone('Open(Deck)', 'barre')); time.sleep(0.4); click(zone('Deck("r1")', 'panneau'), right=True); go('DeckDel("r1")'); close()
 check('raccourci supprimé', until(lambda: decks() == 1, 4), decks()); shot('51-annuler')
 click(zone('Restore', 'barre')); check('suppression annulée', until(lambda: decks() == 2, 4), decks())
 # petit chat (faux Claude) : deux questions, la seconde reprend la discussion
-click(zone('Open(Ai)', 'barre')); time.sleep(0.4); click(zone('Open(Chat)', 'panneau')); go('ChatModel(0)'); check('chat : modèle choisi', until(lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['chat_model'] == 'haiku', 4)); go('Focus(Chat)'); text('salut'); key(13); check('chat : réponse', until(lambda: zone('ChatCopy(1)', 'panneau'), 10)); time.sleep(1.5)
-text('encore'); key(13); check('chat : la suite', until(lambda: zone('ChatCopy(3)', 'panneau'), 10)); time.sleep(1); shot('63-chat'); click(zone('ChatCopy(3)', 'panneau')); close()
+click(zone('Open(Ai)', 'barre')); time.sleep(0.4); go('Open(Chat)'); go('ChatModel(0)'); check('chat : modèle choisi', until(lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['chat_model'] == 'haiku', 4)); go('Focus(Chat)'); text('salut'); key(13); check('chat : réponse', until(lambda: zone('ChatCopy(1)', 'panneau'), 10)); time.sleep(1.5)
+text('encore'); key(13); check('chat : la suite', until(lambda: zone('ChatCopy(3)', 'panneau'), 10)); time.sleep(1); shot('63-chat'); go('ChatCopy(3)'); close()
 clip = subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard'], capture_output=True, text=True).stdout.strip(); check('chat : copié, discussion reprise', 'encore' in clip and clip.endswith('--resume'), clip)
 # sauvegarde : enregistrer, changer le fichier, le reprendre
 SAVE = OUT / 'sauvegarde.json'; conf = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))
@@ -389,7 +389,7 @@ for art in ('false', 'true'):
     if u.GetForegroundWindow() and typed(): shot('85-choix'); key(13); time.sleep(1)
 check('dossiers des notes et des dessins', until(lambda: conf()['notes'] == MINE['false'] and conf()['drawings'] == MINE['true'], 5), (conf()['notes'], conf()['drawings'])); close(); time.sleep(0.6)
 # renommer une app
-click(app(), right=True); click(zone('NameApp', 'panneau')); text('Lettres'); shot('47-renommer'); key(13); time.sleep(1.2)
+click(app(), right=True); go('NameApp'); text('Lettres'); shot('47-renommer'); key(13); time.sleep(1.2)
 names = json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['names']; check('app renommée', any(k.endswith('charmap.exe') and v == 'Lettres' for k, v in names.items()), names)
 # plein écran : la barre se range, revient avec la souris immobile au bord, puis repart
 def shown():
@@ -559,11 +559,11 @@ p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(DATA), 'AYBAR_DIR': 
 check('premier lancement : accueil', until(lambda: ZONES.exists() and zone('Close', 'panneau'), 15)); time.sleep(0.8); shot('45-accueil')
 check('premier lancement : la barre de Windows reste', tray())
 check('limite à 85 % : avis dans la barre', until(lambda: zone('NoticeOff', 'barre'), 8)); shot('53-avis')
-click(zone('Close', 'panneau')); check('accueil refermé', until(lambda: not panel(), 3)); shot('46-au-dessus')
+go('Close'); check('accueil refermé', until(lambda: not panel(), 3)); shot('46-au-dessus')
 new = json.loads((DATA / 'AyBar 2' / 'reglages.json').read_text(encoding='utf8'))
 check('note rapide et playlists reprises', (OUT / 'notes' / "Note d'AyBar 1.md").exists() and new['playlists'] == [{'name': 'Route', 'uri': 'spotify:playlist:71Mkd9dYKJv7Dc25aZnzNc'}], new['playlists'])
 check('apps reprises, original intact', [x['name'] for x in new['pins']][:3] == ['Caracteres', 'Explorateur', 'Outils'] and 'notes' in new['tiles'] and v1.read_bytes() == was, new)
-click(zone('Open(Agenda)', 'barre'), right=True); click(zone('Quit', 'panneau')); check('accueil : quitter', until(lambda: p.poll() is not None, 5)); p.kill() if p.poll() is None else None
+click(zone('Open(Agenda)', 'barre'), right=True); go('Quit'); check('accueil : quitter', until(lambda: p.poll() is not None, 5)); p.kill() if p.poll() is None else None
 # PC neuf, sans AyBar 1 : la barre se remplit toute seule et prend la place de celle de Windows
 NEUF = OUT / 'pc-neuf'; NEUF.mkdir(exist_ok=True); ZONES.unlink(missing_ok=True); F2 = NEUF / 'AyBar 2' / 'reglages.json'
 p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2')})
@@ -584,7 +584,7 @@ check('Everything installé tout seul', wait_ev(150), (NEUF / 'AyBar 2' / 'aybar
 sv = subprocess.run(['sc', 'query', 'Everything'], capture_output=True, text=True).stdout; check('Everything : service', 'RUNNING' in sv, sv)
 subprocess.run(['taskkill', '/f', '/im', 'Everything.exe'], capture_output=True); time.sleep(1); print('fermé :', not ev()); check('Everything relancé', wait_ev(80)); time.sleep(8)
 go('Open(Start)', 'barre'); text('charmap'); check('fichiers trouvés', until(lambda: sum(a.startswith('Result(') for n, a, x, y in zones()) > 4, 90)); time.sleep(0.5); shot('81-fichiers'); close()
-click(zone('Open(Agenda)', 'barre'), right=True); click(zone('Quit', 'panneau')); check('PC neuf : quitter rend la barre de Windows', until(lambda: p.poll() is not None and tray(), 8)); p.kill() if p.poll() is None else None
+click(zone('Open(Agenda)', 'barre'), right=True); go('Quit'); check('PC neuf : quitter rend la barre de Windows', until(lambda: p.poll() is not None and tray(), 8)); p.kill() if p.poll() is None else None
 # installer, se mettre à jour (fausse version), redémarrer, désinstaller
 import hashlib, winreg
 HOME = Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'AyBar 2'; INST = HOME / 'AyBar 2.exe'; LNK = DATA / r'Microsoft\Windows\Start Menu\Programs\AyBar 2.lnk'; LNK.parent.mkdir(parents=True, exist_ok=True)
