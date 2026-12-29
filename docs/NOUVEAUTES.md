@@ -7,7 +7,7 @@
 - La barre ne bouge plus sous ta souris quand une annonce arrive.
 - Twitch : choisis tes chaînes avec l'étoile. Elles restent en haut, même hors ligne. Glisse-les pour les classer : la première en direct est celle de ta barre. Les autres sont en petit, en dessous, et ne se montrent jamais dans la barre.
 - Icônes cachées : le panneau reste ouvert après un clic droit, pour fermer plusieurs apps à la suite.
-- Deux écrans : une fenêtre agrandie ne passe plus derrière la barre du second écran.
+- Une fenêtre agrandie ne passe plus derrière la barre, même après un changement de taille ou sur le second écran.
 - Bilan et temps d'écran : les apps du Microsoft Store ont leur vrai nom.
 
 ## 2.0.0-alpha.21 · 29 décembre 2026

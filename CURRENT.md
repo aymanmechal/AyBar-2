@@ -31,9 +31,9 @@ Un point raté : note ici l'action faite et ce que tu as vu.
 
 ## Bugs et idées notés en route
 
-- Second écran : la place de la barre se perdait parfois pour de bon (passage 52600624390), et une fenêtre agrandie passait
-  derrière. Windows ignorait la demande répétée. Depuis l'alpha.22, la zone est réglée directement après deux demandes (`set_room`).
-  À surveiller dans le journal : « place perdue … réglée directement ».
+- Place de la barre perdue au hasard (fenêtre agrandie derrière la barre, surtout après un changement de taille ou à deux écrans) :
+  les demandes d'AyBar arrivaient à sa propre fausse barre, posée pour lire les icônes cachées. Corrigé dans l'alpha.22 : elle
+  s'écarte pendant la demande (`aside` dans `src/sys/tray.rs`). Mesuré : 24 changements de taille sur 24 ; avant, 1 sur 4 à un passage et 4 sur 4 au suivant.
 - Clics perdus au hasard dans les essais (réglages, Démarrer) : le fichier `AYBAR_ZONES` restait périmé si l'essai le lisait
   pendant son remplacement. Corrigé dans l'alpha.20. Une annonce qui se termine ne bouge plus la barre sous la souris ,
   et une annonce qui arrive attend la fin du geste (`still`).
