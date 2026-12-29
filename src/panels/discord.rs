@@ -21,12 +21,12 @@ pub fn logo(c: &mut Canvas, t: &Theme, g: &Badges, at: (f32, f32), size: f32, co
     c.glyph(ic::DISCORD_LOGO, at.0, at.1, size, col, font);
     let k = g.zoom();
     if let Some(n) = n {
-        let p = (at.0 + size * 0.42, at.1 - size * 0.36);
+        let p = (at.0 + size * 0.54, at.1 - size * 0.48);
         c.circle(p.0, p.1, if n > 9 { 9. } else if n > 0 && g.number { 8. } else { 5.2 } * k + 1.8, back);
         badge(c, t, g, p, Some(n), 1.);
     }
     if let Some(v) = voice.filter(|_| g.voice) {
-        let p = (at.0 - size * 0.4, at.1 + size * 0.34);
+        let p = (at.0 - size * 0.54, at.1 + size * 0.46);
         let (col, d) = (paint(&g.vocal, t), if v.is_some() { 7.5 } else { 5. } * k);
         c.circle(p.0, p.1, d + 1.8, back);
         c.circle(p.0, p.1, d, col);
