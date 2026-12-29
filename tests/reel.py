@@ -479,8 +479,9 @@ newer = EXE.read_bytes() + b'\0' * 64; sha = hashlib.sha256(newer).hexdigest()
 class Maj(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
-        b = newer if self.path == '/exe' else json.dumps([{'tag_name': 'v9.0.0', 'draft': False, 'assets': [{'name': 'AyBar-2.exe', 'browser_download_url': f'http://127.0.0.1:{maj.server_port}/exe', 'digest': 'sha256:' + sha}]}]).encode()
+        b = newer if self.path == '/exe' else b'[]' if done else json.dumps([{'tag_name': 'v9.0.0', 'draft': False, 'assets': [{'name': 'AyBar-2.exe', 'browser_download_url': f'http://127.0.0.1:{maj.server_port}/exe', 'digest': 'sha256:' + sha}]}]).encode()
         self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+done = []  # une fois la mise à jour prise, plus rien à proposer : sinon AyBar la reprend sans fin
 maj = ThreadingHTTPServer(('127.0.0.1', 0), Maj); threading.Thread(target=maj.serve_forever, daemon=True).start()
 def key_there():
     try: winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Uninstall\AyBar 2')); return True
@@ -501,7 +502,7 @@ q = subprocess.run([str(EXE), '--installer'], env=E1, capture_output=True, text=
 ZONES.unlink(missing_ok=True); p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(DATA), 'AYBAR_DIR': str(DATA / 'AyBar 2'), 'AYBAR_MAJ': f'http://127.0.0.1:{maj.server_port}/'})
 until(lambda: ZONES.exists() and zone('Open(Start)', 'barre'), 15); time.sleep(1.5); options(); shot('65-installer'); go('Install')
 one = until(running, 10); check('installé et relancé', one and p.poll() is not None and LNK.exists() and key_there(), (one, LNK.exists(), key_there()))
-check('mise à jour téléchargée et vérifiée', until(lambda: hashlib.sha256(INST.read_bytes()).hexdigest() == sha, 25)); time.sleep(1.5); options(); time.sleep(0.4); shot('66-mise-a-jour'); go('Relaunch')
+check('mise à jour téléchargée et vérifiée', until(lambda: hashlib.sha256(INST.read_bytes()).hexdigest() == sha, 25)); time.sleep(1.5); options(); time.sleep(0.4); shot('66-mise-a-jour'); done.append(1); go('Relaunch')
 two = until(lambda: (q := running()) and q != one and q, 12); check('redémarré sur la nouvelle version', two, (one, two)); time.sleep(3)
 check('ancien fichier effacé', until(lambda: not (HOME / 'ancien.exe').exists(), 110))
 subprocess.run([str(INST), '--desinstaller', '--sans-question'], env={**os.environ, 'APPDATA': str(DATA)}); check('désinstallé', until(lambda: not running() and not HOME.exists() and not LNK.exists() and not key_there(), 15), (running(), HOME.exists(), LNK.exists(), key_there()))
