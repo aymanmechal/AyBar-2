@@ -4,7 +4,7 @@
 
 - Grand rangement, dans Ménage : AyBar regarde ce qui traîne dans Documents, Images, Vidéos et Musique, et propose un dossier à chaque fichier. Il reprend tes dossiers, ou en propose de nouveaux que tu peux renommer.
 - Ce qu'il ne sait pas ranger s'affiche avec son aperçu : coche plusieurs fichiers, choisis leur dossier. Rien ne bouge avant « Appliquer », et tout peut revenir en place.
-- Étagère : les images, les vidéos et les PDF ont leur aperçu.
+- Étagère : les images et les vidéos ont leur aperçu.
 
 ## 2.0.0-alpha.18 · 29 décembre 2026
 
