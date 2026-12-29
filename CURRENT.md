@@ -1,8 +1,8 @@
 # AyBar 2 : où on en est
 
-Mis à jour le 29 décembre 2026. Dernière version publiée : **2.0.0-alpha.21**. Moins de 80 lignes : retire ce qui est terminé.
+Mis à jour le 29 décembre 2026. Dernière version publiée : **2.0.0-alpha.22**. Moins de 80 lignes : retire ce qui est terminé.
 
-**En cours** : publication de l'alpha.22, avec l'accord d'Ayman du 29 décembre : panneaux épinglés, chaînes Twitch prioritaires,
+**Tout juste sortie, l'alpha.22** : panneaux épinglés, chaînes Twitch prioritaires,
 icônes cachées à la suite, place de la barre. Il attend d'être sûr avant de la proposer à ses amis.
 
 **Prochaine action** : Ayman essaie les connexions Discord et Twitch, invite ses amis comme testeurs de l'app Discord, puis donne
