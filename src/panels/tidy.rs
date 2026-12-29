@@ -114,8 +114,8 @@ pub fn big(ui: &mut Ui, a: &App, c: R) -> f32 {
     ui.icon_btn(r(c.x - 6., c.y, 32., 32.), ic::CARET_LEFT, "Ménage", Act::Open(Panel::Tidy));
     let mut y = ui.head(r(c.x + 30., c.y, c.w - 30., c.h), "Gros fichiers oubliés", "");
     let Some(l) = &a.big else { ui.text("Je cherche…", r(c.x + 2., y, c.w, 40.), Font::Text, 13.5, t.muted); return y + 44. + P };
-    if l.is_empty() { ui.empty(r(c.x, y, c.w, 130.), ic::CHECK, "Rien de gros qui dort", "Rien de plus de 100 Mo oublié depuis 3 mois"); return y + 130. + P; }
-    ui.text(&format!("{} en {} fichier{}, pas touchés depuis 3 mois", size(l.iter().map(|b| b.size).sum()), l.len(), if l.len() > 1 { "s" } else { "" }), r(c.x + 2., y, c.w - 4., 20.), Font::Text, 12.5, t.muted);
+    if l.is_empty() { ui.empty(r(c.x, y, c.w, 130.), ic::CHECK, "Rien de gros qui dort", "Rien de plus de 100 Mo gardé depuis 3 mois"); return y + 130. + P; }
+    ui.text(&format!("{} en {} fichier{}, pas modifiés depuis 3 mois", size(l.iter().map(|b| b.size).sum()), l.len(), if l.len() > 1 { "s" } else { "" }), r(c.x + 2., y, c.w - 4., 20.), Font::Text, 12.5, t.muted);
     y += 20. + S2;
     let b = r(c.x, y, c.w, l.len().min(8) as f32 * ROW);
     ui.card(b);

@@ -11,19 +11,25 @@ pub const MIN: u64 = 100_000_000;
 pub const DAYS: u64 = 90;
 const MAX: usize = 40;
 
-/// Dossiers de code et de programmes : un fichier sorti de là les casserait.
-fn closed(d: &Path) -> bool { [".git", "package.json", "Cargo.toml"].iter().any(|n| d.join(n).exists()) }
+/// Un dossier de code ou de programme casserait. Un dossier du nuage effacerait le fichier partout, téléphone compris.
+const CODE: [&str; 3] = [".git", "package.json", "Cargo.toml"];
+const CLOUD: [&str; 8] = ["icloud", "onedrive", "dropbox", "google drive", "mon drive", "my drive", "mega", "pcloud"];
+/// Fichier ou dossier que Windows sait lié à un nuage : épinglé, ou à télécharger.
+const SYNCED: u32 = 0x1000 | 0x40000 | 0x80000 | 0x100000 | 0x400000;
+fn cloud(d: &Path) -> bool { let n = d.file_name().unwrap_or_default().to_string_lossy().to_lowercase(); CLOUD.iter().any(|c| n.strip_prefix(c).is_some_and(|r| !r.starts_with(char::is_alphanumeric))) }
 fn walk(d: &Path, deep: usize, limit: SystemTime, keep: &[String], o: &mut Vec<Big>) {
-    if deep > 0 && closed(d) { return; }
-    for f in std::fs::read_dir(d).into_iter().flatten().flatten() {
-        let Ok(m) = f.metadata() else { continue };
-        if m.file_attributes() & APART != 0 { continue; }
+    if cloud(d) { return; }
+    let l: Vec<_> = std::fs::read_dir(d).into_iter().flatten().flatten().filter_map(|f| Some((f.metadata().ok()?, f))).collect();
+    if l.iter().any(|(m, f)| m.file_attributes() & SYNCED != 0 && !m.is_dir() || deep > 0 && CODE.iter().any(|c| f.file_name() == *c)) { return; }
+    for (m, f) in l {
+        if m.file_attributes() & (APART | SYNCED) != 0 { continue; }
         let p = f.path();
         if m.is_dir() { if deep < 8 { walk(&p, deep + 1, limit, keep, o); } continue; }
-        if m.len() < MIN { continue; }
-        let at = newest(&m).max(m.accessed().unwrap_or(SystemTime::UNIX_EPOCH));
+        // la date d'ouverture ne compte pas : un antivirus ou une app de clips les ouvre tous
+        let at = newest(&m);
+        if m.len() < MIN || at > limit { continue; }
         let s = p.to_string_lossy().to_string();
-        if at > limit || keep.contains(&s.to_lowercase()) { continue; }
+        if keep.contains(&s.to_lowercase()) { continue; }
         o.push(Big { path: s, size: m.len() as f64, days: at.elapsed().unwrap_or_default().as_secs() / 86400 });
     }
 }
@@ -51,14 +57,14 @@ mod tests {
     #[test]
     fn petits_et_recents_laisses() {
         let d = std::env::temp_dir().join(format!("aybar-essai-gros-{}", std::process::id()));
-        std::fs::create_dir_all(d.join("projet/.git")).unwrap();
-        for (n, len, old) in [("film.mkv", super::MIN + 5, true), ("neuf.iso", super::MIN + 5, false), ("petit.zip", 50, true), ("garde.bin", super::MIN + 5, true), ("projet/data.bin", super::MIN + 5, true)] {
+        for n in ["projet/.git", "iCloud Photos/Photos", "Megane"] { std::fs::create_dir_all(d.join(n)).unwrap(); }
+        for (n, len, old) in [("film.mkv", super::MIN + 5, true), ("neuf.iso", super::MIN + 5, false), ("petit.zip", 50, true), ("garde.bin", super::MIN + 5, true), ("projet/data.bin", super::MIN + 5, true), ("iCloud Photos/Photos/IMG_1.MOV", super::MIN + 5, true), ("Megane/notice.mp4", super::MIN + 4, true)] {
             let f = std::fs::File::create(d.join(n)).unwrap();
             f.set_len(len).unwrap();
-            if old { use std::os::windows::fs::FileTimesExt; let t = std::time::SystemTime::now() - std::time::Duration::from_secs(200 * 86400); f.set_times(std::fs::FileTimes::new().set_modified(t).set_accessed(t).set_created(t)).unwrap(); }
+            if old { use std::os::windows::fs::FileTimesExt; let t = std::time::SystemTime::now() - std::time::Duration::from_secs(200 * 86400); f.set_times(std::fs::FileTimes::new().set_modified(t).set_created(t)).unwrap(); }
         }
         let l = super::find(std::slice::from_ref(&d), &[d.join("garde.bin").to_string_lossy().to_lowercase()]);
-        assert_eq!(l.iter().map(|b| (b.path.rsplit('\\').next().unwrap(), b.days)).collect::<Vec<_>>(), [("film.mkv", 200)]);
+        assert_eq!(l.iter().map(|b| (b.path.rsplit('\\').next().unwrap(), b.days)).collect::<Vec<_>>(), [("film.mkv", 200), ("notice.mp4", 200)]);
         std::fs::remove_dir_all(d).unwrap();
     }
 }

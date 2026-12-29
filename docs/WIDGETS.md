@@ -73,7 +73,7 @@ Au premier lancement sans AyBar 1, et par Réglages → Tuiles → « Refaire ma
 - **Nettoyer** suit une liste fermée, dans les données d'apps du compte seulement, sans suivre un lien. Temporaires et rapports : ce qui dort depuis deux jours, dossier entier ou rien. Caches : app fermée. Jamais les données des sites, l'historique ni les mots de passe. La corbeille se coche à chaque fois.
 
 - **Tout seul** (`tidy_auto`, éteint d'office) : une fois par semaine, après un quart d'heure sans souris ni clavier, hors jeu. Ranger seulement, jamais nettoyer. Le résultat s'affiche au retour.
-- **Gros fichiers oubliés** (`src/sys/big.rs`) : 100 Mo ou plus, rien depuis 90 jours, dans les dossiers du compte. Les dossiers de code sont passés. Corbeille en deux clics, un fichier à la fois.
+- **Gros fichiers oubliés** (`src/sys/big.rs`) : 100 Mo ou plus, rien de modifié depuis 90 jours, dans les dossiers du compte. La date d'ouverture ne compte pas : un antivirus les ouvre tous. Les dossiers de code et du nuage sont passés : effacer une photo d'iCloud ici l'effacerait aussi du téléphone. Corbeille en deux clics, un fichier à la fois.
 
 ## Texte à l'écran
 
