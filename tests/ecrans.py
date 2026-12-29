@@ -73,7 +73,7 @@ check('place réservée sur les deux écrans', until(lambda: room(A) > 30 and ro
 u.SystemParametersInfoW(47, 0, ctypes.byref(wintypes.RECT(*B)), 2); print('place effacée :', room(B)); check('place reprise toute seule', until(lambda: room(B) > 30, 20), room(B))
 # taille de la barre : la place suit tout de suite, sur les deux écrans, à chaque fois
 click(has(A, 'Open(Start)')); click(until(lambda: has(A, 'Open(Settings)', 'panneau'), 5)); click(until(lambda: has(A, 'Tab(0)', 'panneau'), 5)); l = []
-for s, px in (('l', 62), ('s', 46), ('m', 54), ('l', 62), ('s', 46), ('m', 54)): click(until(lambda: has(A, f'Set("size", "{s}")', 'panneau'), 5)); until(lambda: room(A) == room(B) == px, 3); l.append((px, room(A), room(B)))
+for s, px in (('l', 62), ('s', 46), ('m', 54), ('l', 62), ('s', 46), ('m', 54)): click(until(lambda: has(A, f'Set("size", "{s}")', 'panneau'), 5)); until(lambda: room(A) == room(B) == px, 3); l.append((px, room(A), room(B))); time.sleep(1.2)  # le panneau suit la barre : attendre qu'il soit posé
 check('taille changée : la place suit', all(p == a == b for p, a, b in l), l); u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); time.sleep(0.8)
 # petit écran : un panneau très haut rétrécit pour tenir entier
 click(has(B, 'Open(Monitor)')); time.sleep(5); shot('09-petit-ecran'); pan = zones('panneau'); check('petit écran : panneau entier', pan and all(inside(z, B) for z in pan) and has(B, 'Open(Lighten)', 'panneau'), pan[:3])

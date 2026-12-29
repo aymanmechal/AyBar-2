@@ -610,7 +610,14 @@ impl Core {
         if self.text.take().is_some() { return; }
         if self.brush.take().is_some() { self.pen_up(); return; }
         if self.landed() { return; }
-        if self.a.channel_drag.take().is_some() { self.save(); self.dirty(); return; }
+        if self.a.channel_drag.is_some() {
+            // PC occupé : le dernier mouvement n'est pas toujours arrivé, l'endroit où on lâche compte aussi
+            if let Some(Act::TwitchRow(i)) = hit { self.channel_to(i); }
+            self.a.channel_drag = None;
+            self.save();
+            self.dirty();
+            return;
+        }
         if self.a.tile_drag.take().is_some() { return; }
         if self.map_up() { return; }
         if let Some((s, _)) = self.grab.take() {

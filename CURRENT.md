@@ -1,9 +1,9 @@
 # AyBar 2 : où on en est
 
-Mis à jour le 29 décembre 2026. Dernière version publiée : **2.0.0-alpha.20**. Moins de 80 lignes : retire ce qui est terminé.
+Mis à jour le 29 décembre 2026. Dernière version publiée : **2.0.0-alpha.21**. Moins de 80 lignes : retire ce qui est terminé.
 
-**En cours** : essais puis publication de l'alpha.21, avec l'accord d'Ayman du 29 décembre : amis en vocal, séries et animes,
-bilan de la semaine, mode soirée.
+**En cours** : publication de l'alpha.22, avec l'accord d'Ayman du 29 décembre : panneaux épinglés, chaînes Twitch prioritaires,
+icônes cachées à la suite, place de la barre. Il attend d'être sûr avant de la proposer à ses amis.
 
 **Prochaine action** : Ayman essaie les connexions Discord et Twitch, invite ses amis comme testeurs de l'app Discord, puis donne
 le guide (`docs/AyBar-2-guide.pdf`) à un premier ami. Plus tard : une tuile de streamer (spectateurs, durée du direct, micro), et
