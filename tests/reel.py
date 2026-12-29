@@ -503,7 +503,7 @@ until(lambda: ZONES.exists() and zone('Open(Start)', 'barre'), 15); time.sleep(1
 one = until(running, 10); check('installé et relancé', one and p.poll() is not None and LNK.exists() and key_there(), (one, LNK.exists(), key_there()))
 check('mise à jour téléchargée et vérifiée', until(lambda: hashlib.sha256(INST.read_bytes()).hexdigest() == sha, 25)); time.sleep(1.5); options(); time.sleep(0.4); shot('66-mise-a-jour'); go('Relaunch')
 two = until(lambda: (q := running()) and q != one and q, 12); check('redémarré sur la nouvelle version', two, (one, two)); time.sleep(3)
-check('ancien fichier effacé', until(lambda: not (HOME / 'ancien.exe').exists(), 20))
+check('ancien fichier effacé', until(lambda: not (HOME / 'ancien.exe').exists(), 110))
 subprocess.run([str(INST), '--desinstaller', '--sans-question'], env={**os.environ, 'APPDATA': str(DATA)}); check('désinstallé', until(lambda: not running() and not HOME.exists() and not LNK.exists() and not key_there(), 15), (running(), HOME.exists(), LNK.exists(), key_there()))
 check('réglages gardés', (DATA / 'AyBar 2' / 'reglages.json').exists())
 ico.kill()

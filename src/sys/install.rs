@@ -120,7 +120,7 @@ pub fn tidy() {
     if !installed() { return; }
     register();
     let old = dir().join("ancien.exe");
-    std::thread::spawn(move || for _ in 0..20 { if !old.exists() || std::fs::remove_file(&old).is_ok() { return; } std::thread::sleep(std::time::Duration::from_secs(1)); });
+    std::thread::spawn(move || for _ in 0..120 { if !old.exists() || std::fs::remove_file(&old).is_ok() { return; } std::thread::sleep(std::time::Duration::from_secs(1)); });
 }
 #[cfg(test)]
 mod tests {
