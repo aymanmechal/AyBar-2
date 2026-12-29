@@ -31,9 +31,9 @@ Un point raté : note ici l'action faite et ce que tu as vu.
 
 ## Bugs et idées notés en route
 
-- Essai à deux écrans : « fenêtre agrandie au-dessus de la barre » échoue parfois. Raté sur `main`
-  ([passage 52547613084](https://github.com/aymanmechal/AyBar-2/actions/runs/52547613084)), réussi pour l'alpha.19 avec le
-  même code. L'essai attend maintenant jusqu'à 12 s au lieu de mesurer une seule fois. À surveiller.
+- Second écran : la place de la barre se perdait parfois pour de bon (passage 52600624390), et une fenêtre agrandie passait
+  derrière. Windows ignorait la demande répétée. Depuis l'alpha.22, la zone est réglée directement après deux demandes (`set_room`).
+  À surveiller dans le journal : « place perdue … réglée directement ».
 - Clics perdus au hasard dans les essais (réglages, Démarrer) : le fichier `AYBAR_ZONES` restait périmé si l'essai le lisait
   pendant son remplacement. Corrigé dans l'alpha.20. Une annonce qui se termine ne bouge plus la barre sous la souris ; une annonce
   qui arrive pendant un clic le peut encore.

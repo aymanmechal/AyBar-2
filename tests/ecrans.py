@@ -71,6 +71,10 @@ u.MonitorFromPoint.restype = wintypes.HANDLE; u.GetMonitorInfoW.argtypes = [wint
 def room(s): m = MI(); m.n = ctypes.sizeof(m); u.GetMonitorInfoW(u.MonitorFromPoint(wintypes.POINT(s[0] + 5, s[1] + 5), 2), ctypes.byref(m)); return s[3] - m.work.bottom
 check('place réservée sur les deux écrans', until(lambda: room(A) > 30 and room(B) > 30, 20), (room(A), room(B)))
 u.SystemParametersInfoW(47, 0, ctypes.byref(wintypes.RECT(*B)), 2); print('place effacée :', room(B)); check('place reprise toute seule', until(lambda: room(B) > 30, 20), room(B))
+# Windows ignore parfois la demande répétée : effacée sans arrêt, elle finit par être réglée directement
+end = time.time() + 5
+while time.time() < end: u.SystemParametersInfoW(47, 0, ctypes.byref(wintypes.RECT(*B)), 2); time.sleep(0.15)
+check('place réglée directement', until(lambda: room(B) > 30, 25) and 'réglée directement' in (DIR / 'aybar.log').read_text(encoding='utf8'), room(B))
 # petit écran : un panneau très haut rétrécit pour tenir entier
 click(has(B, 'Open(Monitor)')); time.sleep(5); shot('09-petit-ecran'); pan = zones('panneau'); check('petit écran : panneau entier', pan and all(inside(z, B) for z in pan) and has(B, 'Open(Lighten)', 'panneau'), pan[:3])
 click(has(B, 'Open(Lighten)', 'panneau')); time.sleep(3); shot('10-petit-alleger'); pan = zones('panneau'); check('petit écran : alléger entier', pan and all(inside(z, B) for z in pan), pan[:3]); u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); time.sleep(0.8)
@@ -125,7 +129,7 @@ time.sleep(2.5); click(has(A, 'Open(Start)'))
 if not until(lambda: has(A, 'Open(Settings)', 'panneau'), 3): print('second clic sur Démarrer'); shot('06-premier-clic'); time.sleep(2); click(has(A, 'Open(Start)'))
 q = until(lambda: has(A, 'Open(Settings)', 'panneau'), 3); q and click(q); shot('06-reglages')
 check('réglages ouverts', q and on(A, 'panneau'), q)
-p.kill(); time.sleep(3); check('tué : les barres de Windows reviennent', bars('Shell_TrayWnd') and bars('Shell_SecondaryTrayWnd')); check('et elles se voient', not u.GetWindowLongW(sec, -20) & 0x80000, hex(u.GetWindowLongW(sec, -20)))
+p.kill(); time.sleep(3); check('tué : les barres de Windows reviennent', bars('Shell_TrayWnd') and bars('Shell_SecondaryTrayWnd')); check('et elles se voient', not u.GetWindowLongW(sec, -20) & 0x80000, hex(u.GetWindowLongW(sec, -20))); check('et leur place est la bonne', until(lambda: 30 < room(B) < 60, 8), room(B))
 # PC neuf : une barre par écran, chacune complète à sa façon, sans rien régler
 NEUF = OUT / 'neuf'; NEUF.mkdir(exist_ok=True); ZONES.unlink()
 q = subprocess.Popen([str(EXE)], env={**os.environ, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2'), 'AYBAR_ZONES': str(ZONES)})

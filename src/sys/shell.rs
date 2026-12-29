@@ -75,6 +75,11 @@ pub fn reserve(h: isize, screen: RECT, top: bool, px: i32) {
         SHAppBarMessage(ABM_SETPOS, &mut d);
     }
 }
+/// Règle la zone laissée aux fenêtres agrandies, sur l'écran où se trouve `r`. Prévenir toutes les apps peut être long.
+pub fn set_room(r: RECT) {
+    let (l, t, x, b) = (r.left, r.top, r.right, r.bottom);
+    std::thread::spawn(move || { let mut r = RECT { left: l, top: t, right: x, bottom: b }; unsafe { let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as _), SPIF_SENDCHANGE); } });
+}
 pub fn release(h: isize) { unsafe { SHAppBarMessage(ABM_REMOVE, &mut data(super::windows::hw(h))); } }
 
 const PERSO: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");

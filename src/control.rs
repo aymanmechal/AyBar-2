@@ -154,8 +154,10 @@ impl Core {
             // de plus en plus espacé : redemander chaque seconde peut empêcher Windows de finir
             b.tries = b.tries.saturating_add(1);
             if !b.tries.is_power_of_two() && b.tries % 30 != 0 { continue; }
-            if b.tries <= 32 { crate::sys::log(&format!("place perdue sur l'écran {},{} : redemandée", b.screen.left, b.screen.top)); }
-            shell::reserve(b.v.h.0 as isize, b.screen, top, b.reserved);
+            if b.tries <= 32 { crate::sys::log(&format!("place perdue sur l'écran {},{} : {}", b.screen.left, b.screen.top, if b.tries < 4 { "redemandée" } else { "réglée directement" })); }
+            // une demande identique à la précédente est parfois ignorée : ensuite, la zone est réglée directement
+            if b.tries < 4 { shell::reserve(b.v.h.0 as isize, b.screen, top, b.reserved); }
+            else { shell::set_room(if top { RECT { top: b.screen.top + b.reserved, ..w } } else { RECT { bottom: b.screen.bottom - b.reserved, ..w } }); }
         }
     }
     /// Le panneau ouvert et ceux qui sont épinglés.
