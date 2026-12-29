@@ -76,7 +76,7 @@ impl Core {
     pub(super) fn tidy_alone(&mut self) {
         if self.extra.told.is_none() && !self.a.cfg.tidy_auto { return; }
         let idle = crate::sys::devices::idle();
-        if idle < 3 { if let Some(s) = self.extra.told.take() { self.a.notice = Some((s, "Pendant ton absence. À annuler dans Ménage".into(), self.a.clock + 12.)); self.dirty(); } return; }
+        if idle < 3 { if let Some(s) = self.extra.told.take() { self.a.notice = Some((s, "Annulable dans Ménage".into(), self.a.clock + 12.)); self.dirty(); } return; }
         static WAIT: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| std::env::var("AYBAR_SEUL").ok().and_then(|s| s.parse().ok()).unwrap_or(900));
         if !self.a.cfg.tidy_auto || idle < *WAIT || unix() - self.a.cfg.tidy_at < 7 * 86400 || self.a.tidy_busy || self.pop.is_some() || self.extra.away.is_some() { return; }
         self.a.cfg.tidy_at = unix();

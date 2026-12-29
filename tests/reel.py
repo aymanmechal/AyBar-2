@@ -510,7 +510,7 @@ click(zone('Open(Tidy)', 'barre')); go('Open(Big)'); check('gros fichiers : trou
 go('BigBin(0)'); check('gros fichiers : à la corbeille', until(lambda: not big.exists(), 10)); time.sleep(1); shot('120-gros-parti'); close()
 # rangement tout seul : personne devant le PC, puis retour
 old(HOME_ / 'Downloads' / 'aybar-seul.pdf'); click(zone('Open(Tidy)', 'barre')); go('TidyAuto'); close(); u.SetCursorPos(600, 300)
-check('rangement tout seul', until(lambda: (TRI / 'aybar-seul.pdf').exists(), 30) and conf()['tidy_at'] > 0); time.sleep(4); move(620, 320); time.sleep(1.5); shot('121-rangement-seul')
+check('rangement tout seul', until(lambda: (TRI / 'aybar-seul.pdf').exists() and conf()['tidy_at'] > 0, 30)); time.sleep(4); move(620, 320); time.sleep(1.5); shot('121-rangement-seul')
 # texte à l'écran
 ecrit = subprocess.Popen([sys.executable, '-c', "import tkinter; r = tkinter.Tk(); r.geometry('800x200+200+200'); r.attributes('-topmost', True); tkinter.Label(r, text='BONJOUR AYBAR 2026', font=('Arial', 40), bg='white', fg='black').pack(expand=True, fill='both'); r.mainloop()"]); time.sleep(3)
 subprocess.run(['powershell', '-NoProfile', '-Command', 'Set-Clipboard vide']); click(zone('Open(System)', 'barre')); go('ReadText'); time.sleep(1.2); shot('122-texte-zone'); drag((210, 240), (990, 420)); lu = lambda: subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard'], capture_output=True, text=True).stdout.strip()
