@@ -1,10 +1,10 @@
 //! Système (son, réseau, batterie, thème), ressources du PC et limites d'IA.
 use super::*;
-use crate::bar::{app_icon, bat_icon, net_icon, vol_icon};
+use crate::bar::{app_icon, bat_icon, net_icon, net_name, vol_icon};
 
 pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
-    let mut y = ui.head(c, "Système", "");
+    let mut y = ui.head(c, "Réglages rapides", "");
     gear(ui, c);
     // réseau et thème : deux grandes cases
     let hw = (c.w - S2) / 2.;
@@ -13,7 +13,7 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
     let dark = a.dark();
     let pods = a.pods.as_ref().filter(|_| a.audio.name.contains("AirPods"));
     let cells = [
-        (net_icon(n), if n.on { n.name.clone() } else { "Pas de connexion".into() }, if n.on { format!("↓ {}", speed(n.down)) } else { "Voir le réseau".into() }, n.on, Act::Open(Panel::Net)),
+        (net_icon(n), net_name(n), if n.on { format!("↓ {}", speed(n.down)) } else { "Voir le réseau".into() }, n.on, Act::Open(Panel::Net)),
         (if dark { ic::MOON } else { ic::SUN }, if dark { "Sombre".into() } else { "Clair".to_string() }, "Tout Windows".into(), dark, Act::ThemeWin),
         (if pods.is_some() { ic::HEADPHONES } else { ic::BLUETOOTH }, pods.map_or("Bluetooth".into(), |p| p.name.into()), pods.and_then(|p| p.low()).map_or("Casques, enceintes".into(), |l| format!("{l} % de batterie")), pods.is_some(), Act::Open(Panel::Bluetooth)),
         (ic::MONITOR, "Écrans".into(), match a.screens.iter().filter(|s| s.veil > 0).count() { 0 => if a.cfg.cinema { "Cinéma automatique".into() } else { "Luminosité, cinéma".into() }, n => format!("{n} écran{} au repos", if n > 1 { "s" } else { "" }) }, a.screens.iter().any(|s| s.veil > 0), Act::Open(Panel::Screens)),
@@ -95,7 +95,7 @@ pub fn back(ui: &mut Ui, c: R, title: &str, to: Panel, tip: &str) -> f32 {
 pub fn sound(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let au = &a.audio;
-    let mut y = if a.cfg.uses("sound") { ui.head(c, "Son", "") } else { back(ui, c, "Son", Panel::System, "Retour à Système") };
+    let mut y = if a.cfg.uses("sound") { ui.head(c, "Son", "") } else { back(ui, c, "Son", Panel::System, "Retour aux réglages rapides") };
     if let Some(p) = a.pods.as_ref().filter(|_| au.name.contains("AirPods")) {
         let b = r(c.x, y, c.w, 72.);
         ui.card(b);
@@ -145,7 +145,7 @@ pub fn sound(ui: &mut Ui, a: &App, c: R) -> f32 {
 }
 pub fn screens(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
-    let mut y = back(ui, c, "Écrans", Panel::System, "Retour à Système");
+    let mut y = back(ui, c, "Écrans", Panel::System, "Retour aux réglages rapides");
     let n = a.screens.len();
     for (i, s) in a.screens.iter().enumerate().take(4) {
         let b = r(c.x, y, c.w, 88. + if s.light.is_some() { 36. } else { 0. });
@@ -347,7 +347,7 @@ pub fn net(ui: &mut Ui, a: &App, c: R) -> f32 {
     let b = r(c.x, y, c.w, 60.);
     ui.card(b);
     ui.c.icon(net_icon(n), b.x + 26., b.cy(), 21., if n.on { t.accent_ink } else { t.muted });
-    ui.text(if n.on { &n.name } else { "Pas de connexion" }, r(b.x + 48., b.y + 11., b.w - 60., 20.), Font::Strong, 14., t.ink);
+    ui.text(&if n.on && !n.wifi { "Relié par câble".into() } else { net_name(n) }, r(b.x + 48., b.y + 11., b.w - 60., 20.), Font::Strong, 14., t.ink);
     ui.text(&format!("↓ {}/s   ↑ {}/s", size(n.down), size(n.up)), r(b.x + 48., b.y + 32., b.w - 60., 16.), Font::Text, 12., t.muted);
     y = b.bottom() + S4;
     y = ui.section(c.x, y, c.w, "Test de débit");

@@ -30,7 +30,7 @@ pub const TILES: [(&str, &str, &str); 18] = [
     ("lueur", "Lueur", "Tes LED : ambiance, couleur, luminosité"),
     ("time", "Temps d'écran", "Tes apps, heure par heure"),
     ("sound", "Son", "Volume, mélangeur des apps, sortie, micro"),
-    ("system", "Système", "Réseau, batterie, Bluetooth, thème"),
+    ("system", "Réglages rapides", "Réseau, Bluetooth, thème, écrans, icônes cachées"),
     ("clock", "Horloge", "Heure, météo, calendrier"),
     ("desktop", "Bureau", "Un clic au bord pour voir le bureau"),
 ];

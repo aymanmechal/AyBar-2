@@ -212,6 +212,11 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.postit.clear();
         s.panel(&format!("{mode}-agenda"), &mut a, Panel::Agenda, None);
         s.panel(&format!("{mode}-systeme"), &mut a, Panel::System, None);
+        let net = std::mem::replace(&mut a.net, Net { on: true, name: "Ethernet".into(), down: 2.4e6, ..Default::default() });
+        s.panel(&format!("{mode}-systeme-cable"), &mut a, Panel::System, None);
+        a.net.on = false;
+        s.bar_on(&format!("{mode}-barre-coupee"), &mut a, (900., &["start", "sound", "system", "clock"].map(String::from)), false, None);
+        a.net = net;
         a.pods = crate::core::pods::decode(&[7, 0x19, 1, 0x14, 0x20, 0x2b, 0x79, 0x45]);
         let name = std::mem::replace(&mut a.audio.name, "AirPods Pro d'Ayman".into());
         s.panel(&format!("{mode}-reseau"), &mut a, Panel::Net, None);

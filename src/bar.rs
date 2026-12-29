@@ -265,9 +265,11 @@ impl Bar<'_, '_> {
                 self.ui.c.text(&crate::panels::when(a, m), r(tx, b.cy() + 0.5, w, 16.), if live { Font::Strong } else { Font::Text }, 11., if live { t.accent_ink } else { t.muted }, Al::L);
             }
             "system" => {
-                self.base(id, b, Act::Open(Panel::System), if a.net.on { &a.net.name } else { "Pas de connexion" }, a.battery.is_some());
+                self.base(id, b, Act::Open(Panel::System), &format!("Réglages rapides · {}", net_name(&a.net)), a.battery.is_some());
                 let mut x = b.x + self.it / 2.;
-                self.ui.c.icon(net_icon(&a.net), x, b.cy(), 21., if a.net.on { t.ink } else { t.warn });
+                self.ui.c.icon(ic::SLIDERS_HORIZONTAL, x, b.cy(), 21., t.ink);
+                // plus d'Internet : ça doit se voir sans ouvrir
+                if !a.net.on { self.ui.c.circle(x + 10., b.cy() - 9., 8.8, if a.battery.is_some() { t.surface } else { t.bg }); self.ui.c.icon(ic::WIFI_SLASH, x + 10., b.cy() - 9., 13., t.warn); }
                 if let Some((p, ch)) = a.battery {
                     x += 26.;
                     self.ui.c.icon(bat_icon(p, ch), x, b.cy(), 20., if ch { t.mint } else if p <= 15 { t.danger } else { t.ink });
@@ -498,5 +500,7 @@ pub fn folder_icon(c: &mut Canvas, t: &Theme, col: C, ims: &[(Option<std::rc::Rc
     if ims.is_empty() { c.glyph(ic::FOLDER_SIMPLE, b.cx(), b.cy(), b.w * 0.55, t.on_accent.a(0.7), Font::Fill); }
 }
 pub fn vol_icon(a: &Audio) -> char { if a.mute { ic::SPEAKER_SLASH } else if a.vol < 0.01 { ic::SPEAKER_NONE } else if a.vol < 0.5 { ic::SPEAKER_LOW } else { ic::SPEAKER_HIGH } }
-pub fn net_icon(n: &Net) -> char { if !n.on { ic::WIFI_SLASH } else if !n.wifi { ic::PLUGS_CONNECTED } else if n.bars >= 4 { ic::WIFI_HIGH } else if n.bars >= 2 { ic::WIFI_MEDIUM } else { ic::WIFI_LOW } }
+/// Nom de la connexion : celui du Wi-Fi ; un câble n'en a pas d'utile.
+pub fn net_name(n: &Net) -> String { if !n.on { "Pas de connexion".into() } else if n.wifi { n.name.clone() } else { "Internet".into() } }
+pub fn net_icon(n: &Net) -> char { if !n.on { ic::WIFI_SLASH } else if !n.wifi { ic::GLOBE } else if n.bars >= 4 { ic::WIFI_HIGH } else if n.bars >= 2 { ic::WIFI_MEDIUM } else { ic::WIFI_LOW } }
 pub fn bat_icon(p: u8, ch: bool) -> char { if ch { ic::BATTERY_CHARGING } else if p > 80 { ic::BATTERY_FULL } else if p > 55 { ic::BATTERY_HIGH } else if p > 30 { ic::BATTERY_MEDIUM } else if p > 8 { ic::BATTERY_LOW } else { ic::BATTERY_EMPTY } }
