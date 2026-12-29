@@ -72,17 +72,16 @@ fn shift(a: &Path, b: &Path) -> bool {
 fn lines(log: &Path) -> Vec<(PathBuf, PathBuf)> { std::fs::read_to_string(log).unwrap_or_default().lines().filter_map(|l| serde_json::from_str(l).ok()).collect() }
 /// Fichiers du dernier rangement encore à leur nouvelle place.
 pub fn last(log: &Path) -> usize { lines(log).iter().filter(|(a, b)| !a.as_os_str().is_empty() && b.exists()).count() }
-/// Range. Chaque déplacement est noté avant d'être fait. Rend le nombre de fichiers rangés, et de ceux laissés.
-pub fn go(p: &Places, l: Vec<(&'static str, PathBuf)>, log: &Path) -> (usize, usize) {
+/// Range chaque fichier dans son dossier. Chaque déplacement est noté avant d'être fait. Rend le nombre de fichiers rangés, et de ceux laissés.
+pub fn carry(l: Vec<(PathBuf, PathBuf)>, log: &Path) -> (usize, usize) {
     use std::io::Write;
     if l.is_empty() { return (0, 0); }
     if let Some(d) = log.parent() { let _ = std::fs::create_dir_all(d); }
     let Ok(mut f) = std::fs::File::create(log) else { return (0, l.len()) };
     let mut note = |a: &Path, b: &Path| serde_json::to_string(&(a, b)).is_ok_and(|s| writeln!(f, "{s}").and_then(|_| f.sync_data()).is_ok());
     let (mut n, mut left) = (0, 0);
-    for (k, from) in l {
+    for (from, dir) in l {
         let name = from.file_name().unwrap_or_default().to_string_lossy().to_string();
-        let dir = dest(k, &name, &p.to);
         let mut new: Vec<&Path> = dir.ancestors().take_while(|d| !d.exists()).collect();
         while let Some(d) = new.pop() { if !note(Path::new(""), d) || std::fs::create_dir(d).is_err() { break; } }
         let to = free(&dir, &name, |p| p.exists());
@@ -90,6 +89,13 @@ pub fn go(p: &Places, l: Vec<(&'static str, PathBuf)>, log: &Path) -> (usize, us
     }
     (n, left)
 }
+pub fn go(p: &Places, l: Vec<(&'static str, PathBuf)>, log: &Path) -> (usize, usize) {
+    carry(l.into_iter().map(|(k, f)| { let d = dest(k, &f.file_name().unwrap_or_default().to_string_lossy(), &p.to); (f, d) }).collect(), log)
+}
+/// Grand rangement : le plan validé.
+pub fn arrange(l: Vec<(PathBuf, PathBuf)>) -> (usize, usize) { carry(l, &log()) }
+/// Dossier de code : un fichier sorti de là le casserait.
+pub fn closed(d: &Path) -> bool { [".git", "package.json", "Cargo.toml"].iter().any(|n| d.join(n).exists()) }
 /// Remet tout où c'était, puis retire les dossiers créés s'ils sont vides.
 pub fn undo(log: &Path) -> (usize, usize) {
     let (mut n, mut left) = (0, 0);

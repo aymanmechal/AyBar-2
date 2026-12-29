@@ -320,6 +320,7 @@ impl Core {
             Msg::Light(s) => a.light = Some(s),
             Msg::Tidy(s, said) => self.tidied(s, said),
             Msg::Big(l) => a.big = Some(l),
+            Msg::Sort(p) => a.sort = p,
             Msg::Binned(p, ok) => self.binned(p, ok),
             Msg::Read(r) => self.got_text(r),
             Msg::Game(h) => self.gaming(h),
@@ -847,7 +848,7 @@ impl Core {
     }
 
     // ---------- clavier ----------
-    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Search => Some(&mut self.a.search), Field::Chat => Some(&mut self.a.chat_text), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret), Field::Note => Some(&mut self.a.note_text), Field::Postit => Some(&mut self.a.postit), Field::Time => Some(&mut self.a.when), Field::NoteTitle => Some(&mut self.a.note_title) } }
+    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Search => Some(&mut self.a.search), Field::Chat => Some(&mut self.a.chat_text), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::SortName => Some(&mut self.a.sort_name), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret), Field::Note => Some(&mut self.a.note_text), Field::Postit => Some(&mut self.a.postit), Field::Time => Some(&mut self.a.when), Field::NoteTitle => Some(&mut self.a.note_title) } }
     fn typed(&mut self) { if self.a.focus == Some(Field::Search) { self.a.sel = 0; self.find(true); }
         if matches!(self.a.focus, Some(Field::DeckName | Field::DeckValue)) { self.deck_typed(); }
         if self.a.focus == Some(Field::Note) { self.note_typed(); }
@@ -926,6 +927,7 @@ impl Core {
             Some(f @ (Field::Plan | Field::Feed)) => self.planned(f),
             Some(Field::DeckName) => self.a.focus = Some(Field::DeckValue),
             Some(Field::DeckValue) => self.a.focus = None,
+            Some(Field::SortName) => self.sort_named(),
             None => {}
         }
         self.dirty();

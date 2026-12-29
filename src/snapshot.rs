@@ -372,6 +372,21 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             a.big = Some(vec![g("Downloads\\Windows 11.iso", 6.4e9, 410), g("Videos\\Vacances 2023\\Montage final.mp4", 3.1e9, 820), g("Downloads\\Jeu de course (sauvegarde).zip", 1.2e9, 130), g("Documents\\Ancien PC\\image.vhdx", 8.9e8, 95)]);
             a.big_ask = Some(2);
             s.panel(&format!("{mode}-gros"), &mut a, Panel::Big, None);
+            {
+                use crate::core::sort::{plan, Roots, Seen};
+                let h = |p: &str| std::path::PathBuf::from(format!("C:\\Users\\Moi\\{p}"));
+                let files = ["Documents\\CV Moi 2026.pdf", "Documents\\Lettre de motivation.docx", "Documents\\Facture internet.pdf", "Documents\\Facture vélo.pdf", "Documents\\Devis cuisine.pdf", "Documents\\Ordonnance.pdf", "Documents\\TP2 réseau.pdf", "Pictures\\IMG_20260714_1530.jpg", "Pictures\\IMG_20260715_0911.jpg", "Pictures\\Goku rose.png", "Pictures\\téléchargement (3).jpeg", "Pictures\\9b725e566d0b.jpg", "Pictures\\Design sans titre.png"].map(h).to_vec();
+                let seen = [("Documents\\Études", vec![]), ("Documents\\Stage et Alternance", vec![]), ("Pictures\\Dragon Ball", vec!["Goku icon.jpeg".to_string()]), ("Pictures\\Fonds d'écran", vec![])].map(|(p, files)| Seen { path: h(p), files });
+                a.sort = Some(plan(Roots { docs: h("Documents"), images: h("Pictures"), videos: h("Videos"), music: h("Music") }, files, &seen));
+                s.panel(&format!("{mode}-grand"), &mut a, Panel::Sort, None);
+                a.sort_open = Some(None);
+                a.sort_sel = [10, 11].into();
+                s.panel(&format!("{mode}-grand-coche"), &mut a, Panel::Sort, None);
+                a.sort_pick = true;
+                s.panel(&format!("{mode}-grand-choix"), &mut a, Panel::Sort, None);
+                (a.sort, a.sort_open, a.sort_pick) = (None, None, false);
+                a.sort_sel.clear();
+            }
             (a.tidy, a.tidy_said) = (Some(State::default()), "52 fichiers rangés".into());
             s.panel(&format!("{mode}-menage-fini"), &mut a, Panel::Tidy, None);
             a.cfg.shelf = ["C:\\Users\\Moi\\Pictures\\Affiche du tournoi.png", "C:\\Users\\Moi\\Documents\\Devis.pdf"].map(String::from).to_vec();

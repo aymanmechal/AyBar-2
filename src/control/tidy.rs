@@ -84,6 +84,53 @@ impl Core {
         self.tidy_act(Act::TidyGo);
         self.save();
     }
+    // ---------- grand rangement ----------
+    pub(super) fn sort_look(&mut self) {
+        let a = &mut self.a;
+        (a.sort, a.sort_open, a.sort_edit, a.sort_pick) = (None, None, None, false);
+        a.sort_sel.clear();
+        worker::sort(&self.work, self.kept());
+    }
+    /// Nom tapé pour un dossier à créer.
+    pub(super) fn sort_named(&mut self) {
+        let a = &mut self.a;
+        if let (Some(d), Some(p)) = (a.sort_edit.take(), &mut a.sort) { p.rename(d, &a.sort_name.text); a.sort_open = None; }
+        a.focus = None;
+    }
+    pub(super) fn sort_act(&mut self, act: Act, from: i32, bar: usize) {
+        if self.a.sort_edit.is_some() && !matches!(act, Act::SortName(_)) { self.sort_named(); }
+        let a = &mut self.a;
+        let Some(p) = &mut a.sort else { return };
+        match act {
+            Act::SortOn(d) => if let Some(d) = p.dirs.get_mut(d) { d.on = !d.on; },
+            Act::SortOpen(d) => a.sort_open = if a.sort_open == Some(d) { None } else { Some(d) },
+            Act::SortName(d) => if let Some(x) = p.dirs.get(d).filter(|x| x.new) {
+                a.sort_name.set(&x.path.file_name().unwrap_or_default().to_string_lossy());
+                a.sort_name.all();
+                (a.sort_edit, a.focus) = (Some(d), Some(Field::SortName));
+            },
+            Act::SortTick(i) => if !a.sort_sel.remove(&i) { a.sort_sel.insert(i); },
+            Act::SortTickAll(d) => { let l = p.of(d); if l.iter().all(|i| a.sort_sel.contains(i)) { for i in l { a.sort_sel.remove(&i); } } else { a.sort_sel.extend(l); } }
+            Act::SortPick(on) => a.sort_pick = on && !a.sort_sel.is_empty(),
+            Act::SortTo(d) => { for i in std::mem::take(&mut a.sort_sel) { p.put(i, d.clone()); } a.sort_pick = false; }
+            Act::SortNew => {
+                let l: Vec<usize> = std::mem::take(&mut a.sort_sel).into_iter().collect();
+                a.sort_pick = false;
+                let Some(d) = l.first().and_then(|i| p.fresh(*i)) else { return };
+                let to = p.dirs[d].path.clone();
+                for i in &l[1..] { p.put(*i, Some(to.clone())); }
+                self.sort_act(Act::SortName(d), from, bar);
+            }
+            Act::SortGo => {
+                let l = p.moves();
+                if l.is_empty() || std::mem::replace(&mut a.tidy_busy, true) { return; }
+                let keep = self.kept();
+                self.open(Panel::Tidy, from, bar);
+                worker::tidy(&self.work, keep, move |_| match tidy::arrange(l) { (n, 0) => format!("{n} fichier{} rangé{}", if n > 1 { "s" } else { "" }, if n > 1 { "s" } else { "" }), (n, k) => format!("{n} rangés, {k} laissés : ouverts ailleurs") });
+            }
+            _ => {}
+        }
+    }
     // ---------- gros fichiers ----------
     pub(super) fn big_look(&mut self) { (self.a.big, self.a.big_ask, self.a.big_out) = (None, None, 0.); worker::big(&self.work, self.kept()); }
     pub(super) fn big_act(&mut self, act: Act) {

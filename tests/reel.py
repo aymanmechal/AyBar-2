@@ -508,6 +508,12 @@ big = HOME_ / 'Videos' / 'aybar-gros.mkv'; old(big, days=200); open(big, 'r+b').
 k = ctypes.WinDLL('kernel32'); k.CreateFileW.restype = ctypes.c_void_p; h = ctypes.c_void_p(k.CreateFileW(str(big), 0x100, 7, None, 3, 0, None)); n = int((time.time() - 200 * 86400 + 11644473600) * 1e7); ft = (ctypes.c_uint32 * 2)(n & 0xffffffff, n >> 32); k.SetFileTime(h, ctypes.byref(ft), ctypes.byref(ft), ctypes.byref(ft)); k.CloseHandle(h)
 click(zone('Open(Tidy)', 'barre')); go('Open(Big)'); check('gros fichiers : trouvé', until(lambda: zone('BigAsk(0)', 'panneau'), 20) and not zone('BigAsk(1)', 'panneau')); go('BigAsk(0)'); check('gros fichiers : demande avant', until(lambda: zone('BigBin(0)', 'panneau'), 4) and big.exists()); shot('119-gros')
 go('BigBin(0)'); check('gros fichiers : à la corbeille', until(lambda: not big.exists(), 10)); time.sleep(1); shot('120-gros-parti'); close()
+# grand rangement : un plan, changé à la main, appliqué, annulé
+DOC, IMG = HOME_ / 'Documents', HOME_ / 'Pictures'; old(DOC / 'Facture aybar.pdf'); old(DOC / 'CV aybar.pdf'); old(IMG / 'aybar-mystere.png')
+click(zone('Open(Tidy)', 'barre')); go('Open(Sort)'); check('grand rangement : plan', until(lambda: zone('SortGo', 'panneau'), 30) and (DOC / 'Facture aybar.pdf').exists()); time.sleep(0.6); shot('126-grand-plan')
+go('SortOpen(None)'); go('SortTick('); shot('127-grand-coche'); go('SortPick(true)'); time.sleep(0.6); shot('128-grand-choix'); go('SortNew'); time.sleep(0.4); text('Mes trouvailles'); key(13); time.sleep(0.6); shot('129-grand-nomme')
+go('SortGo'); check('grand rangement : appliqué', until(lambda: list(DOC.rglob('Factures/Facture aybar.pdf')) and list(DOC.rglob('Stage et emploi/CV aybar.pdf')) and [d for r_ in (DOC, IMG) for d in r_.glob('Mes trouvailles/*')], 20), [str(x) for x in DOC.rglob('*aybar*')]); until(lambda: zone('TidyBack', 'panneau'), 15); time.sleep(3); shot('130-grand-fait')
+go('TidyBack'); check('grand rangement : tout remis', until(lambda: all(f.exists() for f in (DOC / 'Facture aybar.pdf', DOC / 'CV aybar.pdf', IMG / 'aybar-mystere.png')) and not (DOC / 'Factures').exists(), 15)); time.sleep(2); close()
 # rangement tout seul : personne devant le PC, puis retour
 old(HOME_ / 'Downloads' / 'aybar-seul.pdf'); click(zone('Open(Tidy)', 'barre')); go('TidyAuto'); close(); u.SetCursorPos(600, 300)
 check('rangement tout seul', until(lambda: (TRI / 'aybar-seul.pdf').exists() and conf()['tidy_at'] > 0, 30)); time.sleep(4); move(620, 320); time.sleep(1.5); shot('121-rangement-seul')

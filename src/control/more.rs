@@ -217,6 +217,7 @@ impl Core {
             Panel::Notes => self.all_my_notes(),
             Panel::Tidy => self.tidy_look(),
             Panel::Big => self.big_look(),
+            Panel::Sort => self.sort_look(),
             Panel::Bluetooth => crate::sys::worker::bluetooth(&self.work, None),
             Panel::Welcome => self.note(self.all_notes()),
             Panel::Lueur => { self.a.glow = None; self.more.glow_at = Instant::now(); if !self.a.lueur.installed { crate::sys::worker::glow_look(&self.work); } }
@@ -524,6 +525,7 @@ impl Core {
             a @ (Act::TidyGo | Act::TidyAll | Act::TidyBack | Act::TidyClean | Act::TidyKind(_) | Act::TidyLine(_) | Act::TidyBin) => self.tidy_act(a),
             a @ (Act::ShelfItem(_) | Act::ShelfDel(_) | Act::ShelfAll | Act::ShelfClear) => self.shelf_act(a),
             a @ (Act::TidyAuto | Act::BigShow(_) | Act::BigAsk(_) | Act::BigBin(_)) => self.big_act(a),
+            a @ (Act::SortOn(_) | Act::SortOpen(_) | Act::SortName(_) | Act::SortTick(_) | Act::SortTickAll(_) | Act::SortPick(_) | Act::SortTo(_) | Act::SortNew | Act::SortGo) => self.sort_act(a, from, bar),
             Act::ReadText => self.read_text(),
             a @ (Act::SpaceNew | Act::SpaceAgain | Act::SpaceDel(_)) => self.space_act(a, from, bar),
             a @ (Act::GlowGet | Act::GlowNo | Act::GlowFull) => self.glow_act(a),

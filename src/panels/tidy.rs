@@ -30,7 +30,7 @@ pub fn tidy(ui: &mut Ui, a: &App, c: R) -> f32 {
     y = if n > 0 { top(ui, y, &format!("{n} fichier{} à ranger", plural(n)), if a.tidy_busy { "En cours…" } else { "Déplacés, jamais supprimés" }, Some(("Ranger", Kind::Soft, Act::TidyGo))) }
         else { top(ui, y, "Tout est rangé", if s.last > 0 { "Le dernier rangement peut s'annuler" } else { "Téléchargements, bureau et captures" }, None) };
     if !s.found.is_empty() {
-        let b = r(c.x, y, c.w, (s.found.len() as f32).min(2.6) * ROW);
+        let b = r(c.x, y, c.w, (s.found.len() as f32).min(2.4) * ROW);
         ui.card(b);
         ui.scroll("tidyk", b, s.found.len() as f32 * ROW, |ui, y0| for (i, (id, n)) in s.found.iter().enumerate() {
             let k = r(b.x, y0 + i as f32 * ROW, b.w, ROW);
@@ -50,7 +50,7 @@ pub fn tidy(ui: &mut Ui, a: &App, c: R) -> f32 {
     y = if ids.is_empty() { top(ui, y, "Rien à nettoyer", "Coche une ligne, ou reviens plus tard", None) }
         else { top(ui, y, &size(sum), if bin { "Avec la corbeille, pour de bon" } else { "Les apps recréent ces fichiers" }, Some(("Nettoyer", Kind::Soft, Act::TidyClean))) };
     if !s.junk.is_empty() {
-        let b = r(c.x, y, c.w, (s.junk.len() as f32).min(2.6) * ROW);
+        let b = r(c.x, y, c.w, (s.junk.len() as f32).min(2.4) * ROW);
         ui.card(b);
         ui.scroll("tidyj", b, s.junk.len() as f32 * ROW, |ui, y0| for (i, j) in s.junk.iter().enumerate() {
             let k = r(b.x, y0 + i as f32 * ROW, b.w, ROW);
@@ -63,16 +63,18 @@ pub fn tidy(ui: &mut Ui, a: &App, c: R) -> f32 {
         });
         y = b.bottom() + S2;
     }
-    let b = r(c.x, y, c.w, 98.);
+    let b = r(c.x, y, c.w, 140.);
     ui.card(b);
     let k = ui.setting(r(b.x, b.y, b.w, 54.), "Ranger tout seul", "Une fois par semaine, quand tu n'es pas là", 40.);
     ui.toggle(k.right(), k.cy(), a.cfg.tidy_auto, "tidyauto", Act::TidyAuto);
     ui.filet(b.x + S4, b.y + 54., b.w - 2. * S4);
-    let k = r(b.x + 2., b.y + 55., b.w - 4., 42.);
-    ui.row_bg(key("tidybig", 0), k, false);
-    ui.text("Gros fichiers oubliés", r(b.x + S4, k.y, 240., k.h), Font::Strong, 14., t.ink);
-    ui.c.icon(ic::CARET_RIGHT, k.right() - 24., k.cy(), 15., t.muted);
-    ui.hit(k, Act::Open(Panel::Big));
+    for (i, (l, p)) in [("Grand rangement", Panel::Sort), ("Gros fichiers oubliés", Panel::Big)].into_iter().enumerate() {
+        let k = r(b.x + 2., b.y + 55. + i as f32 * 42., b.w - 4., 42.);
+        ui.row_bg(key("tidymore", i), k, false);
+        ui.text(l, r(b.x + S4, k.y, 240., k.h), Font::Strong, 14., t.ink);
+        ui.c.icon(ic::CARET_RIGHT, k.right() - 24., k.cy(), 15., t.muted);
+        ui.hit(k, Act::Open(p));
+    }
     y = b.bottom() + S2;
     ui.text(if said { &a.tidy_said } else { "Dossiers du bureau et raccourcis : jamais touchés." }, r(c.x + 2., y, c.w - 4., 20.), if said { Font::Strong } else { Font::Text }, 12.5, if said { t.mint } else { t.muted });
     y + 20. + P - 4.

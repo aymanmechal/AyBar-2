@@ -74,6 +74,7 @@ Au premier lancement sans AyBar 1, et par Réglages → Tuiles → « Refaire ma
 
 - **Tout faire** : ranger, puis nettoyer. Depuis un raccourci ou le clic droit, la corbeille n'est jamais vidée.
 - **Tout seul** (`tidy_auto`, éteint d'office) : une fois par semaine, après un quart d'heure sans souris ni clavier, hors jeu. Ranger seulement, jamais nettoyer. Le résultat s'affiche au retour.
+- **Grand rangement** (`src/core/sort.rs`, `src/sys/sort.rs`, `src/panels/sort.rs`) : un plan à changer, puis à appliquer. Sans IA et sans rien envoyer, par choix : seuls les noms comptent, aucun fichier n'est ouvert pour décider. Un fichier va vers le dossier dont le nom ou les fichiers lui ressemblent, sinon vers un thème (`THEMES`), sinon vers son année. Dans le doute, il reste en place. Jeux, programmes, code et nuage sont passés. Même journal que Ranger.
 - **Gros fichiers oubliés** (`src/sys/big.rs`) : 100 Mo ou plus, rien de modifié depuis 90 jours, dans les dossiers du compte. La date d'ouverture ne compte pas : un antivirus les ouvre tous. Les dossiers de code et du nuage sont passés : effacer une photo d'iCloud ici l'effacerait aussi du téléphone. Corbeille en deux clics, un fichier à la fois.
 
 ## Texte à l'écran

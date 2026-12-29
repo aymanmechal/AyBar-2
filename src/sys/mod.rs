@@ -31,6 +31,7 @@ pub mod secret;
 pub mod setup;
 pub mod shelf;
 pub mod shell;
+pub mod sort;
 pub mod speed;
 pub mod spotify;
 pub mod stats;

@@ -17,7 +17,7 @@ pub enum Msg {
     /// Nouveau volume de ce qui joue ; `None` : lecteur introuvable, et le changement demandé.
     MediaVol(Option<f32>, f32),
     /// Ménage relu, et ce qui vient d'être fait.
-    Tidy(crate::core::tidy::State, String), Big(Vec<crate::core::tidy::Big>), Binned(String, bool), Read(Result<String, String>),
+    Tidy(crate::core::tidy::State, String), Big(Vec<crate::core::tidy::Big>), Binned(String, bool), Sort(Option<crate::core::sort::Plan>), Read(Result<String, String>),
     Light(crate::core::light::State), /// Jeu en plein écran reconnu : sa fenêtre.
     Game(isize),
     Arranged(Vec<crate::core::config::Pin>, crate::core::setup::Has),
@@ -94,6 +94,7 @@ pub fn glow_get(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Gl
 pub fn place(l: Vec<(isize, crate::core::places::Place, bool)>) { thread(move || for (h, p, new) in l { super::places::apply(h, &p, new); }); }
 /// Alléger ce PC : fait un changement s'il y en a un, puis relit tout.
 pub fn light(w: &Work, f: impl FnOnce() + Send + 'static) { let o = w.out.clone(); thread(move || { f(); o.send(Msg::Light(super::light::read())); }); }
+pub fn sort(w: &Work, keep: Vec<String>) { let o = w.out.clone(); thread(move || o.send(Msg::Sort(Some(super::sort::look(&keep).unwrap_or_default())))); }
 pub fn big(w: &Work, keep: Vec<String>) { let o = w.out.clone(); thread(move || o.send(Msg::Big(super::big::list(&keep)))); }
 pub fn bin(w: &Work, p: String) { let o = w.out.clone(); thread(move || { let ok = super::big::bin(&p); o.send(Msg::Binned(p, ok)); }); }
 /// Une seule zone à la fois.

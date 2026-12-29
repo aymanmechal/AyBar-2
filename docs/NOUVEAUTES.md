@@ -1,5 +1,11 @@
 # AyBar 2
 
+## 2.0.0-alpha.19 · 29 décembre 2026
+
+- Grand rangement, dans Ménage : AyBar regarde ce qui traîne dans Documents, Images, Vidéos et Musique, et propose un dossier à chaque fichier. Il reprend tes dossiers, ou en propose de nouveaux que tu peux renommer.
+- Ce qu'il ne sait pas ranger s'affiche avec son aperçu : coche plusieurs fichiers, choisis leur dossier. Rien ne bouge avant « Appliquer », et tout peut revenir en place.
+- Étagère : les images, les vidéos et les PDF ont leur aperçu.
+
 ## 2.0.0-alpha.18 · 29 décembre 2026
 
 - Ménage : range tes téléchargements, les fichiers du bureau et tes captures en un clic. Rien n'est supprimé ni remplacé, et tout se remet en place d'un clic. Les dossiers du bureau et les raccourcis ne bougent jamais.

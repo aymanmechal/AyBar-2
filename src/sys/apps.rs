@@ -115,11 +115,17 @@ pub fn pixels(p: &str, s: i32) -> Option<(u32, u32, Vec<u8>)> {
         let game = p.to_lowercase().ends_with(".url").then(|| super::setup::url_file(p)).flatten().map(|u| u.1).filter(|i| i.to_lowercase().ends_with(".exe") && std::path::Path::new(i).exists());
         let src = if let Some(g) = game { g } else if p.to_lowercase().ends_with(".lnk") { target(p).filter(|t| std::path::Path::new(t).exists()).unwrap_or(p.into()) } else { p.into() };
         let it: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(&src), None).ok()?;
-        let bmp = it.GetImage(SIZE { cx: s, cy: s }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
-        let r = bitmap(bmp);
-        let _ = DeleteObject(bmp.into());
-        r.map(|i| shrink(i, s as u32))
+        // image, vidéo ou PDF : son aperçu, coupé en carré
+        let seen = p.contains(':') && matches!(crate::core::tidy::kind(p), Some("images" | "captures" | "videos")) || p.to_lowercase().ends_with(".pdf");
+        let of = |f| { let bmp = it.GetImage(SIZE { cx: s, cy: s }, f).ok()?; let r = bitmap(bmp); let _ = DeleteObject(bmp.into()); r };
+        let view = seen.then(|| of(SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK)).flatten().map(square);
+        view.or_else(|| of(SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)).map(|i| shrink(i, s as u32))
     }
+}
+fn square((w, h, px): (u32, u32, Vec<u8>)) -> (u32, u32, Vec<u8>) {
+    let s = w.min(h);
+    let (x, y) = ((w - s) / 2, (h - s) / 2);
+    (s, s, (y..y + s).flat_map(|y| { let a = ((y * w + x) * 4) as usize; &px[a..a + (s * 4) as usize] }).copied().collect())
 }
 /// Windows donne souvent 256 × 256.
 fn shrink((w, h, px): (u32, u32, Vec<u8>), s: u32) -> (u32, u32, Vec<u8>) {

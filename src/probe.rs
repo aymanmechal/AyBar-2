@@ -1,6 +1,6 @@
 //! `aybar --lire` : ce que lit chaque module, dans la console. Aucune fenêtre, aucun réglage changé.
 use crate::core::{config, deck};
-use crate::sys::{big, tidy, self, *};
+use crate::sys::{big, sort, tidy, self, *};
 use ::windows::Win32::System::Com::*;
 fn p2(o: &mut String, k: &str, v: String) { *o += &format!("{k:<12} {v}\n"); }
 pub fn run() -> String {
@@ -92,5 +92,10 @@ pub fn run() -> String {
     let l = big::list(&[]);
     o += &format!("gros         {} en {:?}\n", l.len(), t.elapsed());
     for b in l { o += &format!("gros         {} {} j {}\n", crate::app::size(b.size), b.days, b.path); }
+    let t = std::time::Instant::now();
+    if let Some(p) = sort::look(&[]) {
+        o += &format!("grand        {} en vrac, {} dossiers, {:?}\n", p.items.len(), p.have.len(), t.elapsed());
+        for i in &p.items { o += &format!("grand        {} -> {}\n", i.path.display(), i.to.map_or("?".into(), |d| p.short(&p.dirs[d].path))); }
+    }
     o
 }
