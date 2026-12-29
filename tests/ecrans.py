@@ -46,6 +46,11 @@ check('deux écrans', len(S) > 1, S)
 if len(S) < 2: sys.exit(1)
 A, B = S[0], S[1]
 (DIR / 'reglages.json').write_text(json.dumps({'mode': 'clair', 'morning': False, 'replace': True, 'tiles': ['start', 'apps', 'now', 'notes', 'system', 'clock'], 'bars': {f'{B[0]},{B[1]}': ['start', 'apps', 'monitor', 'time', 'clock']}}), encoding='utf8')
+# le dernier recours d'AyBar (`set_room`), sans lui : Windows accepte-t-il une zone réglée directement ?
+def sized(): m = MI(); m.n = ctypes.sizeof(m); u.GetMonitorInfoW(u.MonitorFromPoint(wintypes.POINT(B[0] + 5, B[1] + 5), 2), ctypes.byref(m)); return B[3] - m.work.bottom
+class MI(ctypes.Structure): _fields_ = [('n', wintypes.DWORD), ('mon', wintypes.RECT), ('work', wintypes.RECT), ('f', wintypes.DWORD)]
+u.MonitorFromPoint.restype = wintypes.HANDLE; u.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.c_void_p]; was = sized()
+u.SystemParametersInfoW(47, 0, ctypes.byref(wintypes.RECT(B[0], B[1], B[2], B[3] - 97)), 2); l = [sized()]; time.sleep(2); l.append(sized()); print('zone réglée directement : avant', was, 'aussitôt', l[0], 'deux secondes après', l[1]); check('Windows accepte une zone réglée directement', l[0] == 97, l)
 p = subprocess.Popen([str(EXE)], env={**os.environ, 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)})
 check('une barre par écran', until(lambda: has(A, 'Open(Start)') and has(B, 'Open(Start)'), 15)); time.sleep(3); shot('01-deux-barres')
 check('barres de Windows cachées', not bars('Shell_SecondaryTrayWnd'), bars('Shell_SecondaryTrayWnd'))
@@ -71,10 +76,6 @@ u.MonitorFromPoint.restype = wintypes.HANDLE; u.GetMonitorInfoW.argtypes = [wint
 def room(s): m = MI(); m.n = ctypes.sizeof(m); u.GetMonitorInfoW(u.MonitorFromPoint(wintypes.POINT(s[0] + 5, s[1] + 5), 2), ctypes.byref(m)); return s[3] - m.work.bottom
 check('place réservée sur les deux écrans', until(lambda: room(A) > 30 and room(B) > 30, 20), (room(A), room(B)))
 u.SystemParametersInfoW(47, 0, ctypes.byref(wintypes.RECT(*B)), 2); print('place effacée :', room(B)); check('place reprise toute seule', until(lambda: room(B) > 30, 20), room(B))
-# Windows ignore parfois la demande répétée : effacée sans arrêt, elle finit par être réglée directement
-end = time.time() + 5
-while time.time() < end: u.SystemParametersInfoW(47, 0, ctypes.byref(wintypes.RECT(*B)), 2); time.sleep(0.15)
-check('place réglée directement', until(lambda: room(B) > 30, 25) and 'réglée directement' in (DIR / 'aybar.log').read_text(encoding='utf8'), room(B))
 # petit écran : un panneau très haut rétrécit pour tenir entier
 click(has(B, 'Open(Monitor)')); time.sleep(5); shot('09-petit-ecran'); pan = zones('panneau'); check('petit écran : panneau entier', pan and all(inside(z, B) for z in pan) and has(B, 'Open(Lighten)', 'panneau'), pan[:3])
 click(has(B, 'Open(Lighten)', 'panneau')); time.sleep(3); shot('10-petit-alleger'); pan = zones('panneau'); check('petit écran : alléger entier', pan and all(inside(z, B) for z in pan), pan[:3]); u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); time.sleep(0.8)

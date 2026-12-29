@@ -4,6 +4,7 @@
 
 - Épingler un panneau : passe la souris dessus, clique sur la punaise au coin, et il reste ouvert. Glisse son titre pour le déplacer. Un second clic sur la punaise le rend normal.
 - Tes panneaux épinglés reviennent à leur place au prochain lancement.
+- La barre ne bouge plus sous ta souris quand une annonce arrive.
 - Deux écrans : une fenêtre agrandie ne passe plus derrière la barre du second écran.
 - Bilan et temps d'écran : les apps du Microsoft Store ont leur vrai nom.
 

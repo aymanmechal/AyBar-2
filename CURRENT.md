@@ -35,8 +35,8 @@ Un point raté : note ici l'action faite et ce que tu as vu.
   derrière. Windows ignorait la demande répétée. Depuis l'alpha.22, la zone est réglée directement après deux demandes (`set_room`).
   À surveiller dans le journal : « place perdue … réglée directement ».
 - Clics perdus au hasard dans les essais (réglages, Démarrer) : le fichier `AYBAR_ZONES` restait périmé si l'essai le lisait
-  pendant son remplacement. Corrigé dans l'alpha.20. Une annonce qui se termine ne bouge plus la barre sous la souris ; une annonce
-  qui arrive pendant un clic le peut encore.
+  pendant son remplacement. Corrigé dans l'alpha.20. Une annonce qui se termine ne bouge plus la barre sous la souris ,
+  et une annonce qui arrive attend la fin du geste (`still`).
 - La branche `r11` n'existe que sur le PC d'Ayman, avec un commit absent de `main` (`5496c05`, essai de l'alpha.11).
   À garder tant qu'il n'a pas dit si elle sert encore.
 

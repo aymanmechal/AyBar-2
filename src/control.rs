@@ -31,7 +31,8 @@ pub struct Core {
     pub parked: Vec<Pop>, pub tip: Option<Tip>,
     work: Work, hub: HWND, t0: Instant, next: Instant, wins_at: Option<Instant>, screens_at: Option<Instant>, sig: String, watch: Watch,
     /// Souris au bord d'un plein écran : prochain regard, position, regards sans bouger.
-    edge: Option<(Instant, i32, i32, u8)>, hover: Option<Hover>, tip_out: Option<Instant>, press: Option<(isize, Act, f32)>, press_y: f32, grab: Option<(Sl, R)>, /// Sélection en cours dans une note.
+    edge: Option<(Instant, i32, i32, u8)>, /// Dernier mouvement de la souris sur une barre.
+    moved_at: Instant, hover: Option<Hover>, tip_out: Option<Instant>, press: Option<(isize, Act, f32)>, press_y: f32, grab: Option<(Sl, R)>, /// Sélection en cours dans une note.
     text: Option<R>, /// Feuille de dessin, pendant un trait.
     brush: Option<R>, left: Option<Instant>,
     timer_end: Option<Instant>, ringing: Instant, ring_at: Option<Instant>, save_at: Option<Instant>, ai_at: Instant, wx_at: Instant, wall_at: Instant, wall_seen: Option<std::time::SystemTime>, update_at: Instant,
@@ -91,7 +92,7 @@ impl Core {
         let now = Instant::now();
         let mut c = Core {
             a, g: Gfx::new()?, bars: vec![], pop: None, parked: vec![], carry: None, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
-            edge: None, hover: None, tip_out: None, press: None, press_y: 0., grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), placing: vec![], extra: Default::default(), fun: evening::Fun::new(), hot: false, map: None, every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false, settled: false,
+            edge: None, moved_at: now, hover: None, tip_out: None, press: None, press_y: 0., grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), placing: vec![], extra: Default::default(), fun: evening::Fun::new(), hot: false, map: None, every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false, settled: false,
         };
         if !todos_file().exists() { c.save(); }
         if !more::alarms_file().exists() { config::write(&more::alarms_file(), &c.a.alarms); }
@@ -282,6 +283,8 @@ impl Core {
             if l <= 0. && self.a.timer.focus > 0 { self.next_focus(); }
             else if l <= 0. && !self.a.timer.up { self.timer_end = None; self.a.timer = Default::default(); self.a.cfg.run = None; self.save(); self.ring("Minuteur terminé".into()); }
         }
+        // la souris ne bouge plus : ce qui attendait peut se montrer
+        if self.a.still.is_some() && self.moved_at.elapsed() > Duration::from_millis(1500) { self.a.still = None; self.dirty(); }
         // jamais sous la souris : la barre se resserre, et le bouton visé file à côté
         if self.a.notice.as_ref().is_some_and(|n| n.2 <= self.a.clock) && self.bars.iter().all(|b| b.v.mouse.is_none()) { self.a.notice = None; }
         let n = self.a.now;
@@ -470,6 +473,7 @@ impl Core {
             Ev::Leave(h) => {
                 if let Some(v) = self.view(h) { v.mouse = None; v.dirty = true; }
                 self.left = Some(Instant::now());
+                self.a.still = None;
                 // la souris est déjà sur l'autre (barre ou panneau) : sa bulle reste
                 let bar = self.bars.iter().any(|b| b.v.h.0 as isize == h);
                 if self.hover.as_ref().is_some_and(|x| x.y.is_some() == bar) { return true; }
@@ -523,6 +527,8 @@ impl Core {
             if self.pop.as_ref().is_some_and(|p| p.v.h.0 as isize == h && !p.closing) { self.panel_hover(h, hit.filter(|_| !down)); } else { self.tip_out = None; }
             return;
         };
+        if self.a.still.is_none() { self.a.still = Some(self.a.banner()); }
+        self.moved_at = Instant::now();
         if self.bars[i].away { self.bars[i].away = false; }
         if down {
             if let Some((_, act, x0)) = &self.press {
@@ -571,6 +577,7 @@ impl Core {
     }
     fn up(&mut self, h: isize, b: u8, x: f32, y: f32) {
         self.unpark(h);
+        self.a.still = None;
         let Some(v) = self.view(h) else { return };
         let p = (x / v.scale, y / v.scale);
         (v.down, v.dirty) = (false, true);

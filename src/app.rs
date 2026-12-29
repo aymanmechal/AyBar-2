@@ -223,7 +223,8 @@ pub struct App {
     pub speed_got: [f64; 3], pub speeds: Vec<crate::sys::speed::Test>,
     pub undo: Option<Removed>, /// AyBar range les apps du PC.
     pub arranging: bool, /// Avis passager : titre, détail, jusqu'à quand.
-    pub notice: Option<(String, String, f32)>,
+    pub notice: Option<(String, String, f32)>, /// Message montré quand la souris a commencé à bouger sur la barre : gardé jusqu'au clic.
+    pub still: Option<Option<Banner>>,
     pub net: Net, pub battery: Option<(u8, bool)>,
     pub stats: Stats,
     pub media: Option<Media>, pub art: Option<Rc<Img>>, /// Couleur de la pochette.
@@ -309,7 +310,7 @@ impl App {
     pub fn new(cfg: Config) -> App {
         App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
-            audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, tint: None, weather: None, accounts: vec![], clips: None,
+            audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, still: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, tint: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, indexing: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
             relaying: false, preview: false, tile_drag: None, place_sel: None, script: None, pop_at: (0, 0), media_vol: (0., -1.), glow: None, glow_busy: false, glow_rival: None, glow_new: false, plan_opt: (0, 10, false), drag_on: None, todo_pick: None, todo_edit: None, awake_until: 0, clock_tab: 0, laps: vec![], form: Form { min: 480, repeat: crate::core::alarm::Repeat::Once, edit: None }, unread: HashMap::new(), held: None, lift: None, editing: false, every_busy: false, light: None, cut_now: vec![], tidy: None, tidy_busy: false, tidy_bin: false, tidy_said: String::new(), sort: None, sort_open: None, sort_edit: None, sort_name: Edit::default(), sort_sel: Default::default(), sort_pick: false, big: None, big_ask: None, big_out: 0., focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, arranging: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", ids: crate::core::ids::ids(), own_app: false, twitch: Default::default(), serie: Default::default(), series: None, week: 0, copied: false, streaming: false, voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
@@ -394,13 +395,15 @@ impl App {
         if self.glow.is_some_and(|g| self.clock < g.1) { return Some(Banner::Glow); }
         self.soon().map(|_| Banner::Next)
     }
+    fn has(&self, b: Banner) -> bool { match b { Banner::Ring => self.ring.is_some(), Banner::Undo => self.undo.is_some(), Banner::Notice => self.notice.is_some(), Banner::Glow => self.glow.is_some(), Banner::Next => self.soon().is_some() } }
     /// Événement de l'agenda dans moins de 30 minutes, ou qui vient de commencer.
     pub fn soon(&self) -> Option<(&str, i64)> {
         self.cal.events.iter().filter(|e| e.day == self.now.day && !self.cfg.event(e.key()).1).filter_map(|e| Some((e.title.as_str(), e.min? as i64 - self.now.min as i64))).filter(|x| (-5..=30).contains(&x.1)).min_by_key(|x| x.1)
     }
     /// Tuile qui montre le message : la sonnerie sur le minuteur, le reste sur les tâches. Aucune des trois : une tuile de passage.
     pub fn host(&self, tiles: &[String]) -> Option<(Banner, &'static str)> {
-        let b = self.banner()?;
+        // la souris va cliquer : une annonce qui arrive attend, sinon le bouton visé glisse à côté
+        let b = match self.still { Some(old) => old.filter(|b| self.has(*b)), None => self.banner() }?;
         let l = if b == Banner::Ring { ["timer", "todos", "media"] } else { ["todos", "timer", "media"] };
         Some((b, l.into_iter().find(|x| tiles.iter().any(|t| t == x)).unwrap_or("now")))
     }
