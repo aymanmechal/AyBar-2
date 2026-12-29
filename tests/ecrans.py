@@ -100,7 +100,7 @@ u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); check('réglages fermés
 box = lambda h: (lambda r: (u.GetWindowRect(h, ctypes.byref(r)), (r.left, r.top, r.right - r.left, r.bottom - r.top))[1])(wintypes.RECT())
 def paint(): subprocess.Popen(['mspaint.exe']); time.sleep(5); return u.GetForegroundWindow()
 h = paint(); u.ShowWindow(h, 9); u.SetWindowPos(h, 0, B[0] + 80, B[1] + 70, 760, 520, 4); time.sleep(1.5); want = box(h)
-until(lambda: not has(B, 'NoticeOff'), 25); time.sleep(0.8)  # un avis qui arrive ou part décale les tuiles
+u.SetCursorPos((B[0] + B[2]) // 2, B[1] + 200); until(lambda: not has(B, 'NoticeOff'), 25); time.sleep(0.8)  # un avis qui arrive ou part décale les tuiles
 z = next((z for z in on(B) if z[0].startswith('App(') and 'paint' in z[0].lower()), None); print('case :', z); u.SetCursorPos(z[1], z[2]); time.sleep(0.3); u.mouse_event(8, 0, 0, 0, 0); u.mouse_event(16, 0, 0, 0, 0); time.sleep(1); shot('12-menu-app')
 click(until(lambda: next((z for z in zones('panneau') if z[0].startswith('PlaceKeep(')), None), 5)); time.sleep(1); pl = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['places']; check('place retenue', until(lambda: len(pl()) == 1 and pl()[0]['screen'] == [B[0], B[1]], 5), pl())
 subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], capture_output=True); time.sleep(2); h = paint(); check('rouverte à sa place', until(lambda: all(abs(a - b) < 4 for a, b in zip(box(h), want)), 5), (want, box(h))); shot('13-a-sa-place')

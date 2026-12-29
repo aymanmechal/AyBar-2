@@ -274,6 +274,8 @@ impl Core {
             if l <= 0. && self.a.timer.focus > 0 { self.next_focus(); }
             else if l <= 0. && !self.a.timer.up { self.timer_end = None; self.a.timer = Default::default(); self.a.cfg.run = None; self.save(); self.ring("Minuteur terminé".into()); }
         }
+        // jamais sous la souris : la barre se resserre, et le bouton visé file à côté
+        if self.a.notice.as_ref().is_some_and(|n| n.2 <= self.a.clock) && self.bars.iter().all(|b| b.v.mouse.is_none()) { self.a.notice = None; }
         let n = self.a.now;
         if let Some(t) = self.a.todos.iter_mut().find(|t| !t.done && !t.rung && t.due == Some(n.day) && t.min.is_some_and(|m| m <= n.min && n.min < m + 5)) { t.rung = true; let s = t.text.clone(); self.ring(s); self.save(); }
         if let Some(m) = &mut self.a.media { if m.playing && m.dur > 0. { m.pos = (m.pos + 1.).min(m.dur); } }

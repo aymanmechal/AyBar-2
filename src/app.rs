@@ -364,7 +364,7 @@ impl App {
     pub fn banner(&self) -> Option<Banner> {
         if self.ring.is_some() { return Some(Banner::Ring); }
         if self.undo.as_ref().is_some_and(|u| self.clock < u.until) { return Some(Banner::Undo); }
-        if self.notice.as_ref().is_some_and(|n| self.clock < n.2) { return Some(Banner::Notice); }
+        if self.notice.is_some() { return Some(Banner::Notice); }
         if self.glow.is_some_and(|g| self.clock < g.1) { return Some(Banner::Glow); }
         self.soon().map(|_| Banner::Next)
     }

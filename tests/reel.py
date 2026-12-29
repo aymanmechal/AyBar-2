@@ -606,6 +606,7 @@ time.sleep(2); [subprocess.run(['taskkill', '/f', '/im', x], capture_output=True
 go('Open(Twitch)', 'barre'); check('Twitch : chaîne en direct', until(lambda: zone('OpenUrl("https://www.twitch.tv/lapote")', 'panneau'), 8), demandes[-4:]); shot('111-twitch'); go('TwitchBell("1")'); check('Twitch : cloche gardée', until(lambda: mine()['twitch'] == ['1'], 4)); close()
 direct_, direct[:] = list(direct), []; go('Open(Twitch)', 'barre'); check('Twitch : plus personne', until(lambda: not zone('OpenUrl(', 'panneau'), 8)); close(); direct[:] = direct_
 go('Open(Twitch)', 'barre'); check('Twitch : prévenu au début', until(lambda: zone('NoticeOff', 'barre'), 8)); close(); shot('112-twitch-alerte')
+move(*zone('Open(Start)', 'barre')); time.sleep(17); check('annonce : la barre ne bouge pas sous la souris', zone('NoticeOff', 'barre')); move(700, 300); check('annonce : elle part avec la souris', until(lambda: not zone('NoticeOff', 'barre'), 4))
 # recherche d'un réglage, puis boutons au clavier
 go('Open(Start)', 'barre'); text('pastilles'); time.sleep(0.8); shot('113-recherche-reglage'); key(13); check('recherche : réglage ouvert', until(lambda: zone('Dc(', 'panneau'), 5), zones()[:5]); time.sleep(0.6)
 key(9); time.sleep(0.3); shot('114-clavier'); key(13); check('clavier : Tab puis Entrée', until(lambda: zone('Open(DiscordSet)', 'panneau'), 5), [z for z in zones() if z[0] == 'panneau'][:5]); close()

@@ -11,6 +11,7 @@
 - Au clavier : Tab passe d'un bouton à l'autre dans un panneau, Entrée appuie dessus.
 - Tes réglages, tâches, réveils et notes sont copiés chaque jour. Un fichier abîmé est repris de la dernière copie.
 - Mise à jour : si une version s'arrête deux fois de suite, AyBar revient tout seul à la précédente.
+- La barre ne bouge plus sous ta souris quand une annonce se termine.
 - Réglages → Tuiles te dit quelles tuiles tu n'as pas ouvertes depuis trois semaines.
 
 ## 2.0.0-alpha.19 · 29 décembre 2026
