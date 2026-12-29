@@ -35,6 +35,33 @@ pub const TILES: [(&str, &str, &str); 18] = [
     ("desktop", "Bureau", "Un clic au bord pour voir le bureau"),
 ];
 
+/// Sépare les trois blocs d'une barre dans sa liste de tuiles : gauche, milieu, droite.
+pub const CUT: &str = "|";
+/// Bloc d'une tuile tant que personne n'a choisi.
+pub fn block_of(t: &str) -> usize { match t { "start" | "apps" => 0, "lueur" | "sound" | "system" | "clock" | "desktop" => 2, _ => 1 } }
+pub fn blocks(l: &[String]) -> [Vec<String>; 3] {
+    let mut b: [Vec<String>; 3] = Default::default();
+    let cut = l.iter().any(|t| t == CUT);
+    let mut at = 0;
+    for t in l { if t == CUT { at = (at + 1).min(2); } else { b[if cut { at } else { block_of(t) }].push(t.clone()); } }
+    b
+}
+fn joined(b: [Vec<String>; 3]) -> Vec<String> { let [mut l, m, r] = b; l.push(CUT.into()); l.extend(m); l.push(CUT.into()); l.extend(r); l }
+/// Avance ou recule d'un cran ; au bout d'un bloc, passe dans le suivant.
+pub fn nudge(l: &mut Vec<String>, id: &str, d: i32) {
+    let mut n = joined(blocks(l));
+    if let Some(p) = n.iter().position(|t| t == id) { let q = p as i32 + d; if q >= 0 && (q as usize) < n.len() { n.swap(p, q as usize); } }
+    *l = n;
+}
+/// Pose une tuile dans un bloc, à la place `at` (au bout si elle dépasse).
+pub fn place(l: &mut Vec<String>, id: &str, block: usize, at: usize) {
+    let mut b = blocks(l);
+    for x in &mut b { x.retain(|t| t != id); }
+    let at = at.min(b[block].len());
+    b[block].insert(at, id.into());
+    *l = joined(b);
+}
+
 /// Tuiles qui existent en grand et en icône seule.
 pub const SIZED: [&str; 8] = ["media", "timer", "todos", "foot", "ai", "monitor", "discord", "time"];
 
@@ -148,7 +175,8 @@ impl Config {
                 if let Some(i) = l.iter().position(|t| t == "system") { l.insert(i, "sound".into()); }
             }
             let mut seen = std::collections::HashSet::new();
-            l.retain(|t| TILES.iter().any(|x| x.0 == t) && seen.insert(t.clone()));
+            let mut cuts = 0;
+            l.retain(|t| if t == CUT { cuts += 1; cuts < 3 } else { TILES.iter().any(|x| x.0 == t) && seen.insert(t.clone()) });
         }
         let d = Config::default();
         if !["auto", "clair", "sombre"].contains(&self.mode.as_str()) { self.mode = d.mode; }
@@ -378,6 +406,22 @@ mod tests {
         c.flip_small((0, 1080), "todos");
         c.flip_small((0, 0), "media");
         assert_eq!((c.small_at((0, 1080)), c.small_at((0, 0)).len()), (&["ai".into()][..], 3));
+    }
+    #[test]
+    fn three_blocks() {
+        let l = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
+        let mut t = l("start apps media ai lueur sound clock");
+        assert_eq!(blocks(&t), [l("start apps"), l("media ai"), l("lueur sound clock")]);
+        nudge(&mut t, "media", -1);
+        assert_eq!(t.join(" "), "start apps media | ai | lueur sound clock");
+        nudge(&mut t, "start", -1);
+        nudge(&mut t, "ai", 1);
+        assert_eq!(t.join(" "), "start apps media | | ai lueur sound clock");
+        place(&mut t, "sound", 1, 9);
+        place(&mut t, "clock", 0, 0);
+        assert_eq!(t.join(" "), "clock start apps media | sound | ai lueur");
+        let c = Config { tiles: l("start | nope media media | | sound"), ..Default::default() }.clean();
+        assert_eq!(c.tiles.join(" "), "start | media | sound");
     }
     #[test]
     fn gauges_per_bar() {

@@ -64,6 +64,30 @@ impl Core {
         l.on
     }
 
+    /// Réglages, liste des tuiles : la ligne glissée prend tout de suite la place de celle qu'elle survole, ou change de bloc.
+    pub(super) fn tile_drag(&mut self, p: (f32, f32)) {
+        let (Some(i), Some(q)) = (self.a.tile_drag, &mut self.pop) else { return };
+        let over = q.v.hits.iter().find(|h| h.r.has(p) && matches!(h.act, Act::TileRow(_) | Act::TileHead(_))).map(|h| (h.act.clone(), h.r));
+        // au bord de la liste : elle défile
+        if let Some(l) = q.v.hits.iter().find(|h| h.act == Act::Scroll(key("tiles", 0))).map(|h| h.r) {
+            let d = if p.1 < l.y + 26. { -9. } else if p.1 > l.bottom() - 26. { 9. } else { 0. };
+            if d != 0. { let s = q.v.m.scroll.entry(key("tiles", 0)).or_default(); s.0 = (s.0 + d).clamp(0., s.1); }
+        }
+        let at = self.tile_at();
+        let id = TILES[i].0;
+        let l = self.a.cfg.edit_tiles(at);
+        let b = config::blocks(l);
+        let find = |id: &str| b.iter().enumerate().find_map(|(g, b)| Some((g, b.iter().position(|t| t == id)?)));
+        let Some(from) = find(id) else { return };
+        let to = match over {
+            Some((Act::TileRow(j), _)) if j != i => match find(TILES[j].0) { Some(t) => t, None => return },
+            // sur un titre : fin du bloc d'avant en montant, début de celui-ci en descendant
+            Some((Act::TileHead(g), _)) => if g > from.0 { (g, 0) } else if g > 0 { (g - 1, usize::MAX) } else { return },
+            _ => return,
+        };
+        config::place(l, id, to.0, to.1);
+        self.save();
+    }
     /// Une fois par minute : Everything est installé (une seule demande) et reste lancé.
     pub(super) fn keep_everything(&mut self, now: Instant) {
         if !self.a.cfg.everything || self.a.every_busy || now < self.every_at { return; }

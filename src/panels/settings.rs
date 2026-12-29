@@ -214,33 +214,58 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
                 y += 36. + S3;
             }
             let own = cur.is_some_and(|s| g.own_bar(s.at));
-            ui.text(if cur.is_some_and(|s| g.stretch && g.light_bar(s.at)) { "Avec une fenêtre agrandie : la barre complète." } else if cur.is_none() || own { "Les flèches changent l'ordre dans la barre." } else { "La même barre que l'écran principal, tant que tu ne changes rien." }, r(c.x + 2., y, c.w - 180., 20.), Font::Text, 13., t.muted);
+            ui.text(if cur.is_some_and(|s| g.stretch && g.light_bar(s.at)) { "Avec une fenêtre agrandie : la barre complète." } else if cur.is_none() || own { "Glisse une ligne pour la changer de place ou de bloc." } else { "La même barre que l'écran principal, tant que tu ne changes rien." }, r(c.x + 2., y, c.w - 180., 20.), Font::Text, 13., t.muted);
             if own { ui.button(r(c.right() - 170., y - 6., 170., 30.), "Comme le principal", None, Kind::Ghost, Act::TileSame); }
             y += 28.;
             let tiles = cur.map_or(&g.tiles, |s| g.tiles_at(s.at));
-            // d'abord les tuiles affichées, dans l'ordre de la barre
-            let mut l: Vec<usize> = tiles.iter().filter_map(|x| TILES.iter().position(|t| t.0 == x)).collect();
-            let shown = l.len();
-            l.extend((0..TILES.len()).filter(|i| !tiles.iter().any(|x| x == TILES[*i].0)));
-            let rh = 52.;
-            let vh = rh * if several { 7.5 } else { 8.5 };
+            // les trois blocs de la barre, puis ce qui est masqué
+            let parts = crate::core::config::blocks(tiles);
+            let find = |id: &String| TILES.iter().position(|t| t.0 == id);
+            let mut l: Vec<(Option<usize>, usize)> = vec![]; // titre (`None`) ou tuile, et son bloc
+            for (g, b) in parts.iter().enumerate() { l.push((None, g)); l.extend(b.iter().filter_map(find).map(|i| (Some(i), g))); }
+            let hidden: Vec<usize> = (0..TILES.len()).filter(|i| !tiles.iter().any(|x| x == TILES[*i].0)).collect();
+            if !hidden.is_empty() { l.push((None, 3)); l.extend(hidden.into_iter().map(|i| (Some(i), 3))); }
+            let first = l.iter().find_map(|x| x.0);
+            let last = l.iter().rev().find(|x| x.1 < 3).and_then(|x| x.0);
+            const ROW: f32 = 50.;
+            const HEAD: f32 = 32.;
+            let vh = if several { 390. } else { 440. };
+            let total: f32 = l.iter().map(|x| if x.0.is_some() { ROW } else { HEAD }).sum();
             ui.card(r(c.x, y, c.w, vh));
-            ui.scroll("tiles", r(c.x, y, c.w, vh), l.len() as f32 * rh, |ui, y0| for (n, i) in l.iter().enumerate() {
-                let b = r(c.x, y0, c.w - 6., 0.);
-                let (id, name, help) = TILES[*i];
-                let k = r(b.x, b.y + n as f32 * rh, b.w, rh);
-                if n > 0 { ui.filet(k.x + S4, k.y, k.w - 2. * S4); }
-                let on = n < shown;
-                let two = on && crate::core::config::SIZED.contains(&id);
-                let e = ui.setting(k, name, help, if two { 156. } else { 122. });
-                let e = r(e.right() - 122., e.y, 122., e.h);
-                if two {
-                    let small = g.small_at(cur.map_or((0, 0), |s| s.at)).iter().any(|t| t == id);
-                    ui.icon_btn(r(e.x - 34., k.cy() - 16., 32., 32.), if small { ic::ARROWS_OUT } else { ic::ARROWS_IN }, if small { "Afficher en grand" } else { "Icône seule" }, Act::SmallAt(*i));
+            ui.scroll("tiles", r(c.x, y, c.w, vh), total, |ui, y0| {
+                let mut dy = 0.;
+                for (tile, g) in &l {
+                    let Some(i) = tile else {
+                        let k = r(c.x, y0 + dy, c.w - 6., HEAD);
+                        ui.c.rect(k, 0., t.sunk.a(0.55));
+                        ui.text(["À gauche", "Au milieu", "À droite", "Masquées"][*g], r(k.x + S4, k.y, 200., k.h), Font::Strong, 12.5, t.muted);
+                        ui.hit(k, if *g < 3 { Act::TileHead(*g) } else { Act::None });
+                        dy += HEAD;
+                        continue;
+                    };
+                    let (id, name, help) = TILES[*i];
+                    // la ligne glisse vers sa place ; la zone sensible y est déjà
+                    let k = r(c.x, y0 + dy, c.w - 6., ROW);
+                    let slide = ui.spring(key(id, 71), dy, 26., 0.) - dy;
+                    let on = *g < 3;
+                    let held = a.tile_drag == Some(*i);
+                    if on { ui.hit(k, Act::TileRow(*i)); }
+                    let k = r(k.x, k.y + slide, k.w, k.h);
+                    let h = ui.ease(key(id, 72), if held { 1. } else { 0. });
+                    if h > 0.01 { ui.c.rect(k.pad(4., 2.), R_CTL, t.accent_soft.a(h)); }
+                    if on { for j in 0..3 { let gy = k.cy() + (j as f32 - 1.) * 5.; for x in [k.x + 11., k.x + 16.] { ui.c.circle(x, gy, 1.2, t.muted.a(0.7)); } } }
+                    let two = on && crate::core::config::SIZED.contains(&id);
+                    let e = ui.setting(r(k.x + 12., k.y, k.w - 12., k.h), name, help, if two { 156. } else { 122. });
+                    let e = r(e.right() - 122., e.y, 122., e.h);
+                    if two {
+                        let small = a.cfg.small_at(cur.map_or((0, 0), |s| s.at)).iter().any(|t| t == id);
+                        ui.icon_btn(r(e.x - 34., k.cy() - 16., 32., 32.), if small { ic::ARROWS_OUT } else { ic::ARROWS_IN }, if small { "Afficher en grand" } else { "Icône seule" }, Act::SmallAt(*i));
+                    }
+                    if on && (Some(*i) != first || *g > 0) { ui.icon_btn(r(e.x, k.cy() - 16., 32., 32.), ic::CARET_UP, "Avancer", Act::TileMove(*i, -1)); }
+                    if on && (Some(*i) != last || *g < 2) { ui.icon_btn(r(e.x + 34., k.cy() - 16., 32., 32.), ic::CARET_DOWN, "Reculer", Act::TileMove(*i, 1)); }
+                    ui.toggle(e.right(), k.cy(), on, id, Act::Tile(*i));
+                    dy += ROW;
                 }
-                if on && n > 0 { ui.icon_btn(r(e.x, k.cy() - 16., 32., 32.), ic::CARET_UP, "Avancer", Act::TileMove(*i, -1)); }
-                if on && n + 1 < shown { ui.icon_btn(r(e.x + 34., k.cy() - 16., 32., 32.), ic::CARET_DOWN, "Reculer", Act::TileMove(*i, 1)); }
-                ui.toggle(e.right(), k.cy(), on, id, Act::Tile(*i));
             });
             y += vh + S3;
             ui.text(if a.arranging { "Je range tes apps…" } else { "Barre conseillée : tes apps rangées par thème" }, r(c.x + 2., y, c.w - 170., 36.), Font::Text, 12.5, t.muted);

@@ -279,6 +279,12 @@ check('couleur du dossier enregistrée', '#9b5de5' in (DIR / 'reglages.json').re
 wide = lambda: zone('Open(Agenda)', 'barre')[0] - zone('Open(Start)', 'barre')[0]; w0 = wide(); click(zone('Open(Todos)', 'barre'), right=True); shot('82-menu-tuile'); go('Small("todos")'); time.sleep(1.2)
 check('tuile en icône seule', until(lambda: wide() < w0 - 60, 4) and json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['small'][''] == ['todos'], (w0, wide())); shot('83-icone-seule')
 click(zone('Open(Todos)', 'barre'), right=True); go('Small("todos")'); check('tuile en grand', until(lambda: abs(wide() - w0) < 12, 5), (w0, wide())); time.sleep(0.5)
+# trois blocs : clic droit, puis une ligne glissée dans les réglages
+tl = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['tiles']; back = tl(); x0 = zone('Open(Foot)', 'barre')[0]
+click(zone('Open(Foot)', 'barre'), right=True); shot('93-blocs-menu'); go('Side("foot", 2)'); check('tuile mise à droite', until(lambda: '|' in tl() and tl().index('foot') > len(tl()) - tl()[::-1].index('|') - 1, 5), tl()); time.sleep(0.8); check('elle a bougé', zone('Open(Foot)', 'barre')[0] > x0 + 60); shot('94-a-droite')
+go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(1)'); time.sleep(0.6); rows = [(a, int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('TileRow(')]; a2, b2 = rows[2], rows[3]; o0 = tl()
+drag((a2[1] - 150, a2[2]), (b2[1] - 150, b2[2] + 14)); drop(); shot('95-ligne-glissee'); check('ligne glissée : ordre changé', until(lambda: tl() != o0 and sorted(tl()) == sorted(o0), 5), (o0, tl())); close()
+click(zone('Open(Foot)', 'barre'), right=True); go('Side("foot", 1)'); check('tuile remise au milieu', until(lambda: tl().index('foot') < len(tl()) - tl()[::-1].index('|') - 1, 5), tl()); time.sleep(0.6)
 # apps : lancer, aperçu, réduire, remontrer
 app = lambda: zone('App("' + (W + r'\System32\charmap.exe').lower().replace('\\', '\\\\'), 'barre')
 def charmap():

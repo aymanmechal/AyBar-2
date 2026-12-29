@@ -32,11 +32,15 @@ pub struct Core {
 }
 fn todos_file() -> std::path::PathBuf { config::dir().join("taches.json") }
 
-/// Tuile de la barre sous ce clic, si elle a deux tailles.
-fn sized(act: &Act) -> Option<&'static str> {
+/// Tuile de la barre sous ce clic.
+fn tile_of(act: &Act) -> Option<&'static str> {
     Some(match act {
-        Act::Open(Panel::Media) | Act::Media(_) => "media", Act::Open(Panel::Timer) | Act::TimerToggle => "timer", Act::Open(Panel::Todos) | Act::Todo(_) => "todos", Act::Open(Panel::Foot) => "foot",
-        Act::Open(Panel::Ai) => "ai", Act::Open(Panel::Monitor) => "monitor", Act::Open(Panel::Discord) | Act::Voice(_) => "discord", Act::Open(Panel::Time) => "time", _ => return None,
+        Act::Media(_) => "media", Act::TimerToggle => "timer", Act::Todo(_) => "todos", Act::Voice(_) => "discord",
+        Act::Open(p) => match p {
+            Panel::Media => "media", Panel::Timer => "timer", Panel::Todos => "todos", Panel::Foot => "foot", Panel::Ai => "ai", Panel::Monitor => "monitor", Panel::Discord => "discord", Panel::Time => "time",
+            Panel::Start => "start", Panel::Deck => "deck", Panel::Postit => "notes", Panel::Clip => "clip", Panel::Lueur => "lueur", Panel::Sound => "sound", Panel::System => "system", Panel::Agenda => "clock", _ => return None,
+        },
+        _ => return None,
     })
 }
 impl Core {
@@ -407,6 +411,7 @@ impl Core {
                 let Some((act, r)) = v.at(m).map(|x| (x.act.clone(), x.r)) else { return true };
                 self.press = Some((h, act.clone(), m.0));
                 self.lift(h, &act, m);
+                if let Act::TileRow(i) = act { self.a.tile_drag = Some(i); }
                 if let Act::Focus(f @ (Field::Note | Field::Postit)) = act { self.a.focus = Some(f); self.note_point(r, m, unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0); self.text = Some(r); return true; }
                 if act == Act::Canvas { self.a.focus = None; self.pen_down(r, m); return true; }
                 if let Act::Slide(s) = act { self.grab = Some((s, r)); self.slide(m.0); }
@@ -431,6 +436,7 @@ impl Core {
         if let Some(r) = self.text { self.note_point(r, p, true); return; }
         if self.brush.is_some() { self.pen_go(p); return; }
         if down && self.a.lift.is_some() { self.lifting(p); return; }
+        if down && self.a.tile_drag.is_some() { self.tile_drag(p); return; }
         let Some(i) = self.bars.iter().position(|b| b.v.h.0 as isize == h) else { self.tip_out = None; return };
         if self.bars[i].away { self.bars[i].away = false; }
         if down {
@@ -474,6 +480,7 @@ impl Core {
         if self.text.take().is_some() { return; }
         if self.brush.take().is_some() { self.pen_up(); return; }
         if self.landed() { return; }
+        if self.a.tile_drag.take().is_some() { return; }
         if let Some((s, _)) = self.grab.take() {
             if let (Sl::Seek, Some(m)) = (s, &self.a.media) { let _ = self.work.ask.send(Ask::Seek(m.pos)); } else { self.save(); }
             return;
@@ -635,9 +642,12 @@ impl Core {
             Act::Deck(id) => Some(vec![it(ic::PENCIL_SIMPLE, "Modifier", Act::Open(Panel::DeckEdit(id.clone()))), bad(ic::TRASH, "Supprimer", Act::DeckDel(id.clone()))]),
             _ if on.is_some() => {
                 let mut l = vec![];
-                if let (Some(id), Some(b)) = (sized(act), on.and_then(|i| self.bars.get(i))) {
+                if let (Some(id), Some(b)) = (tile_of(act), on.and_then(|i| self.bars.get(i))) {
+                    let at = (b.screen.left, b.screen.top);
                     l.push(it(' ', TILES.iter().find(|t| t.0 == id).map_or("", |t| t.1), Act::None));
-                    l.push(if self.a.cfg.small_at((b.screen.left, b.screen.top)).iter().any(|t| t == id) { it(ic::ARROWS_OUT, "Afficher en grand", Act::Small(id.into())) } else { it(ic::ARROWS_IN, "Icône seule", Act::Small(id.into())) });
+                    if config::SIZED.contains(&id) { l.push(if self.a.cfg.small_at(at).iter().any(|t| t == id) { it(ic::ARROWS_OUT, "Afficher en grand", Act::Small(id.into())) } else { it(ic::ARROWS_IN, "Icône seule", Act::Small(id.into())) }); }
+                    let now = config::blocks(self.a.cfg.tiles_at(at)).iter().position(|b| b.iter().any(|t| t == id));
+                    for (i, (icon, name)) in [(ic::ARROW_LEFT, "Mettre à gauche"), (ic::COLUMNS, "Mettre au milieu"), (ic::ARROW_RIGHT, "Mettre à droite")].into_iter().enumerate() { if now != Some(i) { l.push(it(icon, name, Act::Side(id.into(), i))); } }
                     l.push(line());
                     if id == "monitor" { let on = self.a.cfg.gauges_at((b.screen.left, b.screen.top)); for (g, name, _) in self.a.gauge_list() { l.push(it(if on.contains(&g) { ic::CHECK } else { ' ' }, &name, Act::Gauge(g))); } l.push(line()); }
                     if id == "discord" { self.discord_menu(&mut l); }
@@ -964,12 +974,23 @@ impl Core {
             }
             Act::Set(k, v) => self.set(k, v),
             Act::Gauge(id) => { if let Some(b) = self.bars.get(bar) { let at = (b.screen.left, b.screen.top); self.a.cfg.flip_gauge(at, &id); } self.rewatch(); self.save(); }
+            Act::Side(id, to) => {
+                if let Some(b) = self.bars.get(bar) {
+                    let at = (b.screen.left, b.screen.top);
+                    let l = self.a.cfg.edit_tiles((at != (0, 0)).then_some(at));
+                    // du côté d'où elle vient : à droite, juste avant le son
+                    let from = config::blocks(l).iter().position(|b| b.contains(&id)).unwrap_or(1);
+                    config::place(l, &id, to, if from < to { 0 } else { usize::MAX });
+                }
+                self.save();
+                self.close();
+            }
             Act::Small(id) => { if let Some(b) = self.bars.get(bar) { let at = (b.screen.left, b.screen.top); self.a.cfg.flip_small(at, &id); } self.save(); self.close(); }
             Act::SmallAt(i) => { let at = self.tile_at().unwrap_or_default(); self.a.cfg.flip_small(at, TILES[i].0); self.save(); }
-            Act::Tile(i) => { let id = TILES[i].0; let at = self.tile_at(); let l = self.a.cfg.edit_tiles(at); if l.iter().any(|t| t == id) { l.retain(|t| t != id); } else { l.push(id.into()); } self.save(); }
+            Act::Tile(i) => { let id = TILES[i].0; let at = self.tile_at(); let l = self.a.cfg.edit_tiles(at); if l.iter().any(|t| t == id) { l.retain(|t| t != id); } else { config::place(l, id, config::block_of(id), usize::MAX); } self.save(); }
             Act::TileScreen(i) => self.a.tile_screen = i,
             Act::TileSame => { if let Some(at) = self.tile_at() { self.a.cfg.follow_main(at); self.save(); } }
-            Act::TileMove(i, d) => { let at = self.tile_at(); let l = self.a.cfg.edit_tiles(at); if let Some(p) = l.iter().position(|t| t == TILES[i].0) { let q = p as i32 + d; if q >= 0 && (q as usize) < l.len() { l.swap(p, q as usize); } } self.save(); }
+            Act::TileMove(i, d) => { let at = self.tile_at(); config::nudge(self.a.cfg.edit_tiles(at), TILES[i].0, d); self.save(); }
             Act::Desktop => { self.close(); shell::keys(&[VK_LWIN.0, VK_D.0]); }
             Act::TaskView => { self.close(); shell::keys(&[VK_LWIN.0, VK_TAB.0]); }
             Act::Notifs => { self.close(); shell::keys(&[VK_LWIN.0, VK_N.0]); }

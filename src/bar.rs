@@ -13,7 +13,6 @@ const PAD: f32 = 6.;
 pub fn height(size: &str) -> f32 { match size { "s" => 46., "l" => 62., _ => 54. } }
 pub fn window_h(size: &str) -> f32 { height(size) + GAP + HEAD }
 
-fn group(t: &str) -> usize { match t { "start" | "apps" => 0, "sound" | "system" | "clock" | "desktop" => 2, _ => 1 } }
 
 /// Largeur du nom et du pourcentage d'un compte Claude.
 const AI_TEXT: f32 = 72.;
@@ -46,6 +45,8 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], at: (i32, i32), w: f32, full
     // largeur de chaque groupe, et place entre les groupes
     let gap = |t: &str| if t == "start" || t == "desktop" { 4. } else { PAD };
     let sep = 13.;
+    let sides = crate::core::config::blocks(tiles);
+    let group = |t: &str| sides.iter().position(|b| b.iter().any(|x| x == t)).unwrap_or_else(|| crate::core::config::block_of(t));
     let mut names: Vec<&str> = tiles.iter().map(String::as_str).collect();
     if let Some((_, "now")) = b.host { names.push("now"); }
     let tiles = loop {

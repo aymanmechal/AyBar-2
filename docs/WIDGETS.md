@@ -85,3 +85,7 @@ Panneau et réglages : `src/panels/discord.rs`, `src/control/discord.rs`. Le nom
 ## Jauges de Ressources
 
 `gauges` dans `src/core/config.rs`, une liste par barre : `cpu`, `ram`, `gpu` ou un disque (« C: »). Les chiffres s'effacent les premiers quand la barre est pleine, les anneaux restent. La carte graphique n'est mesurée que si une barre ou le panneau la montre (toutes les deux secondes).
+
+## Trois blocs
+
+La liste des tuiles d'une barre contient deux séparateurs (`CUT`) : gauche, milieu, droite. Sans séparateur, chaque tuile va dans son bloc habituel (`block_of` dans `src/core/config.rs`) ; le premier déplacement les écrit.

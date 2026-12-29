@@ -2,6 +2,8 @@
 
 ## 2.0.0-alpha.11 · 29 décembre 2026
 
+- Choisis où va chaque tuile : à gauche, au milieu ou à droite. Clic droit sur une tuile, ou glisse-la dans Réglages → Tuiles. Chaque écran a son choix.
+- Lueur est maintenant à droite, à côté du son.
 - Musique : le volume de ce qui joue est dans le panneau, et à la molette sur la tuile.
 
 ## 2.0.0-alpha.10 · 29 décembre 2026

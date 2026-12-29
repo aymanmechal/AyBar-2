@@ -169,6 +169,7 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.cfg.small = Some([(String::new(), crate::core::config::SIZED.map(String::from).to_vec())].into());
         s.bar(&format!("{mode}-barre-icones"), &mut a, false, None);
         a.cfg.small = None;
+        s.bar_on(&format!("{mode}-barre-blocs"), &mut a, (1920., &["start", "apps", "clock", "|", "media", "sound", "|", "lueur", "monitor", "system"].map(String::from)), true, None);
         a.cfg.gauges = Some([(String::new(), ["cpu", "ram", "gpu", "C:", "D:"].map(String::from).to_vec())].into());
         s.bar_on(&format!("{mode}-barre-ressources"), &mut a, (1920., &["start", "apps", "media", "monitor", "sound", "clock"].map(String::from)), false, None);
         a.cfg.small = Some([(String::new(), vec!["monitor".to_string()])].into());
