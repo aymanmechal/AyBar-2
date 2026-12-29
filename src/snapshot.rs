@@ -240,6 +240,14 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             let x = |n: &str, on, advised, mo: f64| Item { id: n.into(), name: n.into(), path: String::new(), on, advised, ram: mo * 1048576. };
             a.light = Some(State { items: vec![x("Steam", true, true, 412.), x("Epic Games Launcher", true, true, 286.), x("Spotify", true, true, 0.), x("Discord", true, false, 538.), x("OneDrive", true, false, 96.)], kept: 3, shared: 2, clear: true, moves: true });
             s.panel(&format!("{mode}-alleger"), &mut a, Panel::Lighten, None);
+            let two: Vec<_> = a.screens.iter().map(|s| (s.at, s.size)).collect();
+            a.cfg.places = crate::core::places::from_ini("[Chrome.exe]\nposition=-1064,49,1030,923\n[Discord.exe]\nposition=-1890,48,816,925\n[Code.exe]\nposition=26,26,1200,983\n[Notepad.exe]\nposition=1100,500,760,480\n[Emby.exe]\nposition=0,0,1900,1000\nagrandie=1\n", &two);
+            a.place_sel = Some(1);
+            s.panel(&format!("{mode}-places"), &mut a, Panel::Places, None);
+            (a.place_sel, a.script) = (None, Some(("x".into(), String::new(), 12)));
+            a.cfg.places.clear();
+            s.panel(&format!("{mode}-places-script"), &mut a, Panel::Places, None);
+            a.script = None;
             if let Some(l) = &mut a.light { for i in &mut l.items { if i.advised { i.on = false; } } }
             a.cfg.cut = vec!["Steam".into(), "Epic Games Launcher".into()];
             a.cut_now = a.cfg.cut.clone();

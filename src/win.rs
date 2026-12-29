@@ -18,7 +18,8 @@ use windows::Win32::UI::{Controls::WM_MOUSELEAVE, HiDpi::*, Input::KeyboardAndMo
 pub enum Ev {
     Move(isize, f32, f32), Leave(isize), Down(isize), Up(isize, u8, f32, f32), Wheel(isize, f32), Char(char), /// Touche, Ctrl et Maj : lus à la frappe, car ils peuvent être relâchés avant le traitement.
     Key(u16, bool, bool), Blur(isize),
-    Wins, Front, Flash(isize), Work, Screens, Theme, Wake, Drop(isize, f32, Vec<String>), TaskbarBack, TaskbarShown, Veil(isize), End,
+    Wins, Front, Flash(isize), Work, Screens, Theme, Wake, Drop(isize, f32, Vec<String>), TaskbarBack, TaskbarShown, Veil(isize), /// Raccourci pris dans tout Windows.
+    Hot(i32), End,
 }
 thread_local! {
     static Q: RefCell<Vec<Ev>> = const { RefCell::new(vec![]) };
@@ -57,6 +58,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             return LRESULT(0);
         }
         WM_APP => push(Ev::Work),
+        WM_HOTKEY => push(Ev::Hot(w.0 as i32)),
         WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Screens),
         WM_SETTINGCHANGE => push(Ev::Theme),
         WM_POWERBROADCAST if w.0 == 7 || w.0 == 18 => push(Ev::Wake),

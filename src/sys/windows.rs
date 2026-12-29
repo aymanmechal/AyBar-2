@@ -47,7 +47,7 @@ unsafe fn real(h: HWND) -> bool {
     cl == 0 && GetWindowTextLengthW(h) > 0 && !matches!(class(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "Windows.UI.Core.CoreWindow")
 }
 pub fn list() -> Vec<Win> {
-    thread_local!(static ID: RefCell<HashMap<isize, (String, String)>> = RefCell::default());
+    thread_local!(static ID: RefCell<HashMap<isize, (String, String, String)>> = RefCell::default());
     unsafe extern "system" fn each(h: HWND, l: LPARAM) -> BOOL { if real(h) { (*(l.0 as *mut Vec<HWND>)).push(h); } TRUE }
     let mut hs: Vec<HWND> = vec![];
     unsafe { let _ = EnumWindows(Some(each), LPARAM(&mut hs as *mut _ as isize)); }
@@ -56,20 +56,21 @@ pub fn list() -> Vec<Win> {
         let mut b = [0u16; 300];
         GetWindowTextW(h, &mut b);
         let id = h.0 as isize;
-        let (key, exe) = ID.with_borrow_mut(|c| c.entry(id).or_insert_with(|| {
+        let (key, exe, app) = ID.with_borrow_mut(|c| c.entry(id).or_insert_with(|| {
             let mut pid = 0;
             GetWindowThreadProcessId(h, Some(&mut pid));
             let exe = exe_of(pid);
             let low = exe.to_lowercase();
+            let app = low.rsplit('\\').next().unwrap_or("").to_string();
             // app du Store : son identifiant ; sinon son programme
             if low.ends_with("applicationframehost.exe") || low.contains("\\windowsapps\\") || low.contains("\\systemapps\\") || low.contains("immersivecontrolpanel") {
                 let a = Some(aumid(h)).filter(|a| a.contains('!')).unwrap_or_else(|| package(pid));
-                if a.contains('!') { return (a.to_lowercase(), format!("shell:AppsFolder\\{a}")); }
+                if a.contains('!') { return (a.to_lowercase(), format!("shell:AppsFolder\\{a}"), if app == "applicationframehost.exe" { a.to_lowercase() } else { app }); }
             }
-            (norm(&exe), exe)
+            (norm(&exe), exe, app)
         }).clone());
         if exe.is_empty() { return None; }
-        Some(Win { hwnd: id, key, exe, title: text(&b), min: IsIconic(h).as_bool(), screen: MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST).0 as isize })
+        Some(Win { hwnd: id, key, exe, app, title: text(&b), min: IsIconic(h).as_bool(), screen: MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST).0 as isize })
     }).collect();
     o.sort_by_key(|w| w.hwnd); // ordre stable : celui de Windows change à chaque clic
     o

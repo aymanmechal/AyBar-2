@@ -93,3 +93,7 @@ La liste des tuiles d'une barre contient deux séparateurs (`CUT`) : gauche, mil
 ## Barre de relais
 
 Quand une fenêtre remplit l'écran principal depuis trois secondes (`relaying`, `src/control/desk.rs`), les autres écrans montrent la barre `RELAY`, rangée dans `bars`, `small` et `gauges` à une position qu'aucun écran n'a. Tant qu'elle n'a pas été réglée : la barre de l'écran, plus les tuiles du principal qui y manquent. Un clic droit pendant le relais règle cette barre-là.
+
+## Où s'ouvrent les apps
+
+`src/core/places.rs`, `src/sys/places.rs`, `src/control/places.rs`, `src/panels/places.rs`. Remplace le script Fenetres d'Ayman, dont les règles se reprennent d'un clic. Une fenêtre n'est placée que si c'est la seule de son app, qu'elle est assez grande, et que son écran est branché. Deux passages, à 0,2 et 0,9 s : certaines apps se replacent juste après leur ouverture. Aucun sondage : Windows prévient des nouvelles fenêtres. Une app lancée en administrateur ne peut pas être déplacée.

@@ -17,6 +17,7 @@ mod desk;
 mod discord;
 mod folder;
 mod more;
+mod places;
 mod timer;
 
 struct Hover { bar: usize, act: Act, tip: String, x: i32, y: Option<(i32, i32)>, at: Instant }
@@ -28,7 +29,8 @@ pub struct Core {
     text: Option<R>, /// Feuille de dessin, pendant un trait.
     brush: Option<R>, left: Option<Instant>,
     timer_end: Option<Instant>, ringing: Instant, ring_at: Option<Instant>, save_at: Option<Instant>, ai_at: Instant, wx_at: Instant, wall_at: Instant, wall_seen: Option<std::time::SystemTime>, update_at: Instant,
-    taskbar: Option<u32>, try_only: bool, files: Vec<Found>, quit: bool, more: more::More, desk: desk::Desk, every_at: Instant, every_once: bool,
+    taskbar: Option<u32>, try_only: bool, files: Vec<Found>, quit: bool, more: more::More, desk: desk::Desk, /// Fenêtres à mettre en place, et quand ; raccourcis pris ; carte : zone, départ, place d'avant, taille ou déplacement.
+    placing: Vec<(Instant, isize, crate::core::places::Place)>, hot: bool, map: Option<(R, (f32, f32), crate::core::places::Place, bool)>, every_at: Instant, every_once: bool,
 }
 fn todos_file() -> std::path::PathBuf { config::dir().join("taches.json") }
 
@@ -72,7 +74,7 @@ impl Core {
         let now = Instant::now();
         let mut c = Core {
             a, g: Gfx::new()?, bars: vec![], pop: None, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
-            edge: None, hover: None, tip_out: None, press: None, grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false,
+            edge: None, hover: None, tip_out: None, press: None, grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), placing: vec![], hot: false, map: None, every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false,
         };
         if !todos_file().exists() { c.save(); }
         if !more::alarms_file().exists() { config::write(&more::alarms_file(), &c.a.alarms); }
@@ -83,6 +85,7 @@ impl Core {
         c.desk_start();
         c.solo_end();
         c.timer_back();
+        c.place_keys();
         c.rewatch();
         c.screens();
         Ok(c)
@@ -205,7 +208,7 @@ impl Core {
     /// Millisecondes avant la prochaine chose à faire.
     pub fn sleep(&self) -> u64 {
         let mut t = self.next;
-        for x in [self.wins_at, self.screens_at, self.save_at, self.tip_out, self.ring_at, self.more_at(), self.edge.map(|e| e.0)].into_iter().flatten() { t = t.min(x); }
+        for x in [self.wins_at, self.screens_at, self.save_at, self.tip_out, self.ring_at, self.more_at(), self.placing.iter().map(|p| p.0).min(), self.edge.map(|e| e.0)].into_iter().flatten() { t = t.min(x); }
         if let Some(h) = self.hover.as_ref().filter(|_| self.tip.is_none()) { t = t.min(h.at + Duration::from_millis(420)); }
         t.saturating_duration_since(Instant::now()).as_millis() as u64 + 1
     }
@@ -224,13 +227,14 @@ impl Core {
         }
         if due(&mut self.wins_at) {
             let l = wins::list();
-            if l != self.a.wins { self.a.wins = l; self.a.rebuild(); self.dirty(); self.after_wins(); }
+            if l != self.a.wins { let was = std::mem::replace(&mut self.a.wins, l); self.a.rebuild(); self.dirty(); self.after_wins(); self.place_new(&was); }
             self.cover();
         }
         if self.save_at.is_some_and(|t| t <= now) { self.save_now(); }
         if due(&mut self.tip_out) { self.tip = None; self.hover = None; }
         if due(&mut self.ring_at) && self.a.ring.is_some() { crate::sys::chime::play(); self.ring_at = Some(now + Duration::from_secs(if self.ringing.elapsed().as_secs() < 600 { 5 } else { 120 })); }
         self.step(now);
+        self.place_due(now);
         self.save_note(now);
         self.show_tip(now);
         self.peek(now);
@@ -411,6 +415,7 @@ impl Core {
                 let Some((act, r)) = v.at(m).map(|x| (x.act.clone(), x.r)) else { return true };
                 self.press = Some((h, act.clone(), m.0));
                 self.lift(h, &act, m);
+                if act == Act::PlaceMap { self.map_down(m, r); return true; }
                 if let Act::TileRow(i) = act { self.a.tile_drag = Some(i); }
                 if let Act::Focus(f @ (Field::Note | Field::Postit)) = act { self.a.focus = Some(f); self.note_point(r, m, unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0); self.text = Some(r); return true; }
                 if act == Act::Canvas { self.a.focus = None; self.pen_down(r, m); return true; }
@@ -419,6 +424,7 @@ impl Core {
                 if self.pop.as_ref().is_some_and(|p| p.v.h.0 as isize == h) { (self.tip, self.hover) = (None, None); }
             }
             Ev::Up(h, b, x, y) => self.up(h, b, x, y),
+            Ev::Hot(i) => self.place_key(i),
             Ev::Wheel(h, d) => self.wheel(h, d),
             Ev::Char(c) => self.char(c),
             Ev::Key(k, ctrl, shift) => self.key(k, ctrl, shift),
@@ -437,6 +443,7 @@ impl Core {
         if let Some(r) = self.text { self.note_point(r, p, true); return; }
         if self.brush.is_some() { self.pen_go(p); return; }
         if down && self.a.lift.is_some() { self.lifting(p); return; }
+        if down && self.map.is_some() { self.map_move(p); return; }
         if down && self.a.tile_drag.is_some() { self.tile_drag(p); return; }
         let Some(i) = self.bars.iter().position(|b| b.v.h.0 as isize == h) else {
             if self.pop.as_ref().is_some_and(|p| p.v.h.0 as isize == h && !p.closing) { self.panel_hover(h, hit.filter(|_| !down)); } else { self.tip_out = None; }
@@ -499,6 +506,7 @@ impl Core {
         if self.brush.take().is_some() { self.pen_up(); return; }
         if self.landed() { return; }
         if self.a.tile_drag.take().is_some() { return; }
+        if self.map_up() { return; }
         if let Some((s, _)) = self.grab.take() {
             if let (Sl::Seek, Some(m)) = (s, &self.a.media) { let _ = self.work.ask.send(Ask::Seek(m.pos)); } else { self.save(); }
             return;
@@ -579,6 +587,7 @@ impl Core {
             Panel::News => (self.a.news, self.a.old_news) = (Some(0), false),
             Panel::Ai => { let _ = self.work.slow.send(Slow::Ai(self.a.cfg.claude.clone())); }
             Panel::Chat => self.a.focus = Some(Field::Chat),
+            Panel::Places => { self.a.place_sel = None; self.a.script = crate::sys::places::script(); }
             Panel::Timer => self.timer_open(),
             Panel::Todos => self.a.focus = Some(Field::Todo),
             Panel::Postit => { self.a.note_info = ""; self.a.note_error.clear(); self.a.postit.end(true, false); self.a.focus = Some(Field::Postit); }
@@ -614,6 +623,8 @@ impl Core {
                 let mut l = vec![it(' ', name, Act::None), it(ic::PLUS, if n > 0 { "Nouvelle fenêtre" } else { "Ouvrir" }, Act::Run(path.clone())), it(ic::SHIELD, "Ouvrir en administrateur", Act::RunAdmin(path.clone()))];
                 if !path.starts_with("shell:") { l.push(it(ic::FOLDER_OPEN, "Montrer dans son dossier", Act::Reveal(path.clone()))); }
                 l.push(it(ic::PENCIL_SIMPLE, "Renommer", Act::NameApp(k.clone(), self.own_name(k, name))));
+                if n > 0 { l.push(it(ic::LAYOUT, "Toujours l'ouvrir ici", Act::PlaceKeep(k.clone()))); }
+                l.push(it(ic::DESKTOP, "Où s'ouvrent les apps", Act::Open(Panel::Places)));
                 self.recent_items(&mut l, k, path);
                 l.push(line());
                 l.push(if *pinned { it(ic::PUSH_PIN_SLASH, "Retirer de la barre", Act::Unpin(k.clone())) } else { it(ic::PUSH_PIN, "Garder dans la barre", Act::Pin(path.clone(), name.clone())) });
@@ -672,7 +683,7 @@ impl Core {
                     if id == "monitor" { let on = self.a.cfg.gauges_at(at); for (g, name, _) in self.a.gauge_list() { l.push(it(if on.contains(&g) { ic::CHECK } else { ' ' }, &name, Act::Gauge(g))); } l.push(line()); }
                     if id == "discord" { self.discord_menu(&mut l); }
                 }
-                l.extend([it(ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)), it(ic::SQUARES_FOUR, "Choisir les tuiles", Act::Tab(1)), it(ic::CHART_BAR, "Gestionnaire des tâches", Act::Run("taskmgr.exe".into())), it(ic::STACK, "Vue des tâches", Act::TaskView), it(ic::DESKTOP, "Afficher le bureau", Act::Desktop), line(), it(ic::X, "Quitter AyBar", Act::Quit)]);
+                l.extend([it(ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)), it(ic::SQUARES_FOUR, "Choisir les tuiles", Act::Tab(1)), it(ic::CHART_BAR, "Gestionnaire des tâches", Act::Run("taskmgr.exe".into())), it(ic::STACK, "Vue des tâches", Act::TaskView), it(ic::DESKTOP, "Afficher le bureau", Act::Desktop), it(ic::LAYOUT, "Où s'ouvrent les apps", Act::Open(Panel::Places)), line(), it(ic::X, "Quitter AyBar", Act::Quit)]);
                 Some(l)
             }
             _ => None,
@@ -999,6 +1010,7 @@ impl Core {
             }
             Act::Set(k, v) => self.set(k, v),
             Act::Gauge(id) => { if let Some(at) = self.edit_at(bar) { self.a.cfg.flip_gauge(at, &id); } self.rewatch(); self.save(); }
+            Act::PlaceKeep(_) | Act::PlaceForget(_) | Act::PlaceSel(_) | Act::PlaceTo(_) | Act::PlaceAll | Act::PlaceMap | Act::PlaceImport => self.place_act(act),
             Act::Side(id, to) => {
                 if let Some(at) = self.edit_at(bar) {
                     let l = self.a.cfg.edit_tiles((at != (0, 0)).then_some(at));

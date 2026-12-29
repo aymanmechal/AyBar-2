@@ -85,6 +85,8 @@ pub fn backup(w: &Work, save: bool) { let o = w.out.clone(); let _ = std::thread
 pub fn update(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Update(super::install::update()))); }
 /// Installe Everything, ou le lance.
 pub fn everything(w: &Work, install: bool) { let o = w.out.clone(); thread(move || { let r = if install { Some(super::everything::install()) } else { super::everything::start(); std::thread::sleep(Duration::from_secs(3)); None }; o.send(Msg::Everything(r)); }); }
+/// Met des fenêtres à leur place. Hors du fil de l'interface : une app bloquée ne bloque pas la barre.
+pub fn place(l: Vec<(isize, crate::core::places::Place)>, new: bool) { thread(move || for (h, p) in l { super::places::apply(h, &p, new); }); }
 /// Alléger ce PC : fait un changement s'il y en a un, puis relit tout.
 pub fn light(w: &Work, f: impl FnOnce() + Send + 'static) { let o = w.out.clone(); thread(move || { f(); o.send(Msg::Light(super::light::read())); }); }
 /// Fenêtre en plein écran : si c'est un jeu, les apps de fond connues passent après lui.

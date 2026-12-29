@@ -4,10 +4,12 @@ mod daily;
 pub mod discord;
 mod lighten;
 mod more;
+mod places;
 mod settings;
 mod start;
 mod system;
 mod timer;
+pub use places::{map_order, map_rect, map_scale};
 pub use start::{cell_at, cell_in};
 pub use more::{pick, when, DECK_ICONS};
 use crate::app::*;
@@ -17,7 +19,7 @@ use crate::ui::{icons as ic, *};
 pub const P: f32 = S4;
 
 pub fn width(p: &Panel, a: &App) -> f32 {
-    match p { Panel::Start => 580., Panel::Settings => 560., Panel::DiscordSet => 400., Panel::Welcome | Panel::News | Panel::Chat => 460., Panel::Notes => if a.note.as_ref().is_some_and(|n| n.art.is_some()) { 560. } else { 400. }, Panel::Postit => 320., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
+    match p { Panel::Start => 580., Panel::Settings => 560., Panel::DiscordSet => 400., Panel::Places => 460., Panel::Welcome | Panel::News | Panel::Chat => 460., Panel::Notes => if a.note.as_ref().is_some_and(|n| n.art.is_some()) { 560. } else { 400. }, Panel::Postit => 320., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
 }
 /// `h` : hauteur connue (celle de l'image d'avant). Renvoie la vraie.
 pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
@@ -49,6 +51,7 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Clip => daily::clip(ui, a, c),
         Panel::System => system::system(ui, a, c),
         Panel::Monitor => system::monitor(ui, a, c),
+        Panel::Places => places::places(ui, a, c),
         Panel::Lighten => lighten::lighten(ui, a, c),
         Panel::Ai => ai::ai(ui, a, c),
         Panel::Lueur => more::lueur(ui, a, c),

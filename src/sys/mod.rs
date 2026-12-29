@@ -22,6 +22,7 @@ pub mod lueur;
 pub mod media;
 pub mod net;
 pub mod notes;
+pub mod places;
 pub mod recent;
 pub mod secret;
 pub mod setup;

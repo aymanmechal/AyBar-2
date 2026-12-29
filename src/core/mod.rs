@@ -9,6 +9,7 @@ pub mod ical;
 pub mod light;
 pub mod news;
 pub mod paint;
+pub mod places;
 pub mod pods;
 pub mod quick;
 pub mod search;
