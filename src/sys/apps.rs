@@ -89,9 +89,27 @@ pub fn target(lnk: &str) -> Option<String> {
         (!s.is_empty()).then_some(s)
     }
 }
+/// Icône choisie pour un raccourci : un site installé par Chrome a la sienne, pas celle du programme qui l'ouvre.
+fn own_icon(lnk: &str) -> Option<(u32, u32, Vec<u8>)> {
+    unsafe {
+        let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        l.cast::<IPersistFile>().ok()?.Load(&HSTRING::from(lnk), STGM_READ).ok()?;
+        let (mut b, mut n) = ([0u16; 1024], 0);
+        l.GetIconLocation(&mut b, &mut n).ok()?;
+        let (mut full, s) = ([0u16; 1024], text(&b));
+        if s.is_empty() { return None; }
+        windows::Win32::System::Environment::ExpandEnvironmentStringsW(&HSTRING::from(&s), Some(&mut full));
+        let mut h = HICON::default();
+        SHDefExtractIconW(PCWSTR(full.as_ptr()), n, 0, Some(&mut h), None, 256).ok().ok()?;
+        let r = hicon(h.0 as isize);
+        let _ = DestroyIcon(h);
+        r
+    }
+}
 /// Icône en `s` pixels. Lent (disque) : à appeler hors du fil de l'interface.
 pub fn pixels(p: &str, s: i32) -> Option<(u32, u32, Vec<u8>)> {
     if p.is_empty() { return None; }
+    if let Some(i) = p.to_lowercase().ends_with(".lnk").then(|| own_icon(p)).flatten() { return Some(shrink(i, s as u32)); }
     unsafe {
         // raccourci de jeu : l'icône de son programme
         let game = p.to_lowercase().ends_with(".url").then(|| super::setup::url_file(p)).flatten().map(|u| u.1).filter(|i| i.to_lowercase().ends_with(".exe") && std::path::Path::new(i).exists());

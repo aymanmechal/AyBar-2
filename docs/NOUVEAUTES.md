@@ -1,5 +1,9 @@
 # AyBar 2
 
+## 2.0.0-alpha.11 · 29 décembre 2026
+
+- Les sites installés par Chrome (Instagram, TikTok…) ont de nouveau leur icône, comme tous les raccourcis qui en ont une à eux.
+
 ## 2.0.0-alpha.10 · 29 décembre 2026
 
 - Choisis où va chaque tuile : à gauche, au milieu ou à droite. Clic droit sur une tuile, ou glisse-la dans Réglages → Tuiles. Chaque écran a son choix.
