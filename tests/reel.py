@@ -298,6 +298,7 @@ click(until(lambda: zone('Open(Folder("d', 'barre'), 5) or (0, 0), right=True); 
 drag(until(lambda: zone('App("' + (W + r'\regedit.exe').lower().replace('\\', '\\\\'), 'barre'), 5), zone('Open(Folder', 'barre')); drop(); check('dossier : rangée de nouveau', until(lambda: name in inside()), pins()); move(600, 300)
 check('couleur du dossier enregistrée', '#9b5de5' in (DIR / 'reglages.json').read_text(encoding='utf8'))
 # une tuile en icône seule, puis en grand
+until(lambda: zone('Open(Todos)', 'barre'), 12); time.sleep(0.6)  # « Annuler » prend la place des tâches pendant 8 s
 wide = lambda: zone('Open(Agenda)', 'barre')[0] - zone('Open(Start)', 'barre')[0]; w0 = wide(); click(zone('Open(Todos)', 'barre'), right=True); shot('82-menu-tuile'); go('Small("todos")'); time.sleep(1.2)
 check('tuile en icône seule', until(lambda: wide() < w0 - 60, 4) and json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['small'][''] == ['todos'], (w0, wide())); shot('83-icone-seule')
 click(zone('Open(Todos)', 'barre'), right=True); go('Small("todos")'); check('tuile en grand', until(lambda: abs(wide() - w0) < 12, 5), (w0, wide())); time.sleep(0.5)
