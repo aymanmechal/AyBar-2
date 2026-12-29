@@ -37,7 +37,7 @@ pub const TILES: [(&str, &str, &str); 18] = [
 
 /// Barre des autres écrans pendant qu'un jeu ou un film remplit le principal. Rangée avec les barres par écran, à une place qu'aucun écran n'a.
 pub const RELAY: (i32, i32) = (i32::MIN, 0);
-fn place_key(at: (i32, i32)) -> String { if at == (0, 0) { String::new() } else { format!("{},{}", at.0, at.1) } }
+pub fn place_key(at: (i32, i32)) -> String { if at == (0, 0) { String::new() } else { format!("{},{}", at.0, at.1) } }
 /// Sépare les trois blocs d'une barre dans sa liste de tuiles : gauche, milieu, droite.
 pub const CUT: &str = "|";
 /// Bloc d'une tuile tant que personne n'a choisi.
@@ -93,6 +93,8 @@ pub struct Config {
     pub bars: BTreeMap<String, Vec<String>>,
     /// Tuiles en icône seule, par barre : position de l'écran, ou vide pour le principal. `None` : pas encore repris d'AyBar 1.
     pub small: Option<BTreeMap<String, Vec<String>>>,
+    /// Tuiles en très grand (limites d'IA : session et semaine en barres), par barre comme `small`.
+    pub large: Option<BTreeMap<String, Vec<String>>>,
     /// Barre de relais en marche. `None` : pas encore reprise d'AyBar 1.
     pub relay: Option<bool>,
     /// Jauges de la tuile Ressources, par barre comme `small` : cpu, ram, gpu, ou un disque (« C: »).
@@ -185,7 +187,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
@@ -222,6 +224,18 @@ impl Config {
         on_bar(&self.small, at).map_or(&[], |l| l)
     }
     pub fn flip_small(&mut self, at: (i32, i32), id: &str) { let l = self.small_at(at).to_vec(); flip(&mut self.small, l, at, id); }
+    /// Taille des limites d'IA : 0 petite, 1 moyenne, 2 grande. Une barre réglée à part ne suit pas la principale.
+    pub fn ai_size(&self, at: (i32, i32)) -> usize {
+        let has = |l: &[String]| l.iter().any(|t| t == "ai");
+        let big = self.large.as_ref().and_then(|m| match near(m, at) { Some(k) if at != (0, 0) => m.get(k), _ if at == (0, 0) || !self.own_bar(at) => m.get(""), _ => None });
+        if has(self.small_at(at)) { 0 } else if big.is_some_and(|l| has(l)) { 2 } else { 1 }
+    }
+    pub fn set_ai_size(&mut self, at: (i32, i32), n: usize) {
+        if (self.ai_size(at) == 0) != (n == 0) { self.flip_small(at, "ai"); }
+        let m = self.large.get_or_insert_default();
+        let k = if at == (0, 0) { String::new() } else { near(m, at).cloned().unwrap_or(place_key(at)) };
+        m.insert(k, if n == 2 { vec!["ai".into()] } else { vec![] });
+    }
     pub fn gauges_at(&self, at: (i32, i32)) -> Vec<String> { on_bar(&self.gauges, at).cloned().unwrap_or_else(|| vec!["cpu".into(), "ram".into()]) }
     pub fn flip_gauge(&mut self, at: (i32, i32), id: &str) { let l = self.gauges_at(at); flip(&mut self.gauges, l, at, id); }
     /// Raccourcis visibles sur cette barre, dans l'ordre du panneau.
@@ -232,10 +246,12 @@ impl Config {
     /// L'écran principal est toujours en (0, 0).
     fn apart(&self, at: (i32, i32)) -> bool { at != (0, 0) && !self.second.is_empty() }
     /// Barre allégée d'office, que personne n'a encore réglée.
-    pub fn light_bar(&self, at: (i32, i32)) -> bool { self.own(at).is_none() && self.apart(at) }
+    pub fn light_bar(&self, at: (i32, i32)) -> bool { self.own(at).is_none() && self.apart(at) && !self.full_second() }
+    /// Depuis l'alpha.17, la barre conseillée des autres écrans est complète : elle garde ses tuiles en pleine largeur.
+    fn full_second(&self) -> bool { self.small.as_ref().is_some_and(|m| m.contains_key("*")) }
     pub fn own_bar(&self, at: (i32, i32)) -> bool { self.own(at).is_some() || self.apart(at) }
     /// Barre affichée. En pleine largeur (`full`), la place ne manque plus : un écran à la barre allégée reçoit la complète.
-    pub fn shown_at(&self, at: (i32, i32), full: bool) -> &Vec<String> { if full && self.own(at).is_none() { &self.tiles } else { self.tiles_at(at) } }
+    pub fn shown_at(&self, at: (i32, i32), full: bool) -> &Vec<String> { if full && (self.light_bar(at) || !self.own_bar(at)) { &self.tiles } else { self.tiles_at(at) } }
     pub fn tiles_at(&self, at: (i32, i32)) -> &Vec<String> { self.own(at).map_or(if self.apart(at) { &self.second } else { &self.tiles }, |k| &self.bars[k]) }
     /// Tuiles de la barre de relais pour l'écran `at` : les siennes, sinon celles de cet écran et ce que le principal ne montre plus.
     pub fn relay_tiles(&self, at: (i32, i32)) -> Vec<String> {
@@ -252,13 +268,15 @@ impl Config {
     /// Avant un premier changement : la barre de relais part de ce qu'elle montrait.
     pub fn own_relay(&mut self, at: (i32, i32)) {
         if self.has_relay() { return; }
+        let big = self.ai_size(at) == 2;
         let (t, s, g, d) = (self.relay_tiles(at), self.small_at(at).to_vec(), self.gauges_at(at), on_bar(&self.bar_decks, at).cloned().unwrap_or_default());
         self.bar_decks.get_or_insert_default().insert(place_key(RELAY), d);
         self.bars.insert(place_key(RELAY), t);
         self.small.get_or_insert_default().insert(place_key(RELAY), s);
         self.gauges.get_or_insert_default().insert(place_key(RELAY), g);
+        self.large.get_or_insert_default().insert(place_key(RELAY), if big { vec!["ai".into()] } else { vec![] });
     }
-    pub fn reset_relay(&mut self) { let k = place_key(RELAY); self.bars.remove(&k); for m in [&mut self.small, &mut self.gauges, &mut self.bar_decks].into_iter().flatten() { m.remove(&k); } }
+    pub fn reset_relay(&mut self) { let k = place_key(RELAY); self.bars.remove(&k); for m in [&mut self.small, &mut self.gauges, &mut self.bar_decks, &mut self.large].into_iter().flatten() { m.remove(&k); } }
     /// Tuiles montrées sur l'écran `at`, et la barre dont suivre les tailles et les jauges.
     pub fn look(&self, at: (i32, i32), full: bool, relaying: bool) -> (Vec<String>, (i32, i32)) {
         if relaying && at != (0, 0) && self.relay != Some(false) { (self.relay_tiles(at), if self.has_relay() { RELAY } else { at }) } else { (self.shown_at(at, full).clone(), at) }
@@ -273,7 +291,7 @@ impl Config {
         let t = self.tiles_at(at).clone();
         self.bars.entry(k).or_insert(t)
     }
-    pub fn follow_main(&mut self, at: (i32, i32)) { if let Some(k) = self.own(at).cloned() { self.bars.remove(&k); } self.second.clear(); }
+    pub fn follow_main(&mut self, at: (i32, i32)) { if let Some(k) = self.own(at).cloned() { self.bars.remove(&k); } self.second.clear(); for m in [&mut self.small, &mut self.gauges].into_iter().flatten() { m.remove("*"); } }
     /// Tuile présente sur au moins un écran.
     pub fn uses(&self, t: &str) -> bool { self.tiles.iter().chain(&self.second).chain(self.bars.values().flatten()).any(|x| x == t) }
     pub fn notes_dir(&self) -> PathBuf { self.notes.clone().unwrap_or_else(|| PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Documents").join("Notes")) }
@@ -285,10 +303,11 @@ pub fn short(p: &Path) -> String {
     let home = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default();
     p.strip_prefix(&home).ok().filter(|s| !s.as_os_str().is_empty()).unwrap_or(p).to_string_lossy().into()
 }
-/// Choix d'une barre, sinon celui de la principale.
+/// Choix d'une barre, sinon celui des autres écrans (« * »), sinon celui de la principale.
 fn on_bar(m: &Option<BTreeMap<String, Vec<String>>>, at: (i32, i32)) -> Option<&Vec<String>> {
     let m = m.as_ref()?;
-    (at != (0, 0)).then(|| near(m, at)).flatten().and_then(|k| m.get(k)).or(m.get(""))
+    if at == (0, 0) { return m.get(""); }
+    near(m, at).and_then(|k| m.get(k)).or(m.get("*")).or(m.get(""))
 }
 /// Ajoute ou retire `id` de la liste `l`, et la garde pour cette barre.
 fn flip(m: &mut Option<BTreeMap<String, Vec<String>>>, mut l: Vec<String>, at: (i32, i32), id: &str) {

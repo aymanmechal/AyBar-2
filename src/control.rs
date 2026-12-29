@@ -323,7 +323,9 @@ impl Core {
                 if let Some(u) = &mut a.undo { u.until = a.clock + 20.; }
                 if pins.is_empty() { return; }
                 a.cfg.pins = pins;
-                crate::core::setup::tiles(&mut a.cfg, has);
+                // barre refaite à la demande : les tuiles choisies à l'accueil restent
+                let keep: Vec<&str> = crate::core::setup::ASKED.into_iter().filter(|t| a.undo.is_some() && a.cfg.uses(t)).collect();
+                crate::core::setup::tiles(&mut a.cfg, has, &keep);
                 self.pins_changed();
                 return;
             }
@@ -716,7 +718,8 @@ impl Core {
                 if let (Some(id), Some(b)) = (tile_of(act), on.and_then(|i| self.bars.get(i))) {
                     let at = self.look_at(b);
                     l.push(it(' ', TILES.iter().find(|t| t.0 == id).map_or("", |t| t.1), Act::None));
-                    if config::SIZED.contains(&id) { l.push(if self.a.cfg.small_at(at).iter().any(|t| t == id) { it(ic::ARROWS_OUT, "Afficher en grand", Act::Small(id.into())) } else { it(ic::ARROWS_IN, "Icône seule", Act::Small(id.into())) }); }
+                    if id == "ai" { let n = self.a.cfg.ai_size(at); for (i, s) in ["Petite : le logo", "Moyenne : la plus utilisée", "Grande : session et semaine"].into_iter().enumerate() { l.push(it(if n == i { ic::CHECK } else { ' ' }, s, Act::AiSize(i))); } l.push(line()); }
+                    else if config::SIZED.contains(&id) { l.push(if self.a.cfg.small_at(at).iter().any(|t| t == id) { it(ic::ARROWS_OUT, "Afficher en grand", Act::Small(id.into())) } else { it(ic::ARROWS_IN, "Icône seule", Act::Small(id.into())) }); }
                     let now = config::blocks(self.a.cfg.tiles_at(at)).iter().position(|b| b.iter().any(|t| t == id));
                     for (i, (icon, name)) in [(ic::ARROW_LEFT, "Mettre à gauche"), (ic::COLUMNS, "Mettre au milieu"), (ic::ARROW_RIGHT, "Mettre à droite")].into_iter().enumerate() { if now != Some(i) { l.push(it(icon, name, Act::Side(id.into(), i))); } }
                     l.push(line());
@@ -1048,6 +1051,7 @@ impl Core {
                 }
             }
             Act::Tour(on) => self.a.tour = on,
+            Act::Want(id) => { let on = !self.a.cfg.uses(&id); crate::core::setup::want(&mut self.a.cfg, &id, on); self.save(); }
             Act::News(i) => self.a.news = (self.a.news != Some(i)).then_some(i),
             Act::OldNews => { self.a.old_news = !self.a.old_news; self.a.news = None; }
             Act::Tab(i) => { self.a.tab = i; if self.pop.as_ref().is_none_or(|p| p.p != Panel::Settings) { let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x); self.open(Panel::Settings, from, bar); } }
@@ -1106,7 +1110,12 @@ impl Core {
                 self.close();
             }
             Act::Small(id) => { if let Some(at) = self.edit_at(bar) { self.a.cfg.flip_small(at, &id); } self.save(); self.close(); }
-            Act::SmallAt(i) => { let at = self.tile_edit().unwrap_or_default(); self.a.cfg.flip_small(at, TILES[i].0); self.save(); }
+            Act::AiSize(n) => { if let Some(at) = self.edit_at(bar) { self.a.cfg.set_ai_size(at, n); } self.save(); self.close(); }
+            Act::SmallAt(i) => {
+                let at = self.tile_edit().unwrap_or_default();
+                if TILES[i].0 == "ai" { let n = self.a.cfg.ai_size(at); self.a.cfg.set_ai_size(at, (n + 1) % 3); } else { self.a.cfg.flip_small(at, TILES[i].0); }
+                self.save();
+            }
             Act::Tile(i) => { let id = TILES[i].0; let at = self.tile_edit(); let l = self.a.cfg.edit_tiles(at); if l.iter().any(|t| t == id) { l.retain(|t| t != id); } else { config::place(l, id, config::block_of(id), usize::MAX); } self.save(); }
             Act::TileScreen(i) => self.a.tile_screen = i,
             Act::TileSame => { if let Some(at) = self.tile_at() { if at == config::RELAY { self.a.cfg.reset_relay(); } else { self.a.cfg.follow_main(at); } self.save(); } }

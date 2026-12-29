@@ -16,13 +16,17 @@ pub fn window_h(size: &str) -> f32 { height(size) + GAP + HEAD }
 
 /// Largeur du nom et du pourcentage d'un compte Claude.
 const AI_TEXT: f32 = 72.;
+/// Limites d'IA en grand : colonne du logo (seul, ou avec le nom du compte), puis les deux barres.
+const AI_HEAD: [f32; 2] = [28., 52.];
+const AI_ROWS: f32 = 166.;
 
 struct Bar<'a, 'b> { ui: &'a mut Ui<'b>, a: &'a App, it: f32, y: f32, top: bool, /// Place manquante : 0 = tout, puis les tuiles se réduisent à leur icône.
     tight: u8, /// Message en cours, et la tuile qui le montre.
     host: Option<(Banner, &'static str)>, /// Pas d'une app à la suivante.
     cell: f32, /// Tuiles que tu veux en icône seule.
     small: &'a [String], decks: Vec<&'a crate::core::deck::Button>, /// Jauges de cette barre.
-    shown: Vec<String> }
+    shown: Vec<String>, /// Limites d'IA en grand.
+    big: bool }
 /// Une jauge de la tuile Ressources. `free` : place libre d'un disque ; `text` : largeur de sa valeur.
 struct Gauge { id: String, name: String, v: f32, icon: Option<char>, free: Option<f64>, text: f32 }
 
@@ -41,7 +45,7 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], at: (i32, i32), w: f32, full
         ui.hit(e, Act::None);
         return e;
     }
-    let mut b = Bar { ui, a, it: h - 2. * PAD, y: y0 + PAD, top, tight: 0, small: a.cfg.small_at(at), decks: a.cfg.decks_at(at), shown: a.cfg.gauges_at(at), host: a.host(tiles), cell: h - 2. * PAD + 2. };
+    let mut b = Bar { big: a.cfg.ai_size(at) == 2, ui, a, it: h - 2. * PAD, y: y0 + PAD, top, tight: 0, small: a.cfg.small_at(at), decks: a.cfg.decks_at(at), shown: a.cfg.gauges_at(at), host: a.host(tiles), cell: h - 2. * PAD + 2. };
     // largeur de chaque groupe, et place entre les groupes
     let gap = |t: &str| if t == "start" || t == "desktop" { 4. } else { PAD };
     let sep = 13.;
@@ -114,6 +118,7 @@ impl Bar<'_, '_> {
     /// Valeurs écrites à côté des anneaux, tant que la place le permet.
     fn wide_gauges(&self, tight: u8) -> bool { tight == 0 }
     /// Nom et pourcentage de chaque compte : gardés plus longtemps quand il n'y en a qu'un.
+    fn ai_big(&self, tight: u8) -> bool { self.big && tight < 2 }
     fn ai_long(&self, tight: u8) -> bool { tight < if self.a.bar_accounts().len() > 1 { 2 } else { 3 } }
     /// Place d'une tuile : 4, son icône seule. Un message en cours garde sa largeur.
     fn tight_of(&self, id: &str) -> u8 { if self.small.iter().any(|t| t == id) && self.host.is_none_or(|h| h.1 != id) { 4 } else { self.tight } }
@@ -127,7 +132,7 @@ impl Bar<'_, '_> {
             "timer" => if a.timer.set() { if tight < 3 { it + if a.timer.shown() >= 3600 { 62. } else { 48. } } else { it } } else if tight < 2 && a.wake().is_some() { it + 38. } else { it },
             "todos" => if a.open_todos().is_empty() { it } else { [190., 160., 130., it, it][tight as usize] },
             "sound" => it,
-            "ai" => { let (n, d) = (a.bar_accounts().len() as f32, it - 14.); if tight == 4 || n == 0. { it } else if self.ai_long(tight) { n * (d + 7. + AI_TEXT) + (n - 1.) * 8. + 16. } else { n * d + (n - 1.) * 6. + 20. } }
+            "ai" => { let (n, d) = (a.bar_accounts().len() as f32, it - 14.); if self.ai_big(tight) && n > 0. { n * (AI_HEAD[(n > 1.) as usize] + AI_ROWS) + (n - 1.) * 12. + 16. } else if tight == 4 || n == 0. { it } else if self.ai_long(tight) { n * (d + 7. + AI_TEXT) + (n - 1.) * 8. + 16. } else { n * d + (n - 1.) * 6. + 20. } }
             "monitor" => { let l = self.gauges(); if l.is_empty() { it } else { let text: f32 = if self.wide_gauges(tight) { l.iter().map(|g| g.text + 5.).sum() } else { 0. }; l.len() as f32 * (it - 14. + 6.) - 6. + 16. + text } }
             "deck" => it + if tight > 2 { 0. } else { self.decks.len() as f32 * (it - 4.) },
             "clip" | "notes" => it,
@@ -188,6 +193,7 @@ impl Bar<'_, '_> {
                 // icône seule : le premier compte
                 let l = if self.tight == 4 { &l[..l.len().min(1)] } else { l };
                 if l.is_empty() { self.ui.c.icon(ic::CLAUDE_LOGO, b.cx(), b.cy(), 20., t.muted); }
+                if self.ai_big(self.tight) { return self.ai_rows(b, l); }
                 let long = self.ai_long(self.tight);
                 let step = if long { d + 7. + AI_TEXT + 8. } else { d + 6. };
                 let x0 = if self.tight == 4 { b.cx() } else { b.x + if long { 8. } else { 10. } + d / 2. };
@@ -198,6 +204,8 @@ impl Bar<'_, '_> {
                     let v = self.ui.spring(key("air", i), used, 12., 0.);
                     let col = if used > 0.9 { t.danger } else if used > 0.75 { t.warn } else { t.accent };
                     self.ui.c.ring(cx, cy, d / 2. - 1.5, 3., v, t.sunk, col);
+                    // point : où en serait une consommation régulière
+                    if let Some((at, _)) = top.and_then(|l| l.pace()) { let (s, c) = (at * std::f32::consts::TAU).sin_cos(); let q = d / 2. - 1.5; self.ui.c.circle(cx + q * s, cy - q * c, 2.2, t.ink); }
                     if ac.error.is_empty() { self.ui.c.icon(ic::CLAUDE_LOGO, cx, cy, d * 0.56, if t.dark { t.accent } else { hex(0xD97757) }); } else { self.ui.c.icon(ic::WARNING, cx, cy, 13., t.warn); }
                     if !long { continue; }
                     let x = cx + d / 2. + 7.;
@@ -344,7 +352,35 @@ impl Bar<'_, '_> {
     }
     fn ai_tip(&self) -> String {
         if self.a.accounts.is_empty() { return "Limites d'IA".into(); }
-        self.a.accounts.iter().map(|x| if x.error.is_empty() { format!("{} : {:.0} % utilisés", x.name, x.limits.iter().map(|l| l.used).fold(0., f32::max) * 100.) } else { format!("{} : {}", x.name, x.error) }).collect::<Vec<_>>().join(" · ")
+        self.a.accounts.iter().map(|x| if x.error.is_empty() { format!("{} : {}", x.name, x.limits.iter().take(2).map(|l| format!("{} {:.0} %{}", l.label.to_lowercase(), l.used * 100., l.pace().map_or(String::new(), |p| format!(" ({:+})", p.1).replace('-', "\u{2212}")))).collect::<Vec<_>>().join(", ")) } else { format!("{} : {}", x.name, x.error) }).collect::<Vec<_>>().join(" · ")
+    }
+
+    /// Session et semaine en barres. Le trait marque une consommation régulière, le nombre l'écart en points.
+    fn ai_rows(&mut self, b: R, l: &[Account]) {
+        let t = self.ui.t;
+        let head = AI_HEAD[(l.len() > 1) as usize];
+        for (i, ac) in l.iter().enumerate() {
+            let (x, cy) = (b.x + 8. + i as f32 * (head + AI_ROWS + 12.), b.cy());
+            let col = if t.dark { t.accent } else { hex(0xD97757) };
+            if l.len() > 1 {
+                self.ui.c.icon(ic::CLAUDE_LOGO, x + 22., cy - 7., 17., col);
+                self.ui.c.text(&ac.name, r(x, cy + 3., 44., 15.), Font::Strong, 10.5, t.ink, Al::M);
+            } else { self.ui.c.icon(ic::CLAUDE_LOGO, x + 11., cy, 22., col); }
+            let x = x + head;
+            if !ac.error.is_empty() { self.ui.text(&ac.error, r(x, b.y, AI_ROWS, b.h), Font::Text, 12., t.warn); continue; }
+            for (j, m) in ac.limits.iter().take(2).enumerate() {
+                let y = cy + if j == 0 { -9. } else { 9. };
+                self.ui.text(&m.label, r(x, y - 8., 52., 16.), Font::Text, 11.5, t.muted);
+                let k = r(x + 54., y - 2.5, 48., 5.);
+                let v = self.ui.spring(key("aib", i * 2 + j), m.used, 12., 0.);
+                self.ui.bar(k, v, if m.used > 0.9 { t.danger } else if m.used > 0.75 { t.warn } else { t.accent });
+                self.ui.c.text(&format!("{:.0} %", m.used * 100.), r(x + 102., y - 8., 34., 16.), Font::Strong, 11.5, if m.used > 0.9 { t.danger } else { t.ink }, Al::R);
+                let Some((at, d)) = m.pace() else { continue };
+                self.ui.c.rect(r(k.x + (k.w - 2.) * at, k.y - 2.5, 2., 10.), 1., t.ink.a(0.6));
+                let (s, c) = if d >= 5 { (format!("+{d}"), t.danger) } else if d <= -5 { (format!("\u{2212}{}", -d), t.mint) } else { ("=".into(), t.muted) };
+                self.ui.c.text(&s, r(x + 140., y - 8., 26., 16.), Font::Strong, 11., c, Al::L);
+            }
+        }
     }
 
     fn apps(&mut self, b: R) {

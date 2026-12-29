@@ -40,7 +40,9 @@ pub enum Act {
     Result(usize), Tab(usize), Tour(bool), /// Nouveautés : déplier une version ; `OldNews` : celles d'AyBar 1.
     News(usize), OldNews, /// Barre conseillée : demander, puis refaire.
     ArrangeAsk, Arrange, /// Tuile en icône seule ou en grand, sur la barre du clic ; `SmallAt` : depuis les réglages.
-    Small(String), SmallAt(usize), /// Changer de bloc sur la barre du clic : 0 gauche, 1 milieu, 2 droite. Dans les réglages : ligne à glisser, et titre d'un bloc.
+    Small(String), SmallAt(usize), /// Limites d'IA : 0 petite, 1 moyenne, 2 grande.
+    AiSize(usize), /// Accueil : tuile voulue ou non.
+    Want(String), /// Changer de bloc sur la barre du clic : 0 gauche, 1 milieu, 2 droite. Dans les réglages : ligne à glisser, et titre d'un bloc.
     /// Places des fenêtres : retenir (clé d'app), oublier, choisir, poser (moitiés, agrandie), tout ranger, carte, reprendre l'ancien script.
     PlaceKeep(String), PlaceForget(usize), PlaceSel(usize), PlaceTo(usize), PlaceAll, PlaceMap, PlaceImport,
     Relay(bool), Side(String, usize), TileRow(usize), TileHead(usize), /// Jauge montrée ou non sur cette barre.
@@ -135,6 +137,16 @@ pub struct Account { pub dir: PathBuf, pub name: String, pub plan: String, pub l
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct Limit { pub label: String, pub used: f32, pub reset: i64, pub span: i64, /// Aucune période en cours : la prochaine commence au premier message.
     pub idle: bool }
+impl Limit {
+    /// Rythme régulier : part de la période déjà passée, et l'écart en points (au-dessus de zéro : trop vite).
+    pub fn pace(&self) -> Option<(f32, i32)> {
+        if self.idle || self.reset <= 0 || self.span <= 0 { return None; }
+        let at = 1. - (self.reset as f32 / self.span as f32).clamp(0., 1.);
+        Some((at, ((self.used - at) * 100.).round() as i32))
+    }
+}
+/// Écart au rythme régulier, en clair.
+pub fn pace_words(d: i32) -> String { if d >= 5 { format!("+{d} pts, plus vite que prévu") } else if d <= -5 { format!("\u{2212}{} pts, tu as de la marge", -d) } else { "pile dans le rythme".into() } }
 #[derive(Clone)]
 pub enum Clip { Text(String), Image(Rc<Img>) }
 
@@ -352,6 +364,12 @@ pub fn plays(app: &str, path: &str) -> bool {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rythme() {
+        let l = |used, reset| super::Limit { used, reset, span: 100, ..Default::default() };
+        assert_eq!((l(0.6, 50).pace(), l(0.2, 40).pace().map(|p| p.1), l(0.2, 0).pace()), (Some((0.5, 10)), Some(-40), None));
+        assert_eq!([10, 0, -8].map(super::pace_words), ["+10 pts, plus vite que prévu", "pile dans le rythme", "\u{2212}8 pts, tu as de la marge"]);
+    }
     #[test]
     fn player_and_its_program() {
         for (a, p, ok) in [("Spotify", "C:\\WindowsApps\\x\\Spotify.exe", true), ("Chrome", "C:\\a\\chrome.exe", true), ("MSEdge", "C:\\a\\msedge.exe", true), ("308046B0AF4A39CB", "C:\\a\\firefox.exe", true), ("Spotify", "C:\\a\\chrome.exe", false), ("", "C:\\a\\chrome.exe", false)] { assert_eq!(super::plays(a, p), ok, "{a}"); }

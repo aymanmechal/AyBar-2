@@ -1,5 +1,5 @@
 //! Barre toute prête : range les apps du PC par thème et choisit les tuiles de chaque écran.
-use super::config::{Config, Folder, Pin, PinApp, OPTIONAL, TILES};
+use super::config::{place_key, Config, Folder, Pin, PinApp, CUT, RELAY};
 use super::search::fold;
 
 /// App trouvée sur le PC. `game` : reconnue comme un jeu par son dossier, son lanceur ou Windows.
@@ -7,20 +7,21 @@ use super::search::fold;
 pub struct Found { pub name: String, pub path: String, pub key: String, pub game: bool }
 /// Ce que le PC a, pour choisir les tuiles.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Has { pub claude: bool, pub lueur: bool }
+pub struct Has { pub discord: bool, pub screens: usize }
 
 struct Group { id: &'static str, name: &'static str, color: &'static str, /// Du plus utile au moins utile.
     words: &'static [&'static str], /// Fournies avec Windows : pas de place à elles seules dans la barre.
     basic: &'static [&'static str] }
-const GROUPS: [Group; 7] = [
-    Group { id: "jeux", name: "Jeux", color: "#9b5de5", words: &["steam", "epic games launcher", "riot client", "valorant", "league of legends", "minecraft", "minecraft launcher", "roblox player", "roblox", "fortnite", "battle net", "ea", "ea app", "ubisoft connect", "gog galaxy", "rockstar games launcher", "xbox", "ps remote play", "geforce now", "curseforge", "playnite", "prism launcher", "genshin impact", "hoyoplay", "overwatch", "world of warcraft", "dofus", "faceit"], basic: &["xbox"] },
-    Group { id: "musique", name: "Musique et vidéo", color: "#36b25b", words: &["spotify", "deezer", "apple music", "youtube music", "tidal", "amazon music", "soundcloud", "qobuz", "itunes", "vlc media player", "vlc", "netflix", "disney", "prime video", "amazon prime video", "crunchyroll", "twitch", "plex", "emby", "jellyfin", "kodi", "stremio", "apple tv", "mpc hc", "mpc be", "potplayer", "lecteur multimedia", "media player", "films et tv", "movies tv"], basic: &["lecteur multimedia", "media player", "films et tv", "movies tv"] },
-    Group { id: "discussions", name: "Discussions", color: "#3478f6", words: &["discord", "whatsapp", "messenger", "telegram", "telegram desktop", "signal", "snapchat", "instagram", "microsoft teams", "slack", "zoom", "zoom workplace", "skype", "teamspeak", "teamspeak 3 client", "viber", "thunderbird", "mozilla thunderbird", "outlook"], basic: &["microsoft teams", "outlook", "skype"] },
-    Group { id: "documents", name: "Documents", color: "#f2a93a", words: &["word", "excel", "powerpoint", "microsoft word", "microsoft excel", "microsoft powerpoint", "notion", "obsidian", "onenote", "libreoffice writer", "libreoffice calc", "libreoffice impress", "libreoffice", "wps office", "adobe acrobat", "acrobat reader", "foxit pdf reader", "google drive", "dropbox", "evernote", "anki", "onedrive", "bloc notes", "notepad", "pense betes", "sticky notes"], basic: &["onenote", "onedrive", "bloc notes", "notepad", "pense betes", "sticky notes"] },
-    Group { id: "creation", name: "Création", color: "#e2335f", words: &["adobe photoshop", "photoshop", "adobe illustrator", "adobe premiere pro", "adobe after effects", "adobe lightroom", "adobe lightroom classic", "adobe indesign", "davinci resolve", "capcut", "canva", "figma", "blender", "gimp", "krita", "inkscape", "affinity", "clip studio paint", "obs studio", "audacity", "fl studio", "ableton live", "reaper", "paint net", "cinema 4d", "sketchup", "vegas pro", "paint", "microsoft clipchamp", "clipchamp"], basic: &["paint", "microsoft clipchamp", "clipchamp"] },
-    Group { id: "code", name: "Code", color: "#1fb5a3", words: &["visual studio code", "cursor", "visual studio", "intellij idea", "pycharm", "webstorm", "rider", "android studio", "sublime text", "notepad++", "github desktop", "docker desktop", "postman", "git bash", "unity hub", "unity", "unreal engine", "godot", "filezilla", "putty", "winscp", "windows terminal", "terminal"], basic: &["windows terminal", "terminal"] },
-    Group { id: "outils", name: "Outils", color: "#8e8a86", words: &["calculatrice", "calculator", "outil capture d ecran", "outil capture", "snipping tool", "photos", "parametres", "settings", "appareil photo", "camera", "everything", "7 zip file manager", "winrar", "nvidia app", "nvidia geforce experience", "amd software", "msi afterburner", "logitech g hub", "razer synapse", "corsair icue", "steelseries gg", "bitwarden", "keepass", "qbittorrent", "teamviewer", "anydesk", "magnetophone", "enregistreur vocal"], basic: &["calculatrice", "calculator", "outil capture d ecran", "outil capture", "snipping tool", "photos", "parametres", "settings", "appareil photo", "camera", "everything", "7 zip file manager", "winrar", "nvidia app", "nvidia geforce experience", "amd software", "msi afterburner", "logitech g hub", "razer synapse", "corsair icue", "steelseries gg", "bitwarden", "keepass", "qbittorrent", "teamviewer", "anydesk", "magnetophone", "enregistreur vocal"] },
+const GROUPS: [Group; 6] = [
+    Group { id: "medias", name: "Médias", color: "#e5484d", words: &["spotify", "deezer", "apple music", "youtube music", "tidal", "amazon music", "soundcloud", "qobuz", "itunes", "vlc media player", "vlc", "netflix", "disney", "prime video", "amazon prime video", "crunchyroll", "twitch", "plex", "emby", "jellyfin", "kodi", "stremio", "apple tv", "mpc hc", "mpc be", "potplayer", "lecteur multimedia", "media player", "films et tv", "movies tv"], basic: &["lecteur multimedia", "media player", "films et tv", "movies tv"] },
+    Group { id: "outils", name: "Utilitaires", color: "#f2a93a", words: &["calculatrice", "calculator", "outil capture d ecran", "outil capture", "snipping tool", "photos", "parametres", "settings", "bloc notes", "notepad", "gestionnaire des taches", "task manager", "appareil photo", "camera", "everything", "7 zip file manager", "winrar", "nvidia app", "nvidia geforce experience", "amd software", "msi afterburner", "logitech g hub", "razer synapse", "corsair icue", "steelseries gg", "bitwarden", "keepass", "qbittorrent", "teamviewer", "anydesk", "magnetophone", "enregistreur vocal"], basic: &["calculatrice", "calculator", "outil capture d ecran", "outil capture", "snipping tool", "photos", "parametres", "settings", "bloc notes", "notepad", "gestionnaire des taches", "task manager", "appareil photo", "camera", "everything", "7 zip file manager", "winrar", "nvidia app", "nvidia geforce experience", "amd software", "msi afterburner", "logitech g hub", "razer synapse", "corsair icue", "steelseries gg", "bitwarden", "keepass", "qbittorrent", "teamviewer", "anydesk", "magnetophone", "enregistreur vocal"] },
+    Group { id: "code", name: "IA et code", color: "#36b25b", words: &["claude", "chatgpt", "perplexity", "lm studio", "visual studio code", "cursor", "visual studio", "intellij idea", "pycharm", "webstorm", "rider", "android studio", "sublime text", "notepad++", "github desktop", "docker desktop", "postman", "git bash", "unity hub", "unity", "unreal engine", "godot", "filezilla", "putty", "winscp", "windows terminal", "terminal"], basic: &["windows terminal", "terminal"] },
+    Group { id: "documents", name: "Documents", color: "#c544c0", words: &["word", "excel", "powerpoint", "microsoft word", "microsoft excel", "microsoft powerpoint", "notion", "obsidian", "onenote", "libreoffice writer", "libreoffice calc", "libreoffice impress", "libreoffice", "wps office", "adobe acrobat", "acrobat reader", "foxit pdf reader", "google drive", "dropbox", "evernote", "anki", "onedrive", "pense betes", "sticky notes"], basic: &["onenote", "onedrive", "pense betes", "sticky notes"] },
+    Group { id: "creation", name: "Création", color: "#9b5de5", words: &["adobe photoshop", "photoshop", "adobe illustrator", "adobe premiere pro", "adobe after effects", "adobe lightroom", "adobe lightroom classic", "adobe indesign", "davinci resolve", "capcut", "canva", "figma", "blender", "gimp", "krita", "inkscape", "affinity", "clip studio paint", "obs studio", "audacity", "fl studio", "ableton live", "reaper", "paint net", "cinema 4d", "sketchup", "vegas pro", "paint", "microsoft clipchamp", "clipchamp"], basic: &["paint", "microsoft clipchamp", "clipchamp"] },
+    Group { id: "jeux", name: "Jeux", color: "#0a84ff", words: &["steam", "epic games launcher", "riot client", "valorant", "league of legends", "minecraft", "minecraft launcher", "roblox player", "roblox", "fortnite", "battle net", "ea", "ea app", "ubisoft connect", "gog galaxy", "rockstar games launcher", "xbox", "ps remote play", "geforce now", "curseforge", "playnite", "prism launcher", "genshin impact", "hoyoplay", "overwatch", "world of warcraft", "dofus", "faceit"], basic: &["xbox"] },
 ];
+/// Discussions : pas de dossier, les deux plus utiles à portée de clic.
+const CHATS: [&str; 16] = ["discord", "whatsapp", "messenger", "telegram", "telegram desktop", "signal", "snapchat", "instagram", "slack", "zoom", "zoom workplace", "teamspeak", "teamspeak 3 client", "viber", "thunderbird", "mozilla thunderbird"];
 const BROWSERS: [&str; 12] = ["google chrome", "firefox", "mozilla firefox", "brave", "opera gx", "opera gx browser", "opera", "opera browser", "vivaldi", "arc", "zen browser", "microsoft edge"];
 /// Épinglées par Windows lui-même, pas par la personne.
 const PRESET: [&str; 7] = ["microsoft store", "copilot", "microsoft copilot", "microsoft 365 copilot", "microsoft edge", "outlook", "dev home"];
@@ -44,20 +45,12 @@ pub fn arrange(apps: &[Found], bar: &[Found], web: &str) -> Vec<Pin> {
     let mut used: Vec<String> = vec![];
     let mut names: Vec<String> = vec![];
     let mut take = |f: &Found| { let n = plain(&f.name); if used.contains(&f.key) || names.contains(&n) { return false; } used.push(f.key.clone()); names.push(n); true };
-    let mut o = vec![];
-    // le navigateur et les fichiers d'abord
+    let (mut loose, mut folders) = (vec![], vec![]);
+    // un seul navigateur : celui par défaut
     let mut webs: Vec<(usize, &Found)> = apps.iter().filter_map(|f| Some((rank(&plain(&f.name), &BROWSERS)?, f))).collect();
     webs.sort_by_key(|x| x.0);
-    if let Some((_, f)) = webs.iter().find(|x| !web.is_empty() && plain(&x.1.name).contains(web)).or(webs.first()) { if take(f) { o.push(pin(f)); } }
-    if let Some(f) = apps.iter().find(|f| f.key.ends_with("\\explorer.exe")) { if take(f) { o.push(pin(f)); } }
-    // puis ce que la personne avait elle-même mis à portée de clic
-    let mine = bar.iter().filter(|f| !PRESET.contains(&plain(&f.name).as_str()) && take(f)).take(MAX_LOOSE).map(pin).collect::<Vec<_>>();
-    o.extend(mine);
-    let mut folder = |id: &str, name: &str, color: &str, l: Vec<&Found>| {
-        let l: Vec<Pin> = l.into_iter().filter(|f| take(f)).take(if id == "jeux" { MAX + 3 } else { MAX }).map(pin).collect();
-        if l.len() > 1 { o.push(Pin::Folder(Folder { id: format!("auto-{id}"), name: name.into(), color: color.into(), apps: l })); } else { o.extend(l); }
-    };
-    if webs.len() > 3 { folder("web", "Navigateurs", "#2bc4d9", webs.iter().map(|x| x.1).collect()); }
+    let web = webs.iter().find(|x| !web.is_empty() && plain(&x.1.name).contains(web)).or(webs.first()).map(|x| x.1).filter(|f| take(f));
+    let files = apps.iter().find(|f| f.key.ends_with("\\explorer.exe")).filter(|f| take(f));
     for g in &GROUPS {
         let mut l: Vec<((bool, usize), &Found)> = apps.iter().filter_map(|f| {
             let n = plain(&f.name);
@@ -71,18 +64,57 @@ pub fn arrange(apps: &[Found], bar: &[Found], web: &str) -> Vec<Pin> {
         l.retain(|x| seen.insert(plain(&x.1.name)));
         let mut n = 0;
         l.retain(|x| { n += !x.0.0 as usize; x.0.0 || n <= GAMES });
+        let basic = l.iter().all(|x| rank(&plain(&x.1.name), g.basic).is_some());
+        // rien d'autre que le lecteur de Windows : le navigateur reste seul, à portée de clic
+        if g.id == "medias" && basic { loose.extend(web.map(pin)); continue; }
         // seules des apps fournies avec Windows : un dossier si elles sont plusieurs, sinon rien
-        if l.len() < 2 && l.iter().all(|x| rank(&plain(&x.1.name), g.basic).is_some()) { continue; }
-        folder(g.id, g.name, g.color, l.into_iter().map(|x| x.1).collect());
+        if l.len() < 2 && basic { continue; }
+        let mut l: Vec<Pin> = l.into_iter().map(|x| x.1).filter(|f| take(f)).take(if g.id == "jeux" { MAX + 3 } else { MAX }).map(pin).collect();
+        if g.id == "medias" { if let Some(w) = web { l.insert(0, pin(w)); } }
+        if l.len() > 1 { folders.push(Pin::Folder(Folder { id: format!("auto-{}", g.id), name: g.name.into(), color: g.color.into(), apps: l })); } else { folders.extend(l); }
     }
-    o
+    loose.extend(files.map(pin));
+    // ce que la personne avait elle-même mis à portée de clic, et qui n'est dans aucun dossier
+    loose.extend(bar.iter().filter(|f| !PRESET.contains(&plain(&f.name).as_str()) && take(f)).take(MAX_LOOSE).map(pin));
+    let mut chats: Vec<(usize, &Found)> = apps.iter().filter_map(|f| Some((rank(&plain(&f.name), &CHATS)?, f))).collect();
+    chats.sort_by_key(|x| x.0);
+    loose.extend(chats.into_iter().map(|x| x.1).filter(|f| take(f)).take(2).map(pin));
+    loose.extend(folders);
+    loose
 }
-/// Écran principal : tout ce qui sert à tous. Autres écrans : ce qu'on y jette un œil, sans répéter le reste.
-pub fn tiles(c: &mut Config, has: Has) {
-    let skip = |t: &str| match t { "notes" => false, "ai" => !has.claude, "lueur" => !has.lueur, t => OPTIONAL.contains(&t) };
-    c.tiles = TILES.iter().map(|t| t.0).filter(|t| !skip(t)).map(String::from).collect();
-    c.second = ["start", "apps", "media", "monitor", "sound", "clock"].map(String::from).to_vec();
-    c.bars.clear();
+/// Les barres conseillées, toutes tuiles comprises. Un seul écran : tout est sur la même.
+const ONE: &str = "start apps | monitor ai media todos foot timer time discord deck clip | lueur notes system sound clock";
+const MAIN: &str = "start apps | media todos foot discord deck | lueur notes sound system clock";
+const OTHER: &str = "start apps | monitor ai timer time discord deck clip | sound system clock";
+const BOTH: &str = "start apps | monitor ai media todos timer time discord deck clip | lueur notes system sound clock";
+/// Proposées à l'accueil : tout le monde n'en veut pas.
+pub const ASKED: [&str; 3] = ["ai", "foot", "lueur"];
+/// `keep` : tuiles de `ASKED` déjà choisies.
+pub fn tiles(c: &mut Config, has: Has, keep: &[&str]) {
+    let list = |s: &str| s.split(' ').filter(|t| if *t == "discord" { has.discord } else { !ASKED.contains(t) || keep.contains(t) }).map(String::from).collect::<Vec<_>>();
+    let on = |l: &[&str]| l.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    let (relay, several) = (place_key(RELAY), has.screens > 1);
+    let all = on(&["cpu", "ram", "gpu", "C:"]);
+    c.tiles = list(if several { MAIN } else { ONE });
+    c.second = list(OTHER);
+    c.bars = [(relay.clone(), list(BOTH))].into();
+    c.small = Some([(String::new(), on(if several { &["ai", "todos"] } else { &["time", "timer"] })), ("*".into(), on(&["todos"])), (relay.clone(), on(&["time", "timer"]))].into());
+    c.gauges = Some([(String::new(), if several { on(&["cpu", "ram"]) } else { all.clone() }), ("*".into(), all.clone()), (relay, all)].into());
+    (c.large, c.bar_decks, c.relay, c.seconds) = (None, None, Some(true), true);
+}
+/// Ajoute ou retire une tuile de `ASKED` sur toutes les barres, à sa place conseillée.
+pub fn want(c: &mut Config, id: &str, on: bool) {
+    let main = if c.tiles.iter().any(|t| t == "monitor") { ONE } else { MAIN };
+    let relay = c.bars.get_mut(&place_key(RELAY));
+    for (l, order) in [(&mut c.tiles, main), (&mut c.second, OTHER)].into_iter().chain(relay.map(|l| (l, BOTH))) {
+        l.retain(|t| t != id);
+        let order: Vec<&str> = order.split(' ').collect();
+        let Some(at) = order.iter().position(|t| *t == id).filter(|_| on) else { continue };
+        // juste après la tuile présente la plus proche, dans le même bloc
+        let cuts = |n: usize| order[..=n].iter().filter(|t| **t == CUT).count();
+        let after = (0..at).rev().find_map(|j| if order[j] == CUT { l.iter().enumerate().filter(|x| x.1 == CUT).nth(cuts(j) - 1).map(|x| x.0) } else { l.iter().position(|t| t == order[j]) });
+        l.insert(after.map_or(0, |i| i + 1), id.into());
+    }
 }
 
 #[cfg(test)]
@@ -96,27 +128,47 @@ mod tests {
         let game = |n: &str| Found { game: true, ..f(n) };
         let apps = [f("Microsoft Edge"), f("Google Chrome"), files(), f("Steam"), game("Among Us"), game("Rocket League"), game("Rocket League Support"), f("Spotify"), f("VLC media player"), f("Discord"), f("WhatsApp"), f("Blender 4.2"), f("Bloc-notes"), f("Word"), f("Calculatrice"), f("Paramètres"), f("Wordle Helper"), f("Terminal")];
         let bar = [f("Microsoft Edge"), f("Disquaire"), f("Discord"), f("Microsoft Store")];
-        assert_eq!(show(&arrange(&apps, &bar, "chrome")), ["Google Chrome", "Explorateur de fichiers", "Disquaire", "Discord", "Jeux : Among Us, Rocket League, Steam", "Musique et vidéo : Spotify, VLC media player", "WhatsApp", "Documents : Word, Bloc-notes", "Blender 4.2", "Outils : Calculatrice, Paramètres"]);
+        assert_eq!(show(&arrange(&apps, &bar, "chrome")), ["Explorateur de fichiers", "Disquaire", "Discord", "WhatsApp", "Médias : Google Chrome, Spotify, VLC media player", "Utilitaires : Calculatrice, Paramètres, Bloc-notes", "Word", "Blender 4.2", "Jeux : Among Us, Rocket League, Steam"]);
     }
     #[test]
     fn pc_neuf() {
         let apps = [f("Microsoft Edge"), files(), f("Bloc-notes"), f("Paint"), f("Calculatrice"), f("Outil Capture d’écran"), f("Lecteur multimédia")];
-        assert_eq!(show(&arrange(&apps, &[], "edge")), ["Microsoft Edge", "Explorateur de fichiers", "Outils : Calculatrice, Outil Capture d’écran"]);
+        assert_eq!(show(&arrange(&apps, &[], "edge")), ["Microsoft Edge", "Explorateur de fichiers", "Utilitaires : Calculatrice, Outil Capture d’écran, Bloc-notes"]);
         assert!(arrange(&[], &[], "").is_empty());
     }
     #[test]
     fn listes_propres() {
         for g in &GROUPS { for w in g.words.iter().chain(g.basic) { assert_eq!(&plain(w), w); } assert!(g.basic.iter().all(|b| g.words.contains(b)), "{}", g.id); }
-        for w in BROWSERS.iter().chain(&PRESET).chain(&SIDE) { assert_eq!(&plain(w), w); }
+        for w in BROWSERS.iter().chain(&CHATS).chain(&PRESET).chain(&SIDE) { assert_eq!(&plain(w), w); }
     }
     #[test]
     fn tuiles() {
         let mut c = Config::default();
-        tiles(&mut c, Has::default());
-        assert!(c.tiles.contains(&"notes".into()) && !c.tiles.contains(&"ai".into()) && !c.tiles.contains(&"foot".into()));
-        assert_eq!((c.tiles_at((0, 0)).len(), c.tiles_at((-1920, 0)).len()), (c.tiles.len(), 6));
-        assert_eq!((c.shown_at((-1920, 0), false).len(), c.shown_at((-1920, 0), true)), (6, &c.tiles));
+        let two = Has { discord: true, screens: 2 };
+        tiles(&mut c, two, &[]);
+        assert_eq!((c.tiles.join(" ").as_str(), c.tiles_at((-1920, 0)).join(" ").as_str()), ("start apps | media todos discord deck | notes sound system clock", "start apps | monitor timer time discord deck clip | sound system clock"));
+        // fenêtre agrandie : l'autre écran garde sa barre ; ses réglages ne sont pas ceux du principal
+        assert_eq!((c.shown_at((-1920, 0), true), c.small_at((-1920, 0)), c.gauges_at((-1920, 0)).len()), (&c.second, &["todos".to_string()][..], 4));
+        for id in ASKED { want(&mut c, id, true); }
+        let same = |c: &Config| (c.tiles.join(" "), c.second.join(" "), c.relay_tiles((-1920, 0)).join(" "));
+        assert_eq!(same(&c), (MAIN.into(), OTHER.into(), BOTH.into()));
+        want(&mut c, "foot", false);
+        assert!(!c.uses("foot") && c.uses("ai"));
+        tiles(&mut c, Has { discord: false, screens: 1 }, &["ai"]);
+        assert_eq!(c.tiles.join(" "), "start apps | monitor ai media todos timer time deck clip | notes system sound clock");
         c.follow_main((-1920, 0));
         assert_eq!(c.tiles_at((-1920, 0)), &c.tiles);
+    }
+    #[test]
+    fn tailles_claude() {
+        let mut c = Config::default();
+        tiles(&mut c, Has { discord: true, screens: 2 }, &ASKED);
+        assert_eq!([c.ai_size((0, 0)), c.ai_size((-1920, 0)), c.ai_size(RELAY)], [0, 1, 1]);
+        c.set_ai_size((0, 0), 2);
+        assert_eq!([c.ai_size((0, 0)), c.ai_size((-1920, 0)), c.ai_size(RELAY)], [2, 1, 1]);
+        c.set_ai_size(RELAY, 2);
+        c.set_ai_size((0, 0), 1);
+        assert_eq!([c.ai_size((0, 0)), c.ai_size(RELAY)], [1, 2]);
+        assert_eq!(c.small_at((0, 0)), ["todos"]);
     }
 }

@@ -120,14 +120,14 @@ n.kill(); w.kill(); subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], cap
 time.sleep(2.5); click(has(A, 'Open(Start)')); q = has(A, 'Open(Settings)', 'panneau'); q and click(q); shot('06-reglages')
 check('réglages ouverts', q and on(A, 'panneau'), q)
 p.kill(); time.sleep(3); check('tué : les barres de Windows reviennent', bars('Shell_TrayWnd') and bars('Shell_SecondaryTrayWnd')); check('et elles se voient', not u.GetWindowLongW(sec, -20) & 0x80000, hex(u.GetWindowLongW(sec, -20)))
-# PC neuf : barre complète sur l'écran principal, plus légère sur l'autre, sans rien régler
+# PC neuf : une barre par écran, chacune complète à sa façon, sans rien régler
 NEUF = OUT / 'neuf'; NEUF.mkdir(exist_ok=True); ZONES.unlink()
 q = subprocess.Popen([str(EXE)], env={**os.environ, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2'), 'AYBAR_ZONES': str(ZONES)})
 check('PC neuf : chaque écran a sa barre', until(lambda: has(A, 'Open(Postit)') and has(B, 'Open(Monitor)') and has(B, 'Open(Folder(') and not has(B, 'Open(Postit)'), 30), [z[0] for z in on(B)] if ZONES.exists() else ''); time.sleep(1.5); shot('07-pc-neuf')
 w = subprocess.Popen(['mspaint.exe']); time.sleep(5); h = u.GetForegroundWindow()
 u.ShowWindow(h, 9); u.SetWindowPos(h, 0, B[0] + 60, B[1] + 60, 700, 500, 4); time.sleep(0.6); u.ShowWindow(h, 3)
-check('PC neuf : fenêtre agrandie, barre complète sur l\'écran 2', until(lambda: has(B, 'Open(Postit)') and has(B, 'Open(Timer)'), 8), [z[0] for z in on(B)]); time.sleep(1.2); shot('08-pc-neuf-agrandie')
-u.ShowWindow(h, 9); check('PC neuf : fenêtre réduite, barre légère', until(lambda: not has(B, 'Open(Postit)') and has(B, 'Open(Monitor)'), 8), [z[0] for z in on(B)])
+time.sleep(2.5); check('PC neuf : fenêtre agrandie, l\'écran 2 garde sa barre', has(B, 'Open(Monitor)') and has(B, 'Open(Timer)') and has(B, 'Open(Time)') and not has(B, 'Open(Postit)'), [z[0] for z in on(B)]); shot('08-pc-neuf-agrandie')
+u.ShowWindow(h, 9); time.sleep(0.6)
 w.kill(); subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], capture_output=True)
 q.kill(); time.sleep(2)
 log = (DIR / 'aybar.log').read_text(encoding='utf8'); check('journal sans erreur', 'ERREUR' not in log, log)

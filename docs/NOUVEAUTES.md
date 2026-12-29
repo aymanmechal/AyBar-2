@@ -1,5 +1,12 @@
 # AyBar 2
 
+## 2.0.0-alpha.17 · 29 décembre 2026
+
+- Limites de Claude en trois tailles : clic droit sur la tuile. La grande montre la session et la semaine en barres.
+- Tu vois de nouveau si tu consommes trop vite : le repère marque un rythme régulier, et le nombre à côté dit ton écart (« +12 » : trop vite, « −8 » : tu as de la marge).
+- Barre de départ refaite, pour un nouveau PC : une barre complète par écran, et une barre de relais. L'accueil demande si tu veux Claude, le foot et les LED.
+- Dossiers de départ : Médias (avec ton navigateur), Utilitaires, IA et code, Documents, Création, Jeux. Sans app de musique ou de vidéo, le navigateur reste seul dans la barre.
+
 ## 2.0.0-alpha.16 · 29 décembre 2026
 
 - La barre de Windows ne clignote plus sur le second écran.

@@ -304,6 +304,11 @@ until(lambda: zone('Open(Todos)', 'barre'), 12); time.sleep(0.6)  # « Annuler �
 wide = lambda: zone('Open(Agenda)', 'barre')[0] - zone('Open(Start)', 'barre')[0]; w0 = wide(); click(zone('Open(Todos)', 'barre'), right=True); shot('82-menu-tuile'); go('Small("todos")'); time.sleep(1.2)
 check('tuile en icône seule', until(lambda: wide() < w0 - 60, 4) and json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['small'][''] == ['todos'], (w0, wide())); shot('83-icone-seule')
 click(zone('Open(Todos)', 'barre'), right=True); go('Small("todos")'); check('tuile en grand', until(lambda: abs(wide() - w0) < 12, 5), (w0, wide())); time.sleep(0.5)
+# limites de Claude en trois tailles
+large = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8')); w0 = wide()
+click(zone('Open(Ai)', 'barre'), right=True); shot('108-claude-tailles'); go('AiSize(2)'); check('Claude en grand', until(lambda: large()['large'][''] == ['ai'], 5)); time.sleep(1); shot('109-claude-grand')
+click(zone('Open(Ai)', 'barre'), right=True); go('AiSize(0)'); check('Claude en petit', until(lambda: 'ai' in large()['small'][''] and not large()['large'][''], 5), large()['small']); time.sleep(0.8)
+click(zone('Open(Ai)', 'barre'), right=True); go('AiSize(1)'); check('Claude en moyen', until(lambda: 'ai' not in large()['small'][''], 5), large()['small']); time.sleep(0.8)
 # trois blocs : clic droit, puis une ligne glissée dans les réglages
 tl = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['tiles']; back = tl(); x0 = zone('Open(Foot)', 'barre')[0]
 click(zone('Open(Foot)', 'barre'), right=True); shot('93-blocs-menu'); go('Side("foot", 2)'); check('tuile mise à droite', until(lambda: '|' in tl() and tl().index('foot') > len(tl()) - tl()[::-1].index('|') - 1, 5), tl()); time.sleep(0.8); check('elle a bougé', zone('Open(Foot)', 'barre')[0] > x0 + 60); shot('94-a-droite')
@@ -498,6 +503,8 @@ check('PC neuf : apps rangées', until(lambda: any(x['type'] == 'folder' for x i
 names = [x['name'] for x in mine()['pins']]; print('rangement :', [(x['name'], [y['name'] for y in x.get('apps', [])]) for x in mine()['pins']])
 check('PC neuf : navigateur et fichiers en premier', len(names) > 2 and 'Explorateur de fichiers' in names[:2] or 'File Explorer' in names[:2], names)
 check('PC neuf : la barre de Windows laisse sa place', not tray() and mine()['replace'])
+check('PC neuf : ni Claude, ni foot, ni LED d\'office', not {'ai', 'foot', 'lueur'} & set(mine()['tiles']), mine()['tiles'])
+go('Want("ai")'); check('accueil : Claude ajouté à sa place', until(lambda: (lambda t: t.index('ai') == t.index('monitor') + 1)(mine()['tiles']) and zone('Open(Ai)', 'barre'), 5), mine()['tiles']); shot('107-accueil-choix'); go('Want("ai")'); check('accueil : Claude retiré', until(lambda: 'ai' not in mine()['tiles'], 5))
 go('Close'); click(zone('Open(Folder(', 'barre')); shot('73-dossier-neuf'); check('PC neuf : un dossier s\'ouvre', zone('Run(', 'panneau') or zone('App(', 'panneau')); close()
 go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(1)'); n = len(mine()['pins'])
 go('ArrangeAsk'); go('Arrange'); check('refaire ma barre', until(lambda: zone('Restore', 'barre'), 15)); time.sleep(3); shot('74-refaite'); go('Restore', 'barre'); time.sleep(1); check('refaire : annulé', len(mine()['pins']) == n, (n, len(mine()['pins'])))

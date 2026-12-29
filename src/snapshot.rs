@@ -145,7 +145,7 @@ fn first(s: &Shot) {
         a.cfg = Config { mode: mode.into(), replace: true, ..Default::default() };
         let (pins, has) = crate::sys::setup::ready();
         a.cfg.pins = pins;
-        crate::core::setup::tiles(&mut a.cfg, has);
+        crate::core::setup::tiles(&mut a.cfg, crate::core::setup::Has { screens: 2, ..has }, &[]);
         (a.wins, a.slots, a.media, a.todos, a.alarms) = (vec![], vec![], None, vec![], vec![]);
         a.rebuild();
         let (main, second, wide) = (a.cfg.tiles.clone(), a.cfg.second.clone(), a.cfg.shown_at((-1920, 0), true).clone());
@@ -181,6 +181,11 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.bar_on(&format!("{mode}-barre-ressources-icone"), &mut a, (1920., &["start", "apps", "media", "monitor", "sound", "clock"].map(String::from)), false, None);
         (a.cfg.gauges, a.cfg.small) = (None, None);
         s.bar_on(&format!("{mode}-barre-claude"), &mut a, (1920., &["start", "apps", "media", "ai", "monitor", "sound", "clock"].map(String::from)), false, None);
+        a.cfg.set_ai_size((0, 0), 2);
+        s.bar_on(&format!("{mode}-barre-claude-grand"), &mut a, (1920., &["start", "apps", "ai", "monitor", "sound", "clock"].map(String::from)), false, None);
+        a.cfg.ai_solo = true;
+        s.bar_on(&format!("{mode}-barre-claude-grand-seul"), &mut a, (1920., &["start", "apps", "ai", "monitor", "sound", "clock"].map(String::from)), false, None);
+        (a.cfg.ai_solo, a.cfg.large) = (false, None);
         a.cfg.seconds = true;
         s.bar(&format!("{mode}-barre-large"), &mut a, true, None);
         let pins = a.cfg.pins.len();

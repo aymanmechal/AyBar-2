@@ -30,7 +30,8 @@ pub fn ai(ui: &mut Ui, a: &App, c: R) -> f32 {
                 // trait : part du temps écoulée. À gauche du trait, tu vas moins vite que la limite.
                 let at = 1. - (l.reset as f32 / l.span.max(1) as f32).clamp(0., 1.);
                 ui.c.rect(r(k.x + (k.w - 2.) * at, k.y - 3., 2., 12.), 1., t.ink.a(0.55));
-                ui.text(&format!("Repart dans {}{}", left(l.reset), if l.used > at + 0.08 && l.used < 1. { " · plus vite que prévu" } else { "" }), r(b.x + 14., yy + 31., b.w - 28., 16.), Font::Text, 11.5, t.muted);
+                ui.text(&format!("Repart dans {}", left(l.reset)), r(b.x + 14., yy + 31., 130., 16.), Font::Text, 11.5, t.muted);
+                if let Some((_, d)) = l.pace().filter(|_| l.used < 1.) { ui.c.text(&crate::core::time::cap(&crate::app::pace_words(d)), r(b.right() - 212., yy + 31., 200., 16.), Font::Strong, 11.5, if d >= 5 { t.danger } else if d <= -5 { t.mint } else { t.muted }, Al::R); }
             }
         }
         y = b.bottom() + S2;

@@ -9,7 +9,7 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Musique** | Musique, playlists Spotify |
 | **Minuteur** | Minuteur, Chronomètre, Focus, Réveils (aube sur les LED de Lueur, arrêt en deux temps, sortie de veille) |
 | **Tâches** | Tâches, Notes rapides (une tâche sans date), rappels |
-| **Limites d'IA** | Claude : plusieurs comptes, petit chat, relance de la session |
+| **Limites d'IA** | Claude : plusieurs comptes, trois tailles (la grande : session et semaine en barres), écart à un rythme régulier, petit chat, relance de la session |
 | **Ressources** | Processeur, Mémoire, Carte graphique, Disques, Apps gourmandes, Boost |
 | **Presse-papiers** | Presse-papiers, Extraits |
 | **Temps d'écran** | Temps d'écran |
@@ -57,7 +57,9 @@ L'ampoule de Lueur prend les couleurs des LED, le pense-bête devient jaune quan
 
 Au premier lancement sans AyBar 1, et par Réglages → Tuiles → « Refaire ma barre » (annulable) :
 
-- **Apps** (`src/core/setup.rs`) : navigateur par défaut, Explorateur, épingles de la barre de Windows, puis un dossier par thème. Une app fournie avec Windows n'a jamais sa place à elle seule.
+- **Apps** (`src/core/setup.rs`) : Explorateur, épingles de la barre de Windows, deux discussions, puis un dossier par thème : Médias (avec le navigateur par défaut), Utilitaires, IA et code, Documents, Création, Jeux. Sans app de musique ou de vidéo, le navigateur reste seul. Pas de dossier de réseaux sociaux.
+- **Tuiles** : celles d'Ayman (29/12/2026), une liste par écran et une pour le relais ; un seul écran les réunit. Claude, foot et Lueur sont proposés à l'accueil (`want`), rangés à la même place.
+- Une app fournie avec Windows n'a jamais sa place à elle seule.
 - **Ce qui est lu** (`src/sys/setup.rs`) : menu Démarrer, bureau, épingles de Windows, jeux Steam et Epic installés. Les jeux que Windows a reconnus servent seulement à classer une app déjà visible, jamais à en montrer une autre.
 - **Écran principal** : toutes les tuiles utiles à tous. **Autres écrans** : Démarrer, Apps, Musique, Ressources, Son, Horloge. En pleine largeur (fenêtre agrandie), la barre complète, sauf si l'écran a été réglé à la main.
 

@@ -34,6 +34,17 @@ pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
         if l.is_empty() { l.push("Clic droit sur une app pour la garder dans la barre".into()); }
         ui.text(&l.join(", "), r(b.x + S4, b.y + 34., b.w - 2. * S4, 20.), Font::Text, 12.5, t.muted);
         y += 66. + S4;
+        y = ui.section(c.x, y, c.w, "Tu veux aussi ?");
+        let b = r(c.x, y, c.w, 3. * 50.);
+        ui.card(b);
+        for (i, (id, name, help)) in [("ai", "Limites de Claude", "Session et semaine, si tu utilises Claude"), ("foot", "Foot", "Prochain match et score en direct de ton équipe"), ("lueur", "Couleur des LED", "Clavier, souris, manette, avec Lueur")].into_iter().enumerate() {
+            let k = r(b.x, b.y + i as f32 * 50., b.w, 50.);
+            if i > 0 { ui.filet(k.x + S4, k.y, k.w - 2. * S4); }
+            let on = !a.arranging && g.uses(id);
+            let k = ui.setting(k, name, help, 40.);
+            ui.toggle(k.right(), k.cy(), on, id, if a.arranging { Act::None } else { Act::Want(id.into()) });
+        }
+        y = b.bottom() + S4;
     }
     y = ui.section(c.x, y, c.w, "À toi de voir");
     let discord = g.uses("discord");
@@ -271,8 +282,10 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
                     let e = ui.setting(r(k.x + 12., k.y, k.w - 12., k.h), name, help, if two { 156. } else { 122. });
                     let e = r(e.right() - 122., e.y, 122., e.h);
                     if two {
-                        let small = a.cfg.small_at(if relay && !own { a.screens.iter().find(|s| !s.main).map_or((0, 0), |s| s.at) } else { cur.unwrap_or_default() }).iter().any(|t| t == id);
-                        ui.icon_btn(r(e.x - 34., k.cy() - 16., 32., 32.), if small { ic::ARROWS_OUT } else { ic::ARROWS_IN }, if small { "Afficher en grand" } else { "Icône seule" }, Act::SmallAt(*i));
+                        let at = if relay && !own { a.screens.iter().find(|s| !s.main).map_or((0, 0), |s| s.at) } else { cur.unwrap_or_default() };
+                        let small = a.cfg.small_at(at).iter().any(|t| t == id);
+                        let (icon, tip) = match (id, a.cfg.ai_size(at)) { ("ai", 0) => (ic::ARROWS_OUT, "Taille moyenne"), ("ai", 1) => (ic::ARROWS_OUT, "En grand : session et semaine"), _ if small => (ic::ARROWS_OUT, "Afficher en grand"), _ => (ic::ARROWS_IN, "Icône seule") };
+                        ui.icon_btn(r(e.x - 34., k.cy() - 16., 32., 32.), icon, tip, Act::SmallAt(*i));
                     }
                     if on && (Some(*i) != first || *g > 0) { ui.icon_btn(r(e.x, k.cy() - 16., 32., 32.), ic::CARET_UP, "Avancer", Act::TileMove(*i, -1)); }
                     if on && (Some(*i) != last || *g < 2) { ui.icon_btn(r(e.x + 34., k.cy() - 16., 32., 32.), ic::CARET_DOWN, "Reculer", Act::TileMove(*i, 1)); }
