@@ -2,8 +2,8 @@
 
 La barre des tâches d'Ayman, réécrite en natif (Rust). Un seul programme, sans moteur web.
 
-> **Alpha.** Au premier lancement, elle se pose au-dessus de la barre de Windows et n'y touche pas.
-> Pour la remplacer : l'accueil du premier lancement, ou Réglages → Comportement → « Remplacer la barre de Windows ».
+> **Alpha.** Au premier lancement, elle prend la place de la barre de Windows, qui revient dès que tu quittes AyBar.
+> Si AyBar 1 est là, elle se pose au-dessus et n'y touche pas. Ce choix se change à l'accueil, ou dans Réglages → Comportement.
 > AyBar 1 et ses réglages ne sont jamais modifiés : AyBar 2 les lit une fois pour reprendre tes apps et tes dossiers.
 
 ## Ce qu'elle fait
@@ -16,11 +16,14 @@ La barre des tâches d'Ayman, réécrite en natif (Rust). Un seul programme, san
 - **Réglages rapides** : son, micro, volume de chaque app, réseau, batterie, thème de Windows.
 - **Ressources**, **limites d'IA** et petit chat (Claude), **presse-papiers**, **agenda et météo**, **temps d'écran**.
 - **Notes et dessins** : de simples fichiers `.md` et `.png` dans tes dossiers.
-- **Écrans** (luminosité, mode cinéma), **vocal Discord**, **foot**, **raccourcis**, **Lueur**.
+- **Écrans** (luminosité, mode cinéma), **vocal Discord**, **Twitch** (tes chaînes en direct), **foot**, **raccourcis**, **Lueur**.
+- **Pendant un direct** (OBS ouvert), tes spectateurs ne voient pas AyBar.
 
 Le détail de ce qui a été fusionné ou retiré : [docs/WIDGETS.md](docs/WIDGETS.md).
 
 ## Installer
+
+Pas à pas, avec l'avertissement de Windows : [docs/INSTALLER.md](docs/INSTALLER.md).
 
 1. Télécharge `AyBar-2.exe` depuis la [dernière version](https://github.com/aymanmechal/AyBar-2/releases).
 2. Lance-le. Pour le garder : Réglages → Comportement → installer AyBar. Il se met ensuite à jour tout seul.
@@ -45,7 +48,7 @@ Où on en est : [CURRENT.md](CURRENT.md). Règles du code et publication : [AGEN
 Pas de télémétrie. Connexions : `api.open-meteo.com` et `geocoding-api.open-meteo.com` (météo), `ipwho.is` (ville
 approximative si tu n'en choisis pas), `site.api.espn.com`, `site.web.api.espn.com` et `a.espncdn.com` (foot, si tu suis une équipe), `caldav.icloud.com` et
 `contacts.icloud.com` (anniversaires), tes liens .ics (si tu relies un calendrier), `discord.com` et `cdn.discordapp.com` (si tu
-relies le vocal), Lueur sur ce PC (`127.0.0.1`), `api.anthropic.com` (limites Claude, avec la connexion de Claude Code ; quand elle expire et qu'AyBar 1 est fermé, elle est renouvelée par `platform.claude.com` ou `console.anthropic.com`, comme le fait Claude Code),
+relies le vocal), `id.twitch.tv`, `api.twitch.tv` et `static-cdn.jtvnw.net` (chaînes en direct, si tu relies Twitch), Lueur sur ce PC (`127.0.0.1`), `api.anthropic.com` (limites Claude, avec la connexion de Claude Code ; quand elle expire et qu'AyBar 1 est fermé, elle est renouvelée par `platform.claude.com` ou `console.anthropic.com`, comme le fait Claude Code),
 `api.github.com` (nouvelle version, toutes les 4 h, si AyBar est installé), `open.spotify.com` (nom d'une playlist que tu épingles),
 `speed.cloudflare.com` (test de débit, quand tu le lances), `www.voidtools.com` (installeur d'Everything, une fois, s'il manque), `github.com` (installeur de Lueur, seulement si tu cliques sur « Installer Lueur »), Google (quand tu y poses une question). « Mettre au clair » envoie la note ouverte à Claude, par Claude Code, seulement quand tu cliques.
 

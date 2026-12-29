@@ -46,6 +46,7 @@ cargo run --release -- --lire lire.txt                        # ce que lit chaqu
 
 Toutes facultatives, lues seulement pour les essais : `AYBAR_DIR` (dossier des réglages), `AYBAR_ZONES` (fichier où noter
 les zones cliquables), `AYBAR_ICLOUD` (faux serveur iCloud), `AYBAR_MAJ` (fausse mise à jour, sur `127.0.0.1`),
+`AYBAR_IDS` (numéros des apps « discord,twitch »), `AYBAR_TWITCH` (faux Twitch, sur `127.0.0.1`),
 `AYBAR_PARTIE` et `AYBAR_SEUL` (secondes avant le résumé d'une partie, et avant le rangement tout seul).
 
 ## Publier une version

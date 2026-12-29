@@ -120,7 +120,10 @@ u.ShowWindow(h, 9); u.SetWindowPos(h, 0, B[0] + 60, B[1] + 60, 700, 500, 4); tim
 # la place peut être redemandée : on attend qu'elle soit rendue, au lieu de mesurer une seule fois
 check('fenêtre agrandie au-dessus de la barre', until(lambda: u.GetWindowRect(h, ctypes.byref(r)) and B[3] - 70 <= r.bottom <= B[3] - 30, 12), (r.left, r.top, r.right, r.bottom, room(B))); shot('05-agrandie')
 n.kill(); w.kill(); subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], capture_output=True)
-time.sleep(2.5); click(has(A, 'Open(Start)')); q = has(A, 'Open(Settings)', 'panneau'); q and click(q); shot('06-reglages')
+time.sleep(2.5); click(has(A, 'Open(Start)'))
+# une annonce (« Everything est prêt ») peut élargir la barre pendant le clic : le bouton n'est plus dessous
+if not until(lambda: has(A, 'Open(Settings)', 'panneau'), 3): print('second clic sur Démarrer'); shot('06-premier-clic'); time.sleep(2); click(has(A, 'Open(Start)'))
+q = until(lambda: has(A, 'Open(Settings)', 'panneau'), 3); q and click(q); shot('06-reglages')
 check('réglages ouverts', q and on(A, 'panneau'), q)
 p.kill(); time.sleep(3); check('tué : les barres de Windows reviennent', bars('Shell_TrayWnd') and bars('Shell_SecondaryTrayWnd')); check('et elles se voient', not u.GetWindowLongW(sec, -20) & 0x80000, hex(u.GetWindowLongW(sec, -20)))
 # PC neuf : une barre par écran, chacune complète à sa façon, sans rien régler

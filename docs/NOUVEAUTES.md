@@ -1,5 +1,16 @@
 # AyBar 2
 
+## 2.0.0-alpha.20 · 29 décembre 2026
+
+- L'accueil demande ce que tu fais sur ton PC, et ne met dans ta barre que ce qui te sert.
+- Invisible en direct : avec OBS ouvert, tes spectateurs ne voient pas AyBar.
+- Résumé du matin : tes rendez-vous, tes tâches et les matchs du jour, une seule fois. Rien de prévu, rien ne s'ouvre.
+- Démarrer trouve aussi tes notes, tes tâches et les réglages d'AyBar.
+- Au clavier : Tab passe d'un bouton à l'autre dans un panneau, Entrée appuie dessus.
+- Tes réglages, tâches, réveils et notes sont copiés chaque jour. Un fichier abîmé est repris de la dernière copie.
+- Mise à jour : si une version s'arrête deux fois de suite, AyBar revient tout seul à la précédente.
+- Réglages → Tuiles te dit quelles tuiles tu n'as pas ouvertes depuis trois semaines.
+
 ## 2.0.0-alpha.19 · 29 décembre 2026
 
 - Grand rangement, dans Ménage : AyBar regarde ce qui traîne dans Documents, Images, Vidéos et Musique, et propose un dossier à chaque fichier. Il reprend tes dossiers, ou en propose de nouveaux que tu peux renommer.

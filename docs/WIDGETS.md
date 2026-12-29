@@ -1,4 +1,4 @@
-# De 52 widgets à 19 tuiles
+# De 52 widgets à 20 tuiles
 
 Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentiel, son panneau a le reste.
 
@@ -17,6 +17,7 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Réglages rapides** | Système, Icônes cachées, Réseau (et test de débit), Batterie, Thème, Notifications, Rester éveillé, Capture d'écran, Bluetooth, AirPods, Luminosité, Mode cinéma, Langue du clavier |
 | **Horloge** | Horloge, Agenda (sur ce PC, iCloud avec les anniversaires des contacts, liens .ics), Météo |
 | **Foot** | Foot, scores cachés si tu veux |
+| **Twitch** | Nouveau : chaînes suivies en direct, cloche pour être prévenu au début |
 | **Raccourcis** | Raccourcis (deck) ; clic droit : le poser sur la barre |
 | **Notes** | Pense-bête (s'ouvre d'abord : on écrit, c'est gardé), puis Notes : chaque note est un fichier .md du dossier choisi, chaque dessin un .png du leur |
 | **Discord** | Discord (vocal ; les messages non lus restent sur l'icône de l'app) |
@@ -59,7 +60,7 @@ L'ampoule de Lueur prend les couleurs des LED, le pense-bête devient jaune quan
 Au premier lancement sans AyBar 1, et par Réglages → Tuiles → « Refaire ma barre » (annulable) :
 
 - **Apps** (`src/core/setup.rs`) : Explorateur, épingles de la barre de Windows, deux discussions, puis un dossier par thème : Médias (avec le navigateur par défaut), Utilitaires, IA et code, Documents, Création, Jeux. Sans app de musique ou de vidéo, le navigateur reste seul. Pas de dossier de réseaux sociaux.
-- **Tuiles** : celles d'Ayman (29/12/2026), une liste par écran et une pour le relais ; un seul écran les réunit. Claude, foot et Lueur sont proposés à l'accueil (`want`), rangés à la même place.
+- **Tuiles** : celles d'Ayman (29/12/2026), une liste par écran et une pour le relais ; un seul écran les réunit. L'accueil demande « Tu fais quoi sur ton PC ? » : chaque réponse montre ou retire ses tuiles (`group` et `want`), rangées à la même place.
 - Une app fournie avec Windows n'a jamais sa place à elle seule.
 - **Ce qui est lu** (`src/sys/setup.rs`) : menu Démarrer, bureau, épingles de Windows, jeux Steam et Epic installés. Les jeux que Windows a reconnus servent seulement à classer une app déjà visible, jamais à en montrer une autre.
 - **Fenêtre agrandie** : chaque écran garde sa barre, étirée. Seules les barres allégées d'avant l'alpha.17 passent à celle du principal.
@@ -97,6 +98,23 @@ Un raccourci avec des fenêtres (`wins`) au lieu d'étapes. Une fenêtre déjà 
 
 Jeu reconnu, plein écran de dix minutes au moins : un résumé s'ouvre sans prendre le clavier et part après 14 secondes. Rien à dire : rien ne s'ouvre. Réglage dans Alléger ce PC.
 
+## Le matin
+
+Une fois par jour, entre 5 h et 14 h, quand quelqu'un est devant le PC : rendez-vous, tâches dues et matchs du jour. Rien de prévu : rien ne s'ouvre. Code : `morning` dans `src/control/tidy.rs`.
+
+## Twitch
+
+`src/core/twitch.rs`, `src/sys/twitch.rs`, `src/control/twitch.rs`, `src/panels/twitch.rs`. Connexion par code (« device code »), client public : aucun code secret dans AyBar. Seule autorisation demandée : `user:read:follows`. Relu chaque minute, seulement si la tuile est sur une barre visible. L'alerte ne concerne que les chaînes à cloche.
+
+## Pendant un direct
+
+Logiciel de direct lancé (`streams` dans `src/core/light.rs`) : les fenêtres d'AyBar sont retirées de toute capture (`WDA_EXCLUDEFROMCAPTURE`). Elles restent à l'écran. Un partage d'écran Discord ne les voit plus non plus à ce moment-là.
+
+## Ce qui ne doit pas se perdre
+
+- Réglages, tâches, réveils, agenda, pense-bête et temps d'écran sont copiés chaque jour dans `copies`, sept jours gardés. Un fichier illisible est mis de côté, puis repris de la dernière copie (`recover` dans `src/core/config.rs`).
+- Une mise à jour garde l'ancienne version jusqu'à deux minutes de marche. Deux arrêts brutaux avant : l'ancienne revient et la ratée n'est plus reprise (`begin` dans `src/sys/install.rs`).
+
 ## Alléger ce PC
 
 Ouvert depuis Ressources (`src/panels/lighten.rs`, `src/core/light.rs`, `src/sys/light.rs`). Rien n'est supprimé, tout se rend d'un clic.
@@ -116,7 +134,7 @@ Clic droit sur une tuile, ou Réglages → Tuiles. Le choix est propre à chaque
 
 ## Discord
 
-Panneau et réglages : `src/panels/discord.rs`, `src/control/discord.rs`. Le nombre de messages est lu sur la pastille que Discord pose sur la barre de Windows (`src/sys/badge.rs`, comparée à ses propres images), donc seulement quand AyBar remplace cette barre. « Rien que Discord » rend le son en quittant AyBar, ou à son lancement après un arrêt brutal. Non repris d'AyBar 1 : deviner un appel au son continu, quand le vocal n'est pas relié.
+Panneau et réglages : `src/panels/discord.rs`, `src/control/discord.rs`. Avec l'app Discord d'AyBar (`src/core/ids.rs`), relier prend un clic, sans code secret (PKCE) ; Discord limite cet accès aux 50 testeurs invités. Le nombre de messages est lu sur la pastille que Discord pose sur la barre de Windows (`src/sys/badge.rs`, comparée à ses propres images), donc seulement quand AyBar remplace cette barre. « Rien que Discord » rend le son en quittant AyBar, ou à son lancement après un arrêt brutal. Non repris d'AyBar 1 : deviner un appel au son continu, quand le vocal n'est pas relié.
 
 ## Jauges de Ressources
 
