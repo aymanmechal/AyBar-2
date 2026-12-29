@@ -4,6 +4,7 @@
 
 - Tâches : un petit drapeau choisit la priorité, sur chaque tâche et à côté du champ où tu l'écris.
 - Sur la barre, le cercle des tâches porte « !! » en rouge tant qu'une tâche urgente n'est pas faite, « ! » en jaune si elle est importante.
+- Le logo de Claude est bien au centre de son cercle.
 
 ## 2.0.0-alpha.13 · 29 décembre 2026
 

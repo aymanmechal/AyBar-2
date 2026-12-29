@@ -14,6 +14,7 @@ def add_logo(f, name, code, size, path, fill=0.8):
     g = 'logo_' + name
     f.setGlyphOrder(f.getGlyphOrder() + [g])
     f['glyf'][g] = pen.glyph()
-    f['hmtx'][g] = (em, 0)
+    f['glyf'][g].recalcBounds(f['glyf'])
+    f['hmtx'][g] = (em, f['glyf'][g].xMin)  # marge gauche réelle : à 0, Windows décale le logo
     for t in f['cmap'].tables:
         if t.isUnicode(): t.cmap[int(code, 16)] = g

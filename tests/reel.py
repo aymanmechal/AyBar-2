@@ -426,7 +426,10 @@ for n in ('Steam', 'Avast'): winreg.DeleteValue(RUN, n)
 for f in fonds: f.kill()
 check('barre revenue après le jeu', until(shown, 5))
 # nouveautés : AyBar 2, le passage, puis AyBar 1 replié
-options(); go('Open(News)'); time.sleep(0.6); shot('56-nouveautes'); go('News(0)'); check('nouveautés : AyBar 1 se déplie', until(lambda: zone('OldNews', 'panneau'))); go('OldNews'); time.sleep(0.6); check('nouveautés : versions d\'AyBar 1', until(lambda: zone('News(7)', 'panneau'))); shot('57-nouveautes-v1'); close()
+options(); go('Open(News)'); time.sleep(0.6); shot('56-nouveautes'); go('News(0)')
+def bottom(): move(*zone('News(', 'panneau')); [(u.mouse_event(0x800, 0, 0, -120 & 0xffffffff, 0), time.sleep(0.03)) for _ in range(40)]; time.sleep(0.8)
+last = lambda: max(int(a[5:-1]) for n, a, *_ in zones() if n == 'panneau' and a.startswith('News('))
+bottom(); n0 = last(); check('nouveautés : AyBar 1 se déplie', until(lambda: zone('OldNews', 'panneau'))); go('OldNews'); time.sleep(0.6); bottom(); check('nouveautés : versions d\'AyBar 1', until(lambda: last() > n0 + 5), (n0, last())); shot('57-nouveautes-v1'); close()
 # mesure au repos
 move(600, 300); time.sleep(4)
 q = psutil.Process(p.pid)
