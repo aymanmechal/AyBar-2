@@ -61,7 +61,7 @@ Au premier lancement sans AyBar 1, et par Réglages → Tuiles → « Refaire ma
 - **Tuiles** : celles d'Ayman (29/12/2026), une liste par écran et une pour le relais ; un seul écran les réunit. Claude, foot et Lueur sont proposés à l'accueil (`want`), rangés à la même place.
 - Une app fournie avec Windows n'a jamais sa place à elle seule.
 - **Ce qui est lu** (`src/sys/setup.rs`) : menu Démarrer, bureau, épingles de Windows, jeux Steam et Epic installés. Les jeux que Windows a reconnus servent seulement à classer une app déjà visible, jamais à en montrer une autre.
-- **Écran principal** : toutes les tuiles utiles à tous. **Autres écrans** : Démarrer, Apps, Musique, Ressources, Son, Horloge. En pleine largeur (fenêtre agrandie), la barre complète, sauf si l'écran a été réglé à la main.
+- **Fenêtre agrandie** : chaque écran garde sa barre, étirée. Seules les barres allégées d'avant l'alpha.17 passent à celle du principal.
 
 ## Alléger ce PC
 
