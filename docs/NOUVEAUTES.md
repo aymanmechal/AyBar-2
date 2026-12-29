@@ -1,5 +1,11 @@
 # AyBar 2
 
+## 2.0.0-alpha.13 · 29 décembre 2026
+
+- Dossiers : passe la souris sur un dossier de la barre pour voir les fenêtres ouvertes de ses apps.
+- Dans un dossier ouvert, les apps lancées ont un point. Un clic ramène leur fenêtre au lieu d'en ouvrir une autre (Maj + clic pour une nouvelle).
+- Chrome, Edge et les autres navigateurs : la photo du profil n'est plus collée sur l'icône. Les sites installés gardent leur nombre de messages.
+
 ## 2.0.0-alpha.12 · 29 décembre 2026
 
 - Tâches : clique sur une tâche pour la modifier. Clic droit pour sa priorité, ou écris « ! » ou « !! » en l'ajoutant. Un bouton efface les terminées.

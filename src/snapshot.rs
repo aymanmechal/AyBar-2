@@ -57,6 +57,7 @@ pub fn demo(real: bool) -> App {
     a.slots = a.cfg.pins.iter().map(|p| match p { Pin::App(x) => Slot::App { key: crate::sys::apps::key_of(&x.path), path: x.path.clone(), name: x.name.clone(), pinned: true }, Pin::Folder(f) => Slot::Folder(f.clone()) }).collect();
     let keys: Vec<String> = a.slots.iter().filter_map(|s| if let Slot::App { key, .. } = s { Some(key.clone()) } else { None }).collect();
     for (i, k) in keys.iter().enumerate().take(3) { for j in 0..=i { a.wins.push(Win { hwnd: (i * 10 + j + 1) as isize, key: k.clone(), title: format!("Fenêtre {j}"), ..Default::default() }); } }
+    for (i, k) in a.slots.iter().find_map(|s| if let Slot::Folder(f) = s { Some(App::keys_in(f)) } else { None }).unwrap_or_default().into_iter().enumerate().take(2) { for j in 0..=i { a.wins.push(Win { hwnd: (90 + i * 10 + j) as isize, key: k.clone(), title: format!("Fenêtre {j}"), ..Default::default() }); } }
     a.active = 1;
     a.now = Now { day: Day { y: 2026, m: 12, d: 28 }, min: 14 * 60 + 32, sec: 10 };
     (a.month, a.day) = (a.now.day, a.now.day);

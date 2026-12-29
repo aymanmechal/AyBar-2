@@ -26,6 +26,12 @@ pub fn exe_of(pid: u32) -> String {
 fn aumid(h: HWND) -> String {
     unsafe { SHGetPropertyStoreForWindow::<IPropertyStore>(h).and_then(|s| s.GetValue(&PKEY_AppUserModel_ID)).map(|v| v.to_string()).unwrap_or_default() }
 }
+/// Vraie fenêtre d'un navigateur : sa pastille est la photo du profil. Celle d'un site installé (WhatsApp, Instagram…) compte les messages.
+pub fn profile(h: isize) -> bool {
+    let exe = exe_of(pid(h)).to_lowercase();
+    let web = matches!(exe.rsplit('\\').next().unwrap_or(""), "chrome.exe" | "msedge.exe" | "brave.exe" | "vivaldi.exe" | "opera.exe" | "chromium.exe");
+    web && { let a = aumid(hw(h)).to_lowercase(); !a.contains("_crx_") && !a.contains('!') }
+}
 /// Identifiant d'une app du Store dont la fenêtre ne le dit pas (Terminal).
 fn package(pid: u32) -> String {
     unsafe {

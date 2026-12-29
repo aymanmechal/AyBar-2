@@ -100,6 +100,13 @@ pub fn start(ui: &mut Ui, a: &App, c: R) -> f32 {
     y + bw + P - 4.
 }
 fn pin_cell(ui: &mut Ui, a: &App, b: R, p: &Pin, k: u64) {
+    pin_body(ui, a, b, p, k);
+    let ks = match p { Pin::App(x) => vec![crate::sys::apps::key_of(&x.path)], Pin::Folder(f) => App::keys_in(f) };
+    let l: Vec<_> = a.wins.iter().filter(|w| ks.contains(&w.key)).collect();
+    let t = ui.t;
+    crate::bar::marks(ui.c, &t, b.cx(), b.bottom() - 2., l.len(), if l.iter().any(|w| w.hwnd == a.active) { 1. } else { 0. });
+}
+fn pin_body(ui: &mut Ui, a: &App, b: R, p: &Pin, k: u64) {
     match p {
         Pin::App(x) => grid_app(ui, a, b, &x.path, &a.named(&crate::sys::apps::key_of(&x.path), &x.name), Act::Run(x.path.clone()), k),
         Pin::Folder(f) => {

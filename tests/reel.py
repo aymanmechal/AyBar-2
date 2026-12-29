@@ -308,6 +308,11 @@ click(zone('Open(Foot)', 'barre'), right=True); shot('93-blocs-menu'); go('Side(
 go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(1)'); time.sleep(0.6); rows = [(a, int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('TileRow(')]; a2, b2 = rows[2], rows[3]; o0 = tl()
 drag((a2[1] - 150, a2[2]), (b2[1] - 150, b2[2] + 14)); drop(); shot('95-ligne-glissee'); check('ligne glissée : ordre changé', until(lambda: tl() != o0 and sorted(tl()) == sorted(o0), 5), (o0, tl())); close()
 click(zone('Open(Foot)', 'barre'), right=True); go('Side("foot", 1)'); check('tuile remise au milieu', until(lambda: tl().index('foot') < len(tl()) - tl()[::-1].index('|') - 1, 5), tl()); time.sleep(0.6)
+# app ouverte dans un dossier : vue au survol, marquée dedans, et ramenée par un clic
+subprocess.Popen([W + r'\regedit.exe']); reg_w = lambda: u.FindWindowW('RegEdit_RegEdit', None); until(reg_w, 20); time.sleep(2); u.ShowWindow(reg_w(), 6); time.sleep(0.8)
+move(*zone('Open(Folder', 'barre')); check('dossier survolé : aperçu de ses fenêtres', until(lambda: any(z[0] == 'bulle' and z[1].startswith('Window(') for z in zones()), 5)); shot('103-dossier-survol')
+click(zone('Open(Folder', 'barre')); in_reg = lambda: next(((int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('Run(') and 'regedit' in a.lower()), None); until(in_reg, 5); time.sleep(0.6); shot('104-dossier-ouvert')
+click(in_reg()); check('app déjà ouverte : le dossier la ramène', until(lambda: not u.IsIconic(reg_w()) and u.GetForegroundWindow() == reg_w(), 5)); subprocess.run(['taskkill', '/f', '/im', 'regedit.exe'], capture_output=True); move(600, 300); time.sleep(0.8)
 # apps : lancer, aperçu, réduire, remontrer
 app = lambda: zone('App("' + (W + r'\System32\charmap.exe').lower().replace('\\', '\\\\'), 'barre')
 def charmap():

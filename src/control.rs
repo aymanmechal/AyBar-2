@@ -349,7 +349,7 @@ impl Core {
             Msg::Wall(c) => a.wall = c,
             Msg::Clips(l) => a.clips = l.map(|l| l.into_iter().map(|(_, r)| match r { Raw::Text(s) => Clip::Text(s), Raw::Image(w, h, p) => Clip::Image(Img::new(w, h, p)) }).collect()),
             Msg::Tray(l) => a.tray = l.into_iter().filter_map(|(k, t, p)| Some((k, t, img(p)?))).collect(),
-            Msg::Badge(h, p) => { match img(p) { Some(i) => { a.badges.insert(h, i); } None => { a.badges.remove(&h); } } }
+            Msg::Badge(h, p) => { match img(p).filter(|_| !wins::profile(h)) { Some(i) => { a.badges.insert(h, i); } None => { a.badges.remove(&h); } } }
             Msg::Lueur(l) => { let v = a.lueur.bright; let held = matches!(self.grab, Some((Sl::Glow, _))); if a.lueur == l { return; } a.lueur = l; if held { a.lueur.bright = v; } self.glow_first(); }
             Msg::GlowSeen(b, r) => self.glow_seen(b, r),
             Msg::GlowGot(r) => self.glow_got(r),
@@ -373,10 +373,21 @@ impl Core {
         }
         self.dirty();
     }
+    /// Fenêtres à montrer au survol d'une app ou d'un dossier de la barre, autant que l'écran en contient.
+    fn seen_from(&self, act: &Act, bar: usize) -> Vec<isize> {
+        let ks = match act {
+            Act::App(k) => vec![k.clone()],
+            Act::Open(Panel::Folder(id)) => self.a.slots.iter().find_map(|s| match s { Slot::Folder(f) if f.id == *id => Some(App::keys_in(f)), _ => None }).unwrap_or_default(),
+            _ => return vec![],
+        };
+        let b = &self.bars[bar.min(self.bars.len() - 1)];
+        let room = ((b.screen.right - b.screen.left) as f32 / b.v.scale - 26.) / (THUMB.0 + 10.);
+        ks.iter().flat_map(|k| self.a.wins_of(k)).map(|w| w.hwnd).take((room as usize).clamp(1, 7)).collect()
+    }
     fn after_wins(&mut self) {
         // app survolée : l'aperçu suit ses fenêtres (lancée, fermée)
-        let Some(Hover { act: Act::App(k), .. }) = &self.hover else { return };
-        let l: Vec<isize> = self.a.wins_of(k).iter().map(|w| w.hwnd).take(7).collect();
+        let Some(h) = self.hover.as_ref().filter(|h| h.y.is_none() && matches!(h.act, Act::App(_) | Act::Open(Panel::Folder(_)))) else { return };
+        let l = self.seen_from(&h.act, h.bar);
         if self.tip.as_ref().is_some_and(|t| l != t.thumbs) { self.tip = None; }
     }
 
@@ -500,8 +511,7 @@ impl Core {
         // un panneau est ouvert : seulement pour ses boutons
         if self.pop.is_some() && self.hover.as_ref().is_none_or(|h| h.y.is_none()) { self.hover = None; return; }
         let Some(h) = self.hover.as_ref().filter(|h| h.at + Duration::from_millis(420) <= now) else { return };
-        let key = if let (Act::App(k), None) = (&h.act, h.y) { k.clone() } else { String::new() };
-        let th: Vec<isize> = if key.is_empty() { vec![] } else { self.a.wins_of(&key).iter().map(|w| w.hwnd).take(7).collect() };
+        let th = if h.y.is_none() { self.seen_from(&h.act, h.bar) } else { vec![] };
         let (cl, ex) = if th.is_empty() { (w!("AyBar2"), WS_EX_LAYERED | WS_EX_TRANSPARENT) } else { (w!("AyBar2Apercu"), WINDOW_EX_STYLE(0)) };
         let Some(w) = create(cl, ex | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST) else { return };
         if !th.is_empty() { unsafe { use windows::Win32::Graphics::Dwm::*; let r = DWMWCP_ROUND; let _ = DwmSetWindowAttribute(w, DWMWA_WINDOW_CORNER_PREFERENCE, &r as *const _ as _, 4); } }
@@ -543,6 +553,11 @@ impl Core {
                     let cx = self.bars[i].screen.left + (c * self.bars[i].v.scale) as i32;
                     self.open(p.clone(), cx, i);
                     return;
+                }
+                // app d'un dossier déjà ouverte : sa fenêtre, comme depuis la barre ; Maj en ouvre une nouvelle
+                if let (Act::Run(p), Some(Pop { p: Panel::Folder(_), .. })) = (&act, &self.pop) {
+                    let k = apps::key_of(p);
+                    if !self.a.wins_of(&k).is_empty() && unsafe { GetKeyState(VK_SHIFT.0 as i32) } >= 0 { self.close(); self.app(&k); return; }
                 }
                 self.act(act, sx, bar);
             }

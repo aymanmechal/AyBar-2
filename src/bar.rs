@@ -410,11 +410,7 @@ impl Bar<'_, '_> {
             };
             let y = if self.top { c.y + 2.5 } else { c.bottom() - 2.5 };
             let on = self.ui.spring(k ^ 7, if front { 1. } else { 0. }, 26., 0.2);
-            if cnt > 0 {
-                let w = 5. + 11. * on;
-                if on > 0.05 || cnt == 1 { self.ui.c.rect(r(c.cx() - w / 2., y - 2., w, 4.), 2., t.muted.a(0.7).mix(t.accent, on.clamp(0., 1.))); }
-                else { let m = cnt.min(3); for j in 0..m { self.ui.c.circle(c.cx() + (j as f32 - (m - 1) as f32 / 2.) * 6., y, 2., t.muted.a(0.7)); } }
-            }
+            marks(self.ui.c, &t, c.cx(), y, cnt, on);
         }
     }
 
@@ -530,6 +526,13 @@ pub fn flat(l: &[crate::core::config::Pin], o: &mut Vec<crate::core::config::Pin
     for p in l { match p { crate::core::config::Pin::App(a) => o.push(a.clone()), crate::core::config::Pin::Folder(f) => flat(&f.apps, o) } }
 }
 /// Icône d'app, ou sa première lettre tant qu'elle n'est pas chargée.
+/// Fenêtres ouvertes d'une app : un point chacune (3 au plus), étiré en trait quand elle est devant (`on` = 1).
+pub fn marks(c: &mut Canvas, t: &Theme, x: f32, y: f32, n: usize, on: f32) {
+    if n == 0 { return; }
+    let w = 5. + 11. * on;
+    if on > 0.05 || n == 1 { c.rect(r(x - w / 2., y - 2., w, 4.), 2., t.muted.a(0.7).mix(t.accent, on.clamp(0., 1.))); }
+    else { let m = n.min(3); for j in 0..m { c.circle(x + (j as f32 - (m - 1) as f32 / 2.) * 6., y, 2., t.muted.a(0.7)); } }
+}
 pub fn app_icon(c: &mut Canvas, t: &Theme, im: Option<&Img>, name: &str, b: R) {
     match im {
         Some(i) => c.image(i, b, 0., 1.),
