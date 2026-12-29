@@ -23,7 +23,9 @@ fn physical<T>(mon: isize, f: impl FnOnce(HANDLE, u32, u32, u32) -> T) -> Option
         GetPhysicalMonitorsFromHMONITOR(m, &mut l).ok()?;
         let (mut a, mut v, mut z) = (0, 0, 0);
         let h = l.first().map(|p| p.hPhysicalMonitor);
-        let o = h.filter(|h| GetMonitorBrightness(*h, &mut a, &mut v, &mut z) != 0 && z > a).map(|h| f(h, v, a, z));
+        // la liaison avec l'écran rate souvent un essai
+        let ok = |h: &HANDLE| (0..4).any(|i| { if i > 0 { std::thread::sleep(std::time::Duration::from_millis(60)); } GetMonitorBrightness(*h, &mut a, &mut v, &mut z) != 0 && z > a });
+        let o = h.filter(ok).map(|h| f(h, v, a, z));
         let _ = DestroyPhysicalMonitors(&l);
         o
     }

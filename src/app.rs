@@ -20,8 +20,9 @@ pub enum Banner { Ring, Undo, Notice, Next }
 pub struct Item { pub icon: char, pub label: String, pub act: Act, pub danger: bool }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Sl { Volume, Mic, Hue, Ink, Seek, Glow, Mixer(usize), Voice(usize), Dim, Light(usize) }
-impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Ink => 5, Sl::Seek => 6, Sl::Glow => 3, Sl::Mixer(i) => 10 + i, Sl::Voice(i) => 100 + i, Sl::Dim => 4, Sl::Light(i) => 200 + i } } }
+pub enum Sl { Volume, Mic, Hue, Ink, Seek, Glow, Mixer(usize), Voice(usize), Dim, Light(usize), /// Assombrissement de cet écran.
+    Shade(usize) }
+impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Ink => 5, Sl::Seek => 6, Sl::Glow => 3, Sl::Mixer(i) => 10 + i, Sl::Voice(i) => 100 + i, Sl::Dim => 4, Sl::Light(i) => 200 + i, Sl::Shade(i) => 300 + i } } }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Field { Search, Todo, City, Name, Team, DeckName, DeckValue, Plan, User, Pass, Feed, ClientId, ClientSecret, Note, NoteTitle, Chat, Postit, Time }
 

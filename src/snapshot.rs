@@ -233,6 +233,9 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.panel(&format!("{mode}-son"), &mut a, Panel::Sound, None);
         a.audio.name = name;
         s.panel(&format!("{mode}-ecrans"), &mut a, Panel::Screens, None);
+        let l = a.screens[0].light.take();
+        s.panel(&format!("{mode}-ecrans-muet"), &mut a, Panel::Screens, None);
+        a.screens[0].light = l;
         s.panel(&format!("{mode}-temps"), &mut a, Panel::Time, None);
         s.panel(&format!("{mode}-ressources"), &mut a, Panel::Monitor, None);
         {

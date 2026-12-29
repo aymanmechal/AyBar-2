@@ -4,6 +4,7 @@
 
 - Chaque app s'ouvre à sa place, sur le bon écran et à la bonne taille. Clic droit sur une app ouverte : « Toujours l'ouvrir ici ». « Où s'ouvrent les apps » montre une carte de tes écrans où tout se glisse à la souris, et « Tout remettre en place » range d'un clic.
 - « Rien que Discord » se lance aussi d'un clic de molette sur la tuile Discord. Un second clic remet le son des autres apps.
+- Écrans : chaque écran a sa jauge. En « Assombri », elle règle cet écran seulement, même s'il n'accepte pas les réglages de luminosité de Windows.
 - Recherche : Gemini passe avant la recherche Google. Sans app ni fichier trouvé, Entrée lui pose la question.
 - Laisse la souris sur un bouton sans texte : AyBar dit ce qu'il fait, dans tous les panneaux.
 - Les sites installés par Chrome (Instagram, TikTok…) ont de nouveau leur icône, comme tous les raccourcis qui en ont une à eux.

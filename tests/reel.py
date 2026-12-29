@@ -244,7 +244,7 @@ check('un premier clic ne suffit pas', zone('RingStop', 'barre')); click(zone('R
 black = lambda: ImageGrab.grab().resize((8, 8)).convert('L').getextrema()[1] < 8
 click(zone('Open(System)', 'barre')); click(zone('Open(Screens)', 'panneau')); time.sleep(0.8); shot('37-ecrans')
 v = next((int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('Veil(') and a.endswith(', 1)')); click(v); time.sleep(0.5); shot('38-assombri')
-check('écran assombri, les clics passent', zone('Slide(Dim)', 'panneau')); close()
+check('écran assombri, les clics passent', zone('Slide(Shade(0))', 'panneau')); close()
 click(zone('Open(System)', 'barre')); click(zone('Open(Screens)', 'panneau')); time.sleep(0.4)
 v = next((int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('Veil(') and a.endswith(', 2)')); click(v); close(); check('écran noir', until(black, 3)); shot('39-noir')
 click((500, 300)); check('un clic le rallume', until(lambda: not black(), 3)); close()

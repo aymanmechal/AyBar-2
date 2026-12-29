@@ -93,14 +93,14 @@ impl Core {
             self.desk.veils.retain(|v| v.mon != s.mon);
             s.veil = want;
             changed = true;
-            if want > 0 { if let Some(b) = screens(true).into_iter().find(|b| b.0 == s.mon) { self.desk.veils.extend(Veil::new(s.mon, b.1, want, self.a.cfg.dim)); } }
+            if want > 0 { if let Some(b) = screens(true).into_iter().find(|b| b.0 == s.mon) { self.desk.veils.extend(Veil::new(s.mon, b.1, want, self.a.cfg.dim_at(s.at))); } }
         }
         if !changed { return; }
         // le panneau reste au-dessus du voile
         if let Some(p) = &self.pop { unsafe { let _ = SetWindowPos(p.v.h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }
         self.dirty();
     }
-    pub(super) fn redim(&mut self) { for v in &self.desk.veils { v.dim(self.a.cfg.dim); } }
+    pub(super) fn redim(&mut self) { for v in &self.desk.veils { if let Some(s) = self.a.screens.iter().find(|s| s.mon == v.mon) { v.dim(self.a.cfg.dim_at(s.at)); } } }
     pub(super) fn unveil(&mut self, h: isize) {
         let Some(mon) = self.desk.veils.iter().find(|v| v.h.0 as isize == h).map(|v| v.mon) else { return };
         self.desk.hand.retain(|x| x.0 != mon);

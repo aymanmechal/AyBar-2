@@ -563,7 +563,8 @@ impl Core {
             Sl::Mixer(i) => { if let Some(m) = self.a.audio.mix.get_mut(i) { m.vol = f; let _ = ask.send(Ask::AppVol(m.path.clone(), f)); } }
             Sl::Glow => { self.a.lueur.bright = f; let _ = self.work.lueur.send(Some(crate::sys::lueur::Cmd::Bright(f))); }
             Sl::Voice(i) => { if let Some(m) = self.a.voice.members.get_mut(i) { m.volume = f * 200.; let _ = self.work.voice.send(crate::sys::discord::Ask::Volume(m.id.clone(), m.volume)); } }
-            Sl::Dim => { self.a.cfg.dim = 0.1 + 0.85 * f; self.redim(); }
+            Sl::Dim => { self.a.cfg.dim = 0.1 + 0.85 * f; self.a.cfg.dims.clear(); self.redim(); }
+            Sl::Shade(i) => if let Some(s) = self.a.screens.get(i) { self.a.cfg.set_dim(s.at, 0.1 + 0.85 * f); self.redim(); },
             Sl::Light(i) => { if let Some(s) = self.a.screens.get_mut(i) { s.light = Some(f); let _ = self.work.light.send(crate::sys::devices::Light::Set(s.mon, f)); } }
             Sl::Seek => if let Some(m) = &mut self.a.media { m.pos = f * m.dur; },
             Sl::Ink => { let c = hsl(f, 0.78, 0.52); self.ink(u32::from_str_radix(&c.to_hex()[1..], 16).unwrap_or(0)); }

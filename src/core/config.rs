@@ -113,7 +113,8 @@ pub struct Config {
     pub cinema: bool,
     pub film: String,   // noir | assombri
     /// Force de l'assombrissement (0 à 1).
-    pub dim: f32,
+    pub dim: f32, /// Assombrissement choisi écran par écran.
+    pub dims: BTreeMap<String, f32>,
     /// Playlists et albums Spotify épinglés.
     pub playlists: Vec<Playlist>,
     /// AirPods : pause quand un écouteur quitte l'oreille.
@@ -169,7 +170,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            playlists: vec![], game: true, places: vec![], discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            playlists: vec![], game: true, places: vec![], dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
@@ -242,6 +243,8 @@ impl Config {
     pub fn look(&self, at: (i32, i32), full: bool, relaying: bool) -> (Vec<String>, (i32, i32)) {
         if relaying && at != (0, 0) && self.relay != Some(false) { (self.relay_tiles(at), if self.has_relay() { RELAY } else { at }) } else { (self.shown_at(at, full).clone(), at) }
     }
+    pub fn dim_at(&self, at: (i32, i32)) -> f32 { near(&self.dims, at).map_or(self.dim, |k| self.dims[k]).clamp(0.1, 0.95) }
+    pub fn set_dim(&mut self, at: (i32, i32), v: f32) { let k = near(&self.dims, at).cloned().unwrap_or(format!("{},{}", at.0, at.1)); self.dims.insert(k, v); }
     /// Tuiles à modifier. Un écran qui suivait la barre principale prend la sienne.
     pub fn edit_tiles(&mut self, at: Option<(i32, i32)>) -> &mut Vec<String> {
         let Some(at) = at else { return &mut self.tiles };
@@ -453,6 +456,13 @@ mod tests {
         c.flip_small((0, 1080), "todos");
         c.flip_small((0, 0), "media");
         assert_eq!((c.small_at((0, 1080)), c.small_at((0, 0)).len()), (&["ai".into()][..], 3));
+    }
+    #[test]
+    fn one_dim_per_screen() {
+        let mut c = Config { dim: 0.7, ..Default::default() };
+        c.set_dim((0, 0), 0.4);
+        c.set_dim((-1920, 1), 0.9);
+        assert_eq!((c.dim_at((0, 0)), c.dim_at((-1920, 0)), c.dim_at((1920, 0)), c.dims.len()), (0.4, 0.9, 0.7, 2));
     }
     #[test]
     fn relay_bar() {

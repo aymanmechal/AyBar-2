@@ -148,22 +148,25 @@ pub fn screens(ui: &mut Ui, a: &App, c: R) -> f32 {
     let mut y = back(ui, c, "Écrans", Panel::System, "Retour aux réglages rapides");
     let n = a.screens.len();
     for (i, s) in a.screens.iter().enumerate().take(4) {
-        let b = r(c.x, y, c.w, 88. + if s.light.is_some() { 36. } else { 0. });
+        let shade = s.veil == 1;
+        // noir : rien à régler ; sinon chaque écran a sa jauge, ou dit pourquoi il n'en a pas
+        let b = r(c.x, y, c.w, 88. + if s.veil == 2 { 0. } else { 36. });
         ui.card(b);
         ui.text(&if s.main { "Écran principal".to_string() } else if n == 2 { "Autre écran".into() } else { format!("Écran {}", i + 1) }, r(b.x + S4, b.y + 10., 200., 22.), Font::Strong, 14., t.ink);
         ui.c.text(&format!("{} × {}", s.size.0, s.size.1), r(b.right() - 130., b.y + 10., 114., 22.), Font::Text, 12.5, t.muted, Al::R);
         ui.segments(r(b.x + S3, b.y + 40., b.w - 2. * S3, 36.), &format!("veil{i}"), &[("Allumé", None), ("Assombri", None), ("Noir", None)], s.veil as usize, |k| Act::Veil(s.mon, k as u8));
-        if let Some(v) = s.light {
-            ui.c.icon(ic::SUN, b.x + 26., b.y + 99., 18., t.muted);
-            ui.slider(r(b.x + 46., b.y + 88., b.w - 110., 22.), v, Sl::Light(i));
-            ui.c.text(&format!("{:.0} %", v * 100.), r(b.right() - 62., b.y + 88., 48., 22.), Font::Strong, 12., t.ink, Al::R);
-        }
+        let g = if shade { Some((ic::MOON, (a.cfg.dim_at(s.at) - 0.1) / 0.85, a.cfg.dim_at(s.at), Sl::Shade(i))) } else { s.light.filter(|_| s.veil == 0).map(|v| (ic::SUN, v, v, Sl::Light(i))) };
+        if let Some((icon, v, shown, id)) = g {
+            ui.c.icon(icon, b.x + 26., b.y + 99., 18., t.muted);
+            ui.slider(r(b.x + 46., b.y + 88., b.w - 110., 22.), v, id);
+            ui.c.text(&format!("{:.0} %", shown * 100.), r(b.right() - 62., b.y + 88., 48., 22.), Font::Strong, 12., t.ink, Al::R);
+        } else if s.veil == 0 { ui.text("Pas de luminosité réglable : choisis « Assombri »", r(b.x + S4, b.y + 86., b.w - 2. * S4, 26.), Font::Text, 12., t.muted); }
         y = b.bottom() + S2;
     }
-    if a.screens.iter().any(|s| s.veil == 1) || a.cfg.film == "assombri" {
+    if a.cfg.film == "assombri" && a.cfg.cinema {
         let b = r(c.x, y, c.w, 44.);
         ui.card(b);
-        ui.text("Assombrir de", r(b.x + S4, b.y, 90., b.h), Font::Text, 13., t.ink);
+        ui.text("Tous à", r(b.x + S4, b.y, 90., b.h), Font::Text, 13., t.ink);
         ui.slider(r(b.x + 110., b.y + 11., b.w - 174., 22.), (a.cfg.dim - 0.1) / 0.85, Sl::Dim);
         ui.c.text(&format!("{:.0} %", a.cfg.dim * 100.), r(b.right() - 62., b.y, 48., b.h), Font::Strong, 12., t.ink, Al::R);
         y += 44. + S2;
