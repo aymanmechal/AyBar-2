@@ -34,7 +34,7 @@ impl Core {
         let on = self.a.discreet();
         unseen(on);
         for b in &self.bars { hide(b.v.h, false); }
-        if let Some(p) = &self.pop { hide(p.v.h, on && !open_to_all(&p.p)); }
+        for p in self.pop.iter().chain(&self.parked) { hide(p.v.h, on && !open_to_all(&p.p)); }
         if let Some(t) = &self.tip { hide(t.v.h, on); }
     }
 }

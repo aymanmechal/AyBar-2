@@ -191,6 +191,8 @@ pub struct Config {
     pub room: Option<Room>,
     pub room_bell: bool,
     pub evening: Evening,
+    /// Panneaux épinglés : tuile et place à l'écran.
+    pub stuck: Vec<(String, i32, i32)>,
     /// Dernière fois que chaque tuile à ouvrir a servi (secondes Unix). Reste sur ce PC.
     pub used: BTreeMap<String, i64>,
     pub from_v1: bool,
@@ -222,7 +224,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            tidy_auto: false, tidy_at: 0, playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, morning: true, morning_at: String::new(), stream: false, twitch: vec![], series: vec![], room: None, room_bell: true, evening: Default::default(), used: Default::default(), pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            tidy_auto: false, tidy_at: 0, playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, morning: true, morning_at: String::new(), stream: false, twitch: vec![], series: vec![], room: None, room_bell: true, evening: Default::default(), stuck: vec![], used: Default::default(), pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }

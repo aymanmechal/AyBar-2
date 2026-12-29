@@ -16,6 +16,15 @@ pub enum Panel { Start, Folder(String), Media, Timer, Todos, Agenda, System, Mon
     Name(String, String), Menu(Vec<Item>) }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Banner { Ring, Undo, Notice, Glow, Next }
+/// Tuile qui ouvre ce panneau.
+pub fn tile_of(p: &Panel) -> Option<&'static str> { PANELS.iter().find(|x| x.1 == *p).map(|x| x.0) }
+pub fn panel_of(t: &str) -> Option<Panel> { PANELS.iter().find(|x| x.0 == t).map(|x| x.1.clone()) }
+/// Panneaux qui peuvent rester ouverts : ceux d'une tuile, sauf Démarrer.
+pub fn sticks(p: &Panel) -> bool { tile_of(p).is_some_and(|t| t != "start") }
+const PANELS: [(&str, Panel); 20] = [
+    ("media", Panel::Media), ("timer", Panel::Timer), ("todos", Panel::Todos), ("foot", Panel::Foot), ("twitch", Panel::Twitch), ("series", Panel::Series), ("ai", Panel::Ai), ("monitor", Panel::Monitor), ("discord", Panel::Discord), ("time", Panel::Time),
+    ("start", Panel::Start), ("deck", Panel::Deck), ("notes", Panel::Postit), ("clip", Panel::Clip), ("tidy", Panel::Tidy), ("lueur", Panel::Lueur), ("sound", Panel::Sound), ("system", Panel::System), ("clock", Panel::Agenda), ("shelf", Panel::Shelf),
+];
 /// Ligne de menu : icône, texte, action. `Act::None` : titre.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item { pub icon: char, pub label: String, pub act: Act, pub danger: bool }
@@ -80,7 +89,8 @@ pub enum Act {
     DiscordJoin, DiscordOwn(bool), /// Twitch : relier, délier, copier le code et ouvrir la page, prévenir au début de cette chaîne.
     TwitchLogin, TwitchLogout, TwitchPage, TwitchBell(String), /// Séries : suivre un résultat, ne plus suivre, épisode vu.
     SeriesAdd(usize), SeriesDel(i64), SeriesSeen(i64), /// Prévenir quand le salon retenu se remplit.
-    RoomBell, /// Mode soirée : lancer ou finir (« go »), ou changer un réglage.
+    RoomBell, /// Épingler le panneau ouvert, ou le rendre normal ; le déplacer par son en-tête.
+    Stick, Carry, /// Mode soirée : lancer ou finir (« go »), ou changer un réglage.
     Evening(&'static str), /// Bilan : semaine d'avant ou d'après, copier l'image.
     WeekGo(i64), WeekCopy, /// Pastilles : réglage et valeur ; effacer ; rien que Discord.
     Dc(&'static str, String), DcSeen, Solo,

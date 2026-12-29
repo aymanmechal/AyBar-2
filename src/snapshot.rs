@@ -129,7 +129,7 @@ impl Shot<'_> {
         let mut m = Mem::default();
         let mut c = Canvas::new(&self.g, w, 760., self.scale).unwrap();
         let mut h = 300.;
-        for i in 0..60 { c.begin(); let mut u = Ui::new(&mut c, a.theme(), &mut m, mouse.filter(|_| i > 1), false, 0.03, a.fx()); h = panels::draw(&mut u, a, &p, h); c.end(); self.icons(a); }
+        for i in 0..60 { c.begin(); let mut u = Ui::new(&mut c, a.theme(), &mut m, mouse.filter(|_| i > 1), false, 0.03, a.fx()); h = panels::draw(&mut u, a, &p, h); if name.ends_with("-epingle") { panels::pin(&mut u, w, true); } c.end(); self.icons(a); }
         assert!(h <= 760., "{name} : panneau trop haut ({h})");
         let ph = (h * self.scale).ceil() as usize;
         let full = c.pixels();
@@ -394,6 +394,7 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             a.cfg.series = vec![Show { id: 1, name: "Severance".into(), last: ep(1, 3, 4, -5), ..Default::default() }, Show { id: 2, name: "One Piece".into(), next: ep(2, 2027, 1, 30), ..Default::default() }, Show { id: 3, name: "Jujutsu Kaisen".into(), ..Default::default() }, Show { id: 4, name: "Breaking Bad".into(), over: true, ..Default::default() }];
             a.series = Some(vec![Show { id: 5, name: "The Bear".into(), year: "2022".into(), ..Default::default() }, Show { id: 1, name: "Severance".into(), year: "2022".into(), ..Default::default() }]);
             s.panel(&format!("{mode}-series"), &mut a, Panel::Series, None);
+            s.panel(&format!("{mode}-series-epingle"), &mut a, Panel::Series, None);
             let l = ["start", "apps", "media", "series", "discord", "sound", "clock"].map(String::from);
             let voice = std::mem::take(&mut a.voice);
             a.cfg.room = Some(Room { id: "1".into(), name: "Général".into(), guild: "Les potes".into() });

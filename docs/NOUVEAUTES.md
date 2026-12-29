@@ -1,5 +1,10 @@
 # AyBar 2
 
+## 2.0.0-alpha.22 · 29 décembre 2026
+
+- Épingler un panneau : passe la souris dessus, clique sur la punaise au coin, et il reste ouvert. Glisse son titre pour le déplacer. Un second clic sur la punaise le rend normal.
+- Tes panneaux épinglés reviennent à leur place au prochain lancement.
+
 ## 2.0.0-alpha.21 · 29 décembre 2026
 
 - Tes amis en vocal : AyBar te prévient quand ils arrivent dans votre salon, et tu les rejoins en un clic. La cloche se règle dans la tuile Discord.

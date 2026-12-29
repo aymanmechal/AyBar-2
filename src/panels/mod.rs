@@ -80,6 +80,19 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Menu(l) => menu(ui, l, w),
     }
 }
+/// Punaise au coin du panneau : visible sous la souris, ou tant qu'il est épinglé. Il se déplace alors par son en-tête.
+pub fn pin(ui: &mut Ui, w: f32, on: bool) {
+    // sous les boutons de l'en-tête : eux gardent leur clic
+    if on { let at = ui.hits.len().min(1); ui.hit(r(0., 0., w, 52.), Act::Carry); if let Some(h) = ui.hits.pop() { ui.hits.insert(at, h); } }
+    let v = ui.ease(key("pin", 0), if on || ui.mouse.is_some() { 1. } else { 0. });
+    if v < 0.05 { return; }
+    let (t, b) = (ui.t, r(w - 19., -7., 26., 26.));
+    let hot = ui.hot(b);
+    ui.c.circle(b.cx(), b.cy(), 13., (if on { t.accent } else if hot { t.accent_soft } else { t.surface }).a(v));
+    ui.c.ring(b.cx(), b.cy(), 12.5, 1., 1., t.line.a(v), t.line.a(v));
+    ui.c.glyph(ic::PUSH_PIN, b.cx(), b.cy(), 15., if on { t.on_accent } else { t.ink }.a(v), if on { Font::Fill } else { Font::Icon });
+    ui.hit_tip(b, Act::Stick, if on { "Désépingler" } else { "Épingler : reste ouvert" });
+}
 fn menu(ui: &mut Ui, l: &[Item], w: f32) -> f32 {
     let t = ui.t;
     let mut y = 8.;

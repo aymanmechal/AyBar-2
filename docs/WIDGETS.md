@@ -107,6 +107,10 @@ Une fois par jour, entre 5 h et 14 h, quand quelqu'un est devant le PC : rendez-
 
 `src/core/twitch.rs`, `src/sys/twitch.rs`, `src/control/twitch.rs`, `src/panels/twitch.rs`. Connexion par code (« device code »), client public : aucun code secret dans AyBar. Seule autorisation demandée : `user:read:follows`. Relu chaque minute, seulement si la tuile est sur une barre visible. L'alerte ne concerne que les chaînes à cloche.
 
+## Panneaux épinglés
+
+`src/control/stick.rs`. Un seul panneau est « ouvert » (`pop`) : celui qui a le clavier. Un panneau épinglé qu'on quitte passe dans `parked` : toujours dessiné, il redevient `pop` au premier clic. Peut être épinglé tout panneau d'une tuile, sauf Démarrer (`sticks` dans `src/app.rs`). Tuile et place sont gardées dans `stuck`. Épinglé, un panneau reste même par-dessus un plein écran.
+
 ## Séries et animes
 
 `src/core/series.rs`, `src/sys/series.rs`, `src/control/evening.rs`, `src/panels/evening.rs`. Dates et affiches : TVmaze, sans compte, relues toutes les trois heures. Un épisode compte comme sorti dès que son heure passe, sans attendre la relecture. À la première lecture, ce qui est déjà sorti n'est pas annoncé. TVmaze ne connaît pas les titres français.

@@ -472,9 +472,10 @@ p.kill(); check('tué : la barre de Windows revient', until(tray, 6)); shot('16-
 # étagère : deux fichiers posés, repris au démarrage
 SH = OUT / 'etagere'; (SH / 'arrivee').mkdir(parents=True, exist_ok=True); shelf = [str(SH / 'affiche.txt'), str(SH / 'devis.txt')]
 for f in shelf: Path(f).write_text(Path(f).stem, encoding='utf8')
-c = conf(); c['shelf'] = shelf; (DIR / 'reglages.json').write_text(json.dumps(c), encoding='utf8')
+c = conf(); c['shelf'] = shelf; c['stuck'] = [['discord', 900, 300]]; (DIR / 'reglages.json').write_text(json.dumps(c), encoding='utf8')
 p = start(); until(lambda: not tray(), 12); time.sleep(2)
 check('relancé : barre cachée de nouveau', until(lambda: not tray(), 3))  # Explorer la remontre un instant, transparente
+check('épinglé : revient au lancement', until(lambda: zone('Stick', 'epingle'), 6), zones()[-6:]); shot('129-epingle-relance'); go('Stick', 'epingle'); check('épinglé puis désépinglé après relance', until(lambda: not conf()['stuck'], 4)); close()
 import ctypes.wintypes
 def title(h): t = ctypes.create_unicode_buffer(200); u.GetWindowTextW(h, t, 200); return t.value
 def drag(a, b):
@@ -631,6 +632,12 @@ key(9); time.sleep(0.3); shot('114-clavier'); key(13); check('clavier : Tab puis
 # séries : cherchée, suivie, annoncée à l'heure, vue
 sortie[0] = time.time() + 30; go('Open(Series)', 'barre'); go('Focus(Serie)'); text('sev'); key(13); go('SeriesAdd(0)'); check('série : suivie', until(lambda: [(s['name'], s['seen']) for s in mine()['series']] == [('Severance', 1)], 8), mine()['series']); shot('122-serie'); close(); move(700, 300)
 check('série : annoncée à la sortie', until(lambda: mine()['series'][0]['told'] == 2 and zone('NoticeOff', 'barre'), 45), mine()['series']); time.sleep(0.6); shot('123-serie-sortie'); go('Open(Series)', 'barre'); go('SeriesSeen(7)'); check('série : vue', until(lambda: mine()['series'][0]['seen'] == 2, 4), mine()['series']); close(); move(700, 300); until(lambda: not zone('NoticeOff', 'barre'), 25); time.sleep(0.8)
+# panneau épinglé : il reste, on s'en sert, on le déplace, puis il redevient normal
+go('Open(Twitch)', 'barre'); go('Stick'); check('épinglé : retenu', until(lambda: [s[0] for s in mine()['stuck']] == ['twitch'], 4), mine()['stuck']); click((700, 200)); time.sleep(0.8); check('épinglé : reste ouvert', zone('TwitchBell("1")', 'epingle') and not panel(), zones()[-6:]); shot('126-epingle')
+go('Open(Series)', 'barre'); check('épinglé : un autre panneau s\'ouvre à côté', until(lambda: zone('Focus(Serie)', 'panneau') and zone('TwitchBell("1")', 'epingle'), 5)); shot('127-epingle-deux'); close(); check('épinglé : Échap ne ferme que l\'autre', until(lambda: not panel(), 4) and zone('TwitchBell("1")', 'epingle'))
+a = zone('Carry', 'epingle'); drag(a, (a[0] - 380, a[1] - 300)); b = zone('Carry'); check('épinglé : déplacé', b and abs(b[0] - a[0] + 380) < 12 and abs(b[1] - a[1] + 300) < 12 and mine()['stuck'], (a, b)); shot('128-epingle-deplace'); click((700, 200)); time.sleep(0.6)
+n = len(mine()['twitch']); go('TwitchBell("1")', 'epingle'); check('épinglé : un clic dedans marche', until(lambda: len(mine()['twitch']) != n, 4)); go('TwitchBell("1")'); time.sleep(0.6)
+go('Stick'); check('désépinglé', until(lambda: not mine()['stuck'], 4)); click((700, 200)); check('désépinglé : se ferme comme avant', until(lambda: not panel() and not zone('TwitchBell('), 5), zones()[-6:])
 # mode soirée : notifications coupées, puis tout est rendu
 go('Open(System)', 'barre'); go('Evening("go")'); check('soirée : notifications de Windows coupées', until(lambda: mine()['evening']['on'] and mine()['evening']['profile'], 8), mine()['evening']); check('soirée : dans la barre', until(lambda: zone('Open(Evening)', 'barre'), 4)); shot('124-soiree'); go('Evening("go")')
 check('soirée : tout est rendu', until(lambda: not mine()['evening']['on'] and mine()['evening']['profile'] is None and not zone('Open(Evening)', 'barre'), 6), mine()['evening']); close()

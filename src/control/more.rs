@@ -30,7 +30,7 @@ impl Core {
         self.hear();
         self.series_second(now);
         if self.has("lueur") && self.more.glow_at <= now {
-            let open = self.pop.as_ref().is_some_and(|p| p.p == Panel::Lueur);
+            let open = self.pop.iter().chain(&self.parked).any(|p| p.p == Panel::Lueur);
             self.more.glow_at = now + Duration::from_secs(if open { 1 } else if self.a.lueur.lit() { 3 } else if self.a.lueur.up { 6 } else { 30 });
             let _ = self.work.lueur.send(None);
         }
@@ -176,7 +176,7 @@ impl Core {
                 if let Some(t) = t { self.a.speeds.push(t); let n = self.a.speeds.len().saturating_sub(20); self.a.speeds.drain(..n); config::write(&speeds_file(), &self.a.speeds); }
             }
         }
-        if let Some(p) = &mut self.pop { p.v.dirty = true; }
+        for p in self.panels() { p.v.dirty = true; }
     }
     pub(super) fn score_soon(&mut self) { if self.has("foot") && !self.a.cfg.teams.is_empty() { self.foot_soon(60); } }
     fn foot_soon(&mut self, next: u64) { self.more.foot_at = Instant::now() + Duration::from_secs(next); let _ = self.work.foot.send(Match::Follow(self.a.cfg.teams.clone())); }

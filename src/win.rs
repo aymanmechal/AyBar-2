@@ -130,7 +130,15 @@ pub struct Bar { pub v: View, pub mon: isize, pub screen: RECT, pub work: RECT, 
     pub reserved: i32, pub tries: u32, pub r: R }
 /// Panneau ouvert. `x` : centre de la tuile, en pixels de l'écran.
 pub struct Pop { pub v: View, pub p: Panel, pub x: i32, pub bar: usize, pub height: f32, pub closing: bool, pub since: Instant, /// Bouton choisi avec Tab.
-    pub tab: Option<usize> }
+    pub tab: Option<usize>, /// Épinglé, et coin de sa fenêtre à l'écran.
+    pub stuck: bool, pub at: (i32, i32) }
+/// Place la plus proche de `at` où un panneau de cette taille tient sur un écran. `m` : marge de son ombre.
+fn inside(at: (i32, i32), (w, h): (i32, i32), m: i32) -> (i32, i32) {
+    let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    unsafe { let _ = GetMonitorInfoW(MonitorFromPoint(POINT { x: at.0 + w / 2, y: at.1 + h / 2 }, MONITOR_DEFAULTTONEAREST), &mut i); }
+    let s = i.rcMonitor;
+    (at.0.min(s.right - w + m).max(s.left - m), at.1.min(s.bottom - h + m).max(s.top - m))
+}
 /// Bulle au-dessus d'une tuile : son nom, ou les aperçus des fenêtres d'une app.
 pub struct Tip { pub v: View, pub text: String, pub thumbs: Vec<isize>, pub x: i32, /// Bouton d'un panneau : son haut et son bas à l'écran.
     pub y: Option<(i32, i32)>, pub bar: usize }
@@ -162,7 +170,7 @@ pub fn screens(all: bool) -> Vec<(isize, RECT, RECT, bool, f32)> {
 fn zones(core: &Core) {
     let Some(f) = std::env::var_os("AYBAR_ZONES") else { return };
     let mut o = String::new();
-    let views = core.bars.iter().map(|b| ("barre", &b.v)).chain(core.pop.iter().map(|p| ("panneau", &p.v))).chain(core.tip.iter().map(|t| ("bulle", &t.v)));
+    let views = core.bars.iter().map(|b| ("barre", &b.v)).chain(core.pop.iter().map(|p| ("panneau", &p.v))).chain(core.parked.iter().map(|p| ("epingle", &p.v))).chain(core.tip.iter().map(|t| ("bulle", &t.v)));
     for (n, v) in views {
         let mut w = RECT::default();
         unsafe { let _ = GetWindowRect(v.h, &mut w); }
@@ -209,7 +217,7 @@ impl Core {
             present(v.h, c, b.screen.left, y, c.ph, 1.);
             busy |= bz;
         }
-        let gone = self.pop.as_mut().is_some_and(|p| {
+        let mut draw = |p: &mut Pop| -> bool {
             if !(p.v.dirty || p.v.busy || p.closing) { return false; }
             let b = &self.bars[p.bar.min(self.bars.len() - 1)];
             let s = p.v.scale;
@@ -230,6 +238,7 @@ impl Core {
                 let mut h = old;
                 let t = u.t;
                 u.moved((M, M), |u| { u.c.shadow(r(0., 0., w, old), R_WIN, t.shadow, 20., 6.); h = panels::draw(u, &self.a, &p.p, old);
+                    if sticks(&p.p) && !p.closing { panels::pin(u, w, p.stuck); }
                     if let Some(k) = p.tab.and_then(|i| u.hits.get(i)).map(|k| k.r) { u.c.stroke(k.pad(-1., -1.), R_CTL, t.accent, 2.); } });
                 p.height = h;
                 v.hits = std::mem::take(&mut u.hits);
@@ -246,13 +255,18 @@ impl Core {
             let zone = if self.a.cfg.replace { b.screen } else { b.work };
             let slide = ((1. - open) * 14. * s) as i32;
             let y = if self.a.cfg.top { zone.top + bar_h - m - slide } else { zone.bottom - bar_h - ph + m + slide };
+            // épinglé : là où on l'a mis, sans jamais sortir de l'écran
+            let (x, y) = if p.stuck { inside(p.at, (pw, ph), m) } else { (x, y) };
+            p.at = (x, y);
             present(v.h, c, x, y, ph, open * 1.4);
             busy |= bz || p.closing;
             // plus haut que l'écran (petit portable) : tout le panneau rétrécit
             let fit = b.v.scale.min((zone.bottom - zone.top - bar_h - edge) as f32 / p.height.max(1.));
             if (fit - s).abs() > 0.01 { (v.scale, v.c, v.dirty) = (fit, None, true); busy = true; }
             p.closing && (open < 0.03 || fx == Fx::Off)
-        });
+        };
+        for p in &mut self.parked { draw(p); }
+        let gone = self.pop.as_mut().is_some_and(draw);
         if gone { self.pop = None; }
         if let Some(t) = &mut self.tip {
             if t.v.dirty { let b = &self.bars[t.bar.min(self.bars.len() - 1)]; draw_tip(t, b, &self.g, &self.a); }

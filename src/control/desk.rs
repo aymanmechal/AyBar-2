@@ -106,7 +106,7 @@ impl Core {
         }
         if !changed { return; }
         // le panneau reste au-dessus du voile
-        if let Some(p) = &self.pop { unsafe { let _ = SetWindowPos(p.v.h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }
+        for p in self.pop.iter().chain(&self.parked) { unsafe { let _ = SetWindowPos(p.v.h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }
         self.dirty();
     }
     /// Éteint ou rallume les écrans autres que le principal.
