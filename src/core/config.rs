@@ -35,6 +35,9 @@ pub const TILES: [(&str, &str, &str); 18] = [
     ("desktop", "Bureau", "Un clic au bord pour voir le bureau"),
 ];
 
+/// Tuiles qui existent en grand et en icône seule.
+pub const SIZED: [&str; 8] = ["media", "timer", "todos", "foot", "ai", "monitor", "discord", "time"];
+
 /// Absentes d'une barre neuve : utiles seulement à certains.
 pub const OPTIONAL: [&str; 7] = ["clip", "notes", "time", "foot", "deck", "discord", "lueur"];
 
@@ -58,6 +61,8 @@ pub struct Config {
     pub second: Vec<String>,
     /// Écrans qui ont leur propre barre : position (« -1920,0 ») et tuiles.
     pub bars: BTreeMap<String, Vec<String>>,
+    /// Tuiles en icône seule, par barre : position de l'écran, ou vide pour le principal. `None` : pas encore repris d'AyBar 1.
+    pub small: Option<BTreeMap<String, Vec<String>>>,
     /// Noms choisis pour les apps, par clé.
     pub names: BTreeMap<String, String>,
     /// Secondes à l'horloge.
@@ -116,7 +121,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            playlists: vec![], game: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            playlists: vec![], game: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
@@ -143,8 +148,18 @@ impl Config {
         self
     }
     /// Clé de la barre propre à l'écran placé en `at`, à quelques pixels près.
-    fn own(&self, at: (i32, i32)) -> Option<&String> {
-        self.bars.keys().find(|k| k.split_once(',').and_then(|(x, y)| Some((x.parse::<i32>().ok()?, y.parse::<i32>().ok()?))).is_some_and(|p| p.0.abs_diff(at.0) < 9 && p.1.abs_diff(at.1) < 9))
+    fn own(&self, at: (i32, i32)) -> Option<&String> { near(&self.bars, at) }
+    /// Tuiles en icône seule sur cet écran. Un écran sans choix à lui suit le principal.
+    pub fn small_at(&self, at: (i32, i32)) -> &[String] {
+        let Some(s) = &self.small else { return &[] };
+        (at != (0, 0)).then(|| near(s, at)).flatten().and_then(|k| s.get(k)).or(s.get("")).map_or(&[], |l| l)
+    }
+    pub fn flip_small(&mut self, at: (i32, i32), id: &str) {
+        let mut l = self.small_at(at).to_vec();
+        if l.iter().any(|t| t == id) { l.retain(|t| t != id); } else { l.push(id.into()); }
+        let s = self.small.get_or_insert_default();
+        let k = if at == (0, 0) { String::new() } else { near(s, at).cloned().unwrap_or(format!("{},{}", at.0, at.1)) };
+        s.insert(k, l);
     }
     /// L'écran principal est toujours en (0, 0).
     fn apart(&self, at: (i32, i32)) -> bool { at != (0, 0) && !self.second.is_empty() }
@@ -167,6 +182,9 @@ impl Config {
     pub fn notes_dir(&self) -> PathBuf { self.notes.clone().unwrap_or_else(|| PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Documents").join("Notes")) }
     pub fn draw_dir(&self) -> PathBuf { self.drawings.clone().unwrap_or_else(|| self.notes_dir()) }
     pub fn folder(&mut self, id: &str) -> Option<&mut Folder> { find(&mut self.pins, id) }
+}
+fn near<T>(m: &BTreeMap<String, T>, at: (i32, i32)) -> Option<&String> {
+    m.keys().find(|k| k.split_once(',').and_then(|(x, y)| Some((x.parse::<i32>().ok()?, y.parse::<i32>().ok()?))).is_some_and(|p| p.0.abs_diff(at.0) < 9 && p.1.abs_diff(at.1) < 9))
 }
 pub fn find<'a>(l: &'a mut [Pin], id: &str) -> Option<&'a mut Folder> {
     for p in l {
@@ -192,6 +210,7 @@ pub fn load() -> Config {
     if let Some(c) = read::<Config>(&p) {
         let mut c = c.clean();
         if c.from_v1 && !c.bar_pins { bar_pins(&mut c, None, &read(&v1).unwrap_or_default()); write(&p, &c); }
+        if c.from_v1 && c.small.is_none() { c.small = Some(small(&read(&v1).unwrap_or_default())); write(&p, &c); }
         return c;
     }
     if p.exists() { let _ = std::fs::copy(&p, p.with_extension("illisible.json")); } // jamais écrasé sans copie
@@ -247,6 +266,14 @@ fn tile(w: &str) -> Option<&'static str> {
     };
     TILES.iter().map(|x| x.0).find(|x| *x == t)
 }
+/// Tuiles mises en icône seule dans AyBar 1. Ses widgets regroupés ici dans une même tuile ne comptent pas.
+fn small(v: &Value) -> BTreeMap<String, Vec<String>> {
+    let list = |v: &Value| -> Vec<String> { v.as_array().into_iter().flatten().filter_map(|w| tile(w.as_str()?)).filter(|t| SIZED.contains(t) && *t != "monitor").map(String::from).collect() };
+    let mut m: BTreeMap<_, _> = v["widgetsScreens"].as_object().into_iter().flatten().map(|(k, _)| (k.clone(), list(&v["iconWidgetsSecondary"]))).collect();
+    m.extend(v["iconWidgetsScreens"].as_object().into_iter().flatten().map(|(k, l)| (k.clone(), list(l))));
+    m.insert(String::new(), list(&v["iconWidgets"]));
+    m
+}
 /// Réglages d'AyBar 1 → 2 : apps, dossiers et leur couleur, ordre, mode, accent, taille, ville.
 pub fn import(v: &Value) -> Config {
     let s = |k: &str| v[k].as_str().unwrap_or("");
@@ -279,7 +306,7 @@ pub fn import(v: &Value) -> Config {
         size: match s("size") { "small" => "s", "large" => "l", _ => "m" }.into(),
         accent: if s("accent") == "wallpaper" { "fond" } else { "corail" }.into(),
         fx: match s("fx") { "calm" => "calme", "off" => "aucun", _ => "tous" }.into(),
-        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, bars, names, seconds: v["clockSeconds"] == true, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), feeds: list(&v["calendars"]), notes: Some(s("notesDir")).filter(|d| !d.is_empty()).map(PathBuf::from), drawings: Some(s("drawDir")).filter(|d| !d.is_empty()).map(PathBuf::from), from_v1: true, fresh: false,
+        top: s("position") == "top", stretch: v["expandOnMax"] != false, pins, tiles, bars, names, seconds: v["clockSeconds"] == true, teams: list(&v["footTeams"]), deck: list(&v["deckButtons"]), feeds: list(&v["calendars"]), notes: Some(s("notesDir")).filter(|d| !d.is_empty()).map(PathBuf::from), drawings: Some(s("drawDir")).filter(|d| !d.is_empty()).map(PathBuf::from), from_v1: true, fresh: false, small: Some(small(v)),
         playlists: list(&v["spotifyPins"]), pods_pause: v["airpodsPause"] == true, ai_chain: v["claudeChain"] == true, no_spoil: v["footNoSpoil"] == true, claude: claude(v), ai_alert: v["claudeAlert"].as_u64().unwrap_or(80) as u32,
         cinema: v["cinema"] == true, day_end: v["screenDayEnd"].as_u64().unwrap_or(0) as u32,
         city: c["lat"].as_f64().zip(c["lon"].as_f64()).map(|(lat, lon)| City { name: c["name"].as_str().unwrap_or("Ma ville").into(), lat, lon }),
@@ -297,6 +324,16 @@ fn claude(v: &Value) -> Vec<Claude> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn icons_only() {
+        let v = serde_json::json!({ "iconWidgets": ["todos", "claude", "storage"], "iconWidgetsSecondary": ["weather", "todos"], "widgetsScreens": { "1920,0": [], "-1920,0": [] }, "iconWidgetsScreens": { "-1920,0": ["screentime", "timer"] } });
+        let mut c = Config { small: Some(small(&v)), ..Default::default() };
+        assert_eq!((c.small_at((0, 0)), c.small_at((-1920, 1)), c.small_at((1920, 0))), (&["todos".into(), "ai".into()][..], &["time".into(), "timer".into()][..], &["todos".into()][..]));
+        assert_eq!(c.small_at((0, 1080)), c.small_at((0, 0)));
+        c.flip_small((0, 1080), "todos");
+        c.flip_small((0, 0), "media");
+        assert_eq!((c.small_at((0, 1080)), c.small_at((0, 0)).len()), (&["ai".into()][..], 3));
+    }
     #[test]
     fn same_order_as_v1() {
         let app = |n: &str| Pin::App(PinApp { path: format!("C:\\{n}.exe"), name: n.into() });

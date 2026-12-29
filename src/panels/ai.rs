@@ -11,7 +11,7 @@ pub fn ai(ui: &mut Ui, a: &App, c: R) -> f32 {
         let b = r(c.x, y, c.w, 46. + if x.error.is_empty() { x.limits.len() as f32 * 52. } else { 30. });
         ui.card(b);
         ui.hit_tip(b, Act::Ai(x.dir.clone()), "Discuter ; clic droit : ordre et affichage");
-        ui.c.glyph(ic::SPARKLE, b.x + 22., b.y + 22., 17., t.accent, Font::Fill);
+        ui.c.icon(ic::CLAUDE_LOGO, b.x + 22., b.y + 22., 19., if t.dark { t.accent } else { hex(0xD97757) });
         ui.text(&x.name, r(b.x + 40., b.y + 8., b.w - 130., 28.), Font::Strong, 14., t.ink);
         ui.c.text(&x.plan, r(b.right() - 100., b.y + 8., 88., 28.), Font::Text, 12.5, t.muted, Al::R);
         if !x.error.is_empty() {

@@ -30,6 +30,13 @@ pub struct Core {
 }
 fn todos_file() -> std::path::PathBuf { config::dir().join("taches.json") }
 
+/// Tuile de la barre sous ce clic, si elle a deux tailles.
+fn sized(act: &Act) -> Option<&'static str> {
+    Some(match act {
+        Act::Open(Panel::Media) | Act::Media(_) => "media", Act::Open(Panel::Timer) | Act::TimerToggle => "timer", Act::Open(Panel::Todos) | Act::Todo(_) => "todos", Act::Open(Panel::Foot) => "foot",
+        Act::Open(Panel::Ai) => "ai", Act::Open(Panel::Monitor) => "monitor", Act::Open(Panel::Discord) => "discord", Act::Open(Panel::Time) => "time", _ => return None,
+    })
+}
 impl Core {
     pub fn new(hub: HWND, try_only: bool) -> Result<Core> {
         let mut a = App::new(config::load());
@@ -465,7 +472,7 @@ impl Core {
         let bar = on.or(self.pop.as_ref().map(|p| p.bar)).or(self.tip.as_ref().map(|t| t.bar)).unwrap_or(0);
         match b {
             1 if matches!(act, Act::Tray(_)) => { if let Act::Tray(k) = act { self.close(); crate::sys::tray::click(&k, true); } }
-            1 => { recents(&self.work); if let Some(m) = self.menu(&act, on.is_some()) { self.open(Panel::Menu(m), sx, bar); } }
+            1 => { recents(&self.work); if let Some(m) = self.menu(&act, on) { self.open(Panel::Menu(m), sx, bar); } }
             2 => match act { Act::Open(Panel::Sound) => self.act(Act::Mute, sx, bar), Act::App(k) => self.launch(&k), Act::Window(w) => wins::close(w), _ => {} },
             _ => {
                 if press.is_none_or(|q| q.0 != h || q.1 != act) { return; }
@@ -552,7 +559,7 @@ impl Core {
         self.rewatch();
         self.dirty();
     }
-    fn menu(&self, act: &Act, on_bar: bool) -> Option<Vec<Item>> {
+    fn menu(&self, act: &Act, on: Option<usize>) -> Option<Vec<Item>> {
         let it = |icon, label: &str, act| Item { icon, label: label.into(), act, danger: false };
         let bad = |icon, label: &str, act| Item { icon, label: label.into(), act, danger: true };
         let line = || it(' ', "", Act::None);
@@ -609,7 +616,16 @@ impl Core {
                 Some(vec![it(' ', &format!("Réveil de {:02}:{:02}", a.min / 60, a.min % 60), Act::None), it(tick(a.sure), "Confirmer que je suis levé", Act::AlarmSure(*i)), it(tick(a.wake), "Sortir le PC de veille", Act::AlarmWake(*i)), bad(ic::TRASH, "Supprimer", Act::AlarmDel(*i))])
             }
             Act::Deck(id) => Some(vec![it(ic::PENCIL_SIMPLE, "Modifier", Act::Open(Panel::DeckEdit(id.clone()))), bad(ic::TRASH, "Supprimer", Act::DeckDel(id.clone()))]),
-            _ if on_bar => Some(vec![it(ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)), it(ic::SQUARES_FOUR, "Choisir les tuiles", Act::Tab(1)), it(ic::CHART_BAR, "Gestionnaire des tâches", Act::Run("taskmgr.exe".into())), it(ic::STACK, "Vue des tâches", Act::TaskView), it(ic::DESKTOP, "Afficher le bureau", Act::Desktop), line(), it(ic::X, "Quitter AyBar", Act::Quit)]),
+            _ if on.is_some() => {
+                let mut l = vec![];
+                if let (Some(id), Some(b)) = (sized(act), on.and_then(|i| self.bars.get(i))) {
+                    l.push(it(' ', TILES.iter().find(|t| t.0 == id).map_or("", |t| t.1), Act::None));
+                    l.push(if self.a.cfg.small_at((b.screen.left, b.screen.top)).iter().any(|t| t == id) { it(ic::ARROWS_OUT, "Afficher en grand", Act::Small(id.into())) } else { it(ic::ARROWS_IN, "Icône seule", Act::Small(id.into())) });
+                    l.push(line());
+                }
+                l.extend([it(ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)), it(ic::SQUARES_FOUR, "Choisir les tuiles", Act::Tab(1)), it(ic::CHART_BAR, "Gestionnaire des tâches", Act::Run("taskmgr.exe".into())), it(ic::STACK, "Vue des tâches", Act::TaskView), it(ic::DESKTOP, "Afficher le bureau", Act::Desktop), line(), it(ic::X, "Quitter AyBar", Act::Quit)]);
+                Some(l)
+            }
             _ => None,
         }
     }
@@ -932,6 +948,8 @@ impl Core {
                 }
             }
             Act::Set(k, v) => self.set(k, v),
+            Act::Small(id) => { if let Some(b) = self.bars.get(bar) { let at = (b.screen.left, b.screen.top); self.a.cfg.flip_small(at, &id); } self.save(); self.close(); }
+            Act::SmallAt(i) => { let at = self.tile_at().unwrap_or_default(); self.a.cfg.flip_small(at, TILES[i].0); self.save(); }
             Act::Tile(i) => { let id = TILES[i].0; let at = self.tile_at(); let l = self.a.cfg.edit_tiles(at); if l.iter().any(|t| t == id) { l.retain(|t| t != id); } else { l.push(id.into()); } self.save(); }
             Act::TileScreen(i) => self.a.tile_screen = i,
             Act::TileSame => { if let Some(at) = self.tile_at() { self.a.cfg.follow_main(at); self.save(); } }

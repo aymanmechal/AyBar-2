@@ -15,14 +15,18 @@ pub fn window_h(size: &str) -> f32 { height(size) + GAP + HEAD }
 
 fn group(t: &str) -> usize { match t { "start" | "apps" => 0, "sound" | "system" | "clock" | "desktop" => 2, _ => 1 } }
 
+/// Largeur du nom et du pourcentage d'un compte Claude.
+const AI_TEXT: f32 = 72.;
+
 struct Bar<'a, 'b> { ui: &'a mut Ui<'b>, a: &'a App, it: f32, y: f32, top: bool, /// Place manquante : 0 = tout, puis les tuiles se réduisent à leur icône.
     tight: u8, /// Message en cours, et la tuile qui le montre.
     host: Option<(Banner, &'static str)>, /// Pas d'une app à la suivante.
-    cell: f32 }
+    cell: f32, /// Tuiles que tu veux en icône seule.
+    small: &'a [String] }
 
 /// Dessine la barre dans une fenêtre de largeur `w`. `full` : 0 = pilule, 1 = pleine largeur. Renvoie la boîte de la barre.
 /// `away` : la barre est rangée hors de l'écran.
-pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], w: f32, full: bool, away: bool) -> R {
+pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], small: &[String], w: f32, full: bool, away: bool) -> R {
     let h = height(&a.cfg.size);
     let f = ui.spring(key("full", 0), if full { 1. } else { 0. }, 20., 0.);
     let top = a.cfg.top;
@@ -35,7 +39,7 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], w: f32, full: bool, away: bo
         ui.hit(e, Act::None);
         return e;
     }
-    let mut b = Bar { ui, a, it: h - 2. * PAD, y: y0 + PAD, top, tight: 0, host: a.host(tiles), cell: h - 2. * PAD + 2. };
+    let mut b = Bar { ui, a, it: h - 2. * PAD, y: y0 + PAD, top, tight: 0, small, host: a.host(tiles), cell: h - 2. * PAD + 2. };
     // largeur de chaque groupe, et place entre les groupes
     let gap = |t: &str| if t == "start" || t == "desktop" { 4. } else { PAD };
     let sep = 13.;
@@ -80,7 +84,10 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], w: f32, full: bool, away: bo
     for (id, tw) in &tiles {
         let g = group(id);
         let x = b.ui.spring(key(id, 77), xs[g], 26., 0.) ;
+        let (old, own) = (b.tight, b.tight_of(id));
+        b.tight = own;
         b.tile(id, r(x, b.y, *tw, b.it));
+        b.tight = old;
         xs[g] += tw + gap(id);
     }
     for g in 1..3 {
@@ -93,20 +100,25 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], w: f32, full: bool, away: bo
 }
 
 impl Bar<'_, '_> {
+    /// Nom et pourcentage de chaque compte : gardés plus longtemps quand il n'y en a qu'un.
+    fn ai_long(&self, tight: u8) -> bool { tight < if self.a.bar_accounts().len() > 1 { 2 } else { 3 } }
+    /// Place d'une tuile : 4, son icône seule. Un message en cours garde sa largeur.
+    fn tight_of(&self, id: &str) -> u8 { if self.small.iter().any(|t| t == id) && self.host.is_none_or(|h| h.1 != id) { 4 } else { self.tight } }
     fn width(&self, id: &str) -> f32 {
-        let (it, a) = (self.it, self.a);
+        let (it, a, tight) = (self.it, self.a, self.tight_of(id));
         match id {
             "start" => it,
             "apps" => a.slots.len() as f32 * self.cell - if a.slots.is_empty() { 0. } else { 2. },
-            _ if self.host.is_some_and(|h| h.1 == id) => [206., 170., 160., 110., it][self.tight as usize],
-            "media" => if a.media.is_some() { [206., 170., 150., it, it][self.tight as usize] } else { it },
-            "timer" => if a.timer.set() { if self.tight < 3 { it + if a.timer.shown() >= 3600 { 62. } else { 48. } } else { it } } else if self.tight < 2 && a.wake().is_some() { it + 38. } else { it },
-            "todos" => if a.open_todos().is_empty() { it } else { [190., 160., 130., it, it][self.tight as usize] },
+            _ if self.host.is_some_and(|h| h.1 == id) => [206., 170., 160., 110., it][tight as usize],
+            "media" => if a.media.is_some() { [206., 170., 150., it, it][tight as usize] } else { it },
+            "timer" => if a.timer.set() { if tight < 3 { it + if a.timer.shown() >= 3600 { 62. } else { 48. } } else { it } } else if tight < 2 && a.wake().is_some() { it + 38. } else { it },
+            "todos" => if a.open_todos().is_empty() { it } else { [190., 160., 130., it, it][tight as usize] },
             "sound" => it,
-            "ai" => { let n = a.bar_accounts().len().max(1) as f32; n * (it - 14.) + (n - 1.) * 6. + 20. }
+            "ai" => { let (n, d) = (a.bar_accounts().len() as f32, it - 14.); if tight == 4 || n == 0. { it } else if self.ai_long(tight) { n * (d + 7. + AI_TEXT) + (n - 1.) * 8. + 16. } else { n * d + (n - 1.) * 6. + 20. } }
+            "monitor" if tight == 4 => it,
             "monitor" => 2. * (it - 14.) + 6. + 20.,
             "clip" | "deck" | "notes" => it,
-            "foot" | "discord" | "time" if self.tight > 1 => it,
+            "foot" | "discord" | "time" if tight > 1 => it,
             "discord" => if a.voice.channel.is_some() { it + 116. } else { it },
             "time" => 74.,
             "lueur" => it,
@@ -159,21 +171,34 @@ impl Bar<'_, '_> {
             "ai" => {
                 self.base(id, b, Act::Open(Panel::Ai), &self.ai_tip(), true);
                 let d = self.it - 14.;
-                if a.accounts.is_empty() { self.ui.c.icon(ic::SPARKLE, b.cx(), b.cy(), 19., t.muted); }
-                for (i, ac) in a.bar_accounts().iter().enumerate() {
-                    let (cx, cy) = (b.x + 10. + d / 2. + i as f32 * (d + 6.), b.cy());
-                    let left = 1. - ac.limits.iter().map(|l| l.used).fold(0., f32::max);
-                    let v = self.ui.spring(key("air", i), if ac.error.is_empty() { left } else { 0. }, 12., 0.);
-                    self.ui.c.ring(cx, cy, d / 2. - 1.5, 3., v, t.sunk, if left < 0.1 { t.danger } else if left < 0.25 { t.warn } else { t.accent });
-                    if ac.error.is_empty() { self.ui.c.text(&format!("{:.0}", left * 100.), r(cx - d / 2., cy - d / 2., d, d), Font::Strong, 10.5, t.ink, Al::M); }
-                    else { self.ui.c.icon(ic::WARNING, cx, cy, 13., t.warn); }
+                let l = a.bar_accounts();
+                // icône seule : le premier compte
+                let l = if self.tight == 4 { &l[..l.len().min(1)] } else { l };
+                if l.is_empty() { self.ui.c.icon(ic::CLAUDE_LOGO, b.cx(), b.cy(), 20., t.muted); }
+                let long = self.ai_long(self.tight);
+                let step = if long { d + 7. + AI_TEXT + 8. } else { d + 6. };
+                let x0 = if self.tight == 4 { b.cx() } else { b.x + if long { 8. } else { 10. } + d / 2. };
+                for (i, ac) in l.iter().enumerate() {
+                    let (cx, cy) = (x0 + i as f32 * step, b.cy());
+                    let top = ac.limits.iter().max_by(|x, y| x.used.total_cmp(&y.used)).filter(|_| ac.error.is_empty());
+                    let used = top.map_or(0., |l| l.used);
+                    let v = self.ui.spring(key("air", i), used, 12., 0.);
+                    let col = if used > 0.9 { t.danger } else if used > 0.75 { t.warn } else { t.accent };
+                    self.ui.c.ring(cx, cy, d / 2. - 1.5, 3., v, t.sunk, col);
+                    if ac.error.is_empty() { self.ui.c.icon(ic::CLAUDE_LOGO, cx, cy, d * 0.56, if t.dark { t.accent } else { hex(0xD97757) }); } else { self.ui.c.icon(ic::WARNING, cx, cy, 13., t.warn); }
+                    if !long { continue; }
+                    let x = cx + d / 2. + 7.;
+                    self.ui.text(&ac.name, r(x, cy - 17., AI_TEXT, 18.), Font::Strong, 12.5, t.ink);
+                    let sub = top.map_or("à relier".into(), |l| { let s = l.reset; format!("{:.0} %{}", used * 100., if l.idle || s <= 0 { String::new() } else if s < 3600 { format!(" · {} min", s / 60 + 1) } else if s < 86400 { format!(" · {}h{:02}", s / 3600, s / 60 % 60) } else { format!(" · {} j", s / 86400) }) });
+                    self.ui.text(&sub, r(x, cy + 0.5, AI_TEXT, 16.), Font::Text, 11.5, if used > 0.9 { t.danger } else { t.muted });
                 }
             }
             "monitor" => {
                 self.base(id, b, Act::Open(Panel::Monitor), &format!("Processeur {:.0} % · Mémoire {:.0} %", a.stats.cpu * 100., a.stats.ram * 100.), true);
                 let d = self.it - 14.;
-                for (i, (v, icon)) in [(a.stats.cpu, ic::CPU), (a.stats.ram, ic::MEMORY)].into_iter().enumerate() {
-                    let (cx, cy) = (b.x + 10. + d / 2. + i as f32 * (d + 6.), b.cy());
+                let one = self.tight == 4;
+                for (i, (v, icon)) in [(a.stats.cpu, ic::CPU), (a.stats.ram, ic::MEMORY)].into_iter().take(if one { 1 } else { 2 }).enumerate() {
+                    let (cx, cy) = (if one { b.cx() } else { b.x + 10. + d / 2. } + i as f32 * (d + 6.), b.cy());
                     self.ui.c.ring(cx, cy, d / 2. - 1.5, 3., v, t.sunk, if v > 0.9 { t.danger } else { t.accent });
                     self.ui.c.icon(icon, cx, cy, d * 0.5, t.muted);
                 }
@@ -273,7 +298,7 @@ impl Bar<'_, '_> {
     }
     fn ai_tip(&self) -> String {
         if self.a.accounts.is_empty() { return "Limites d'IA".into(); }
-        self.a.accounts.iter().map(|x| if x.error.is_empty() { format!("{} : {:.0} % restants", x.name, 100. - x.limits.iter().map(|l| l.used).fold(0., f32::max) * 100.) } else { format!("{} : {}", x.name, x.error) }).collect::<Vec<_>>().join(" · ")
+        self.a.accounts.iter().map(|x| if x.error.is_empty() { format!("{} : {:.0} % utilisés", x.name, x.limits.iter().map(|l| l.used).fold(0., f32::max) * 100.) } else { format!("{} : {}", x.name, x.error) }).collect::<Vec<_>>().join(" · ")
     }
 
     fn apps(&mut self, b: R) {

@@ -206,3 +206,4 @@ pub const BROOM: char = '\u{ec54}';
 pub const SHUFFLE: char = '\u{e422}';
 pub const REPEAT: char = '\u{e3f6}';
 pub const REPEAT_ONCE: char = '\u{e3f8}';
+pub const CLAUDE_LOGO: char = '\u{f8f0}';

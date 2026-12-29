@@ -264,6 +264,10 @@ click(zone('Color("outils", "#9b5de5")')); time.sleep(0.8); shot('12-couleur'); 
 spot = zone('Run(', 'panneau'); name = inside()[0]; drag(spot, (spot[0], spot[1] - 300)); drop(); check('dossier : une app sortie va dans la barre', until(lambda: name not in inside() and name in [p['name'] for p in pins()]), pins()); close(); time.sleep(0.6)
 drag(until(lambda: zone('App("' + (W + r'\regedit.exe').lower().replace('\\', '\\\\'), 'barre'), 5), zone('Open(Folder', 'barre')); drop(); check('dossier : rangée de nouveau', until(lambda: name in inside()), pins()); move(600, 300)
 check('couleur du dossier enregistrée', '#9b5de5' in (DIR / 'reglages.json').read_text(encoding='utf8'))
+# une tuile en icône seule, puis en grand
+wide = lambda: zone('Open(Agenda)', 'barre')[0] - zone('Open(Start)', 'barre')[0]; w0 = wide(); click(zone('Open(Todos)', 'barre'), right=True); shot('82-menu-tuile'); go('Small("todos")'); time.sleep(1.2)
+check('tuile en icône seule', until(lambda: wide() < w0 - 60, 4) and json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['small'][''] == ['todos'], (w0, wide())); shot('83-icone-seule')
+click(zone('Open(Todos)', 'barre'), right=True); go('Small("todos")'); check('tuile en grand', until(lambda: abs(wide() - w0) < 12, 5), (w0, wide())); time.sleep(0.5)
 # apps : lancer, aperçu, réduire, remontrer
 app = lambda: zone('App("' + (W + r'\System32\charmap.exe').lower().replace('\\', '\\\\'), 'barre')
 def charmap():

@@ -231,7 +231,13 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
                 let k = r(b.x, b.y + n as f32 * rh, b.w, rh);
                 if n > 0 { ui.filet(k.x + S4, k.y, k.w - 2. * S4); }
                 let on = n < shown;
-                let e = ui.setting(k, name, help, 122.);
+                let two = on && crate::core::config::SIZED.contains(&id);
+                let e = ui.setting(k, name, help, if two { 156. } else { 122. });
+                let e = r(e.right() - 122., e.y, 122., e.h);
+                if two {
+                    let small = g.small_at(cur.map_or((0, 0), |s| s.at)).iter().any(|t| t == id);
+                    ui.icon_btn(r(e.x - 34., k.cy() - 16., 32., 32.), if small { ic::ARROWS_OUT } else { ic::ARROWS_IN }, if small { "Afficher en grand" } else { "Icône seule" }, Act::SmallAt(*i));
+                }
                 if on && n > 0 { ui.icon_btn(r(e.x, k.cy() - 16., 32., 32.), ic::CARET_UP, "Avancer", Act::TileMove(*i, -1)); }
                 if on && n + 1 < shown { ui.icon_btn(r(e.x + 34., k.cy() - 16., 32., 32.), ic::CARET_DOWN, "Reculer", Act::TileMove(*i, 1)); }
                 ui.toggle(e.right(), k.cy(), on, id, Act::Tile(*i));

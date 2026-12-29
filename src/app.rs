@@ -35,7 +35,8 @@ pub enum Act {
     CloseApp(String), KillApp(String), KillAsk(String), Window(isize), CloseWindow(isize),
     Result(usize), Tab(usize), Tour(bool), /// Nouveautés : déplier une version ; `OldNews` : celles d'AyBar 1.
     News(usize), OldNews, /// Barre conseillée : demander, puis refaire.
-    ArrangeAsk, Arrange,
+    ArrangeAsk, Arrange, /// Tuile en icône seule ou en grand, sur la barre du clic ; `SmallAt` : depuis les réglages.
+    Small(String), SmallAt(usize),
     /// Alléger ce PC : une app du démarrage, toutes les conseillées, tout rendre, transparence, animations.
     Lighten(String, bool), LightenAll, LightenBack, Clear(bool), Moves(bool),
     Media(i32), Mute, MicMute, MixMute(usize),

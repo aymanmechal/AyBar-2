@@ -73,3 +73,7 @@ Ouvert depuis Ressources (`src/panels/lighten.rs`, `src/core/light.rs`, `src/sys
 ## Everything
 
 La recherche de fichiers passe par Everything (`src/sys/files.rs`). `src/sys/everything.rs` l'installe s'il manque : installeur officiel de voidtools.com, signature vérifiée, une seule demande de Windows, jamais refaite toute seule après un refus. Une fois par minute, AyBar le relance s'il est fermé ; sans son service, une seule fois par lancement d'AyBar, car Windows redemande l'accord. Réglage : Comportement → « Chercher dans mes fichiers ».
+
+## Icône seule
+
+Clic droit sur une tuile, ou Réglages → Tuiles. Le choix est propre à chaque barre (`small`, `SIZED` dans `src/core/config.rs`) et repris d'AyBar 1 (`iconWidgets`). Un message en cours s'affiche quand même en entier. Sans ce choix, une tuile se réduit seulement quand la place manque.
