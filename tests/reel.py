@@ -222,7 +222,7 @@ click(until(lambda: zone('CalEdit(Some', 'panneau'), 5) or (0, 0)); time.sleep(0
 check('iCloud : série modifiée', until(lambda: has('SUMMARY:Boxe', 'T235000', 'RRULE'), 5), ics); time.sleep(1.2)
 click(until(lambda: zone('CalEdit(Some', 'panneau'), 5) or (0, 0), right=True); shot('59-menu-agenda'); z = zone('CalSkip(', 'panneau'); z and click(z)
 check('iCloud : un jour retiré', until(lambda: has('SUMMARY:Boxe', 'EXDATE'), 5), ics)
-click(zone('Open(Agenda)', 'barre')); go('Focus(Plan)'); text('Rdv 23h30'); key(13); until(lambda: has('SUMMARY:Rdv'), 5); time.sleep(1.2)
+click(zone('Open(Agenda)', 'barre')); go('Focus(Plan)'); text('Rdv 23h30' if time.strftime('%H:%M') < '23:25' else 'Rdv 23h59'); key(13)  # passé, il irait à demain; until(lambda: has('SUMMARY:Rdv'), 5); time.sleep(1.2)
 click(until(lambda: zone('CalEdit(Some', 'panneau'), 5) or (0, 0), right=True); z = zone('CalDelete(', 'panneau'); z and click(z)
 check('iCloud : événement supprimé', until(lambda: not has('SUMMARY:Rdv') and ('DELETE', next((p for m, p in dav_log if m == 'DELETE'), '')) in dav_log, 5), ics)
 close()
@@ -279,7 +279,7 @@ salon[:] = ['Messi', 'Xavi']; check('vocal : prévenu', until(lambda: zone('Noti
 check('vocal : rejoint', until(lambda: any(c == 'SELECT_VOICE_CHANNEL' and a.get('channel_id') == '9' for c, a in heard[n:]) and zone('Slide(Voice(1))', 'panneau'), 6), heard[-4:]); go('Voice(Leave)'); time.sleep(1); close(); salon.clear(); move(700, 300); until(lambda: not zone('NoticeOff', 'barre'), 25); time.sleep(0.8)  # l'avis qui part décale les tuiles
 # vocal en tout petit : épinglé, il sert, il redevient grand
 go('Open(Discord)', 'barre'); go('Voice(Join('); time.sleep(1); go('Mini(true)'); check('vocal mini : épinglé', until(lambda: [s[0] for s in conf()['stuck']] == ['discord-mini'], 4), conf()['stuck']); click((700, 200)); time.sleep(0.8); shot('132-vocal-mini')
-n = len(heard); go('Voice(Mute(true))', 'epingle'); check('vocal mini : micro coupé', until(lambda: ('SET_VOICE_SETTINGS', {'mute': True}) in heard[n:], 4), heard[-3:]); go('Voice(Mute(false))'); go('Mini(false)'); check('vocal mini : en grand', until(lambda: zone('Mini(true)', 'panneau'), 5)); shot('133-vocal-grand')
+go('Voice(Mute(false))', 'epingle') if zone('Voice(Mute(false))', 'epingle') else None; time.sleep(0.6); n = len(heard); go('Voice(Mute(true))', None); check('vocal mini : micro coupé', until(lambda: ('SET_VOICE_SETTINGS', {'mute': True}) in heard[n:], 4), heard[-3:]); go('Voice(Mute(false))', None); go('Mini(false)', None); check('vocal mini : en grand', until(lambda: zone('Mini(true)', 'panneau'), 5)); shot('133-vocal-grand')
 go('Voice(Leave)'); time.sleep(0.6); move(*zone('Carry', 'panneau')); go('Stick'); check('vocal mini : désépinglé', until(lambda: not conf()['stuck'], 4)); close(); move(700, 300); time.sleep(1)
 # raccourci à deux étapes, et création d'un autre
 click(zone('Open(Deck)', 'barre')); shot('30-raccourcis'); go('Deck("r1")')
