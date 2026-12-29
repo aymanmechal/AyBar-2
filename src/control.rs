@@ -864,9 +864,14 @@ impl Core {
         for (_, name, path) in l { let k = name.to_lowercase(); if seen.contains(&k) { continue; } seen.push(k); o.push(Found::App { name, path }); if seen.len() == 6 { break; } }
         o.extend(self.files.iter().take(14).cloned());
         if quick(&q, self.a.now).due.is_some() { o.push(Found::Todo(q.clone())); }
-        // une vraie question passe devant ; sinon, elle reste proposée à la fin
+        // une vraie question passe devant tes fichiers ; sinon, Gemini puis le web viennent à la fin
         let asked = q.contains('?') || q.split_whitespace().count() > 3;
-        if asked && o.iter().all(|f| matches!(f, Found::File { .. })) { o.insert(0, Found::Ask(q.clone())); o.push(Found::Web(q)); } else { o.push(Found::Web(q.clone())); o.push(Found::Ask(q)); }
+        if asked && o.iter().all(|f| matches!(f, Found::File { .. })) { o.insert(0, Found::Ask(q.clone())); o.push(Found::Web(q)); } else {
+            // une adresse n'est pas une question
+            let site = q.contains('.') && !q.contains(' ');
+            let l = [Found::Ask(q.clone()), Found::Web(q)];
+            if site { o.extend(l.into_iter().rev()); } else { o.extend(l); }
+        }
         self.a.found = o;
     }
 

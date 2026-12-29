@@ -35,8 +35,8 @@ pub fn start(ui: &mut Ui, a: &App, c: R) -> f32 {
                     Found::Chrono => (ic::TIMER, "Chronomètre".into(), "Entrée : lancer".into()),
                     Found::Timer(m) => (ic::TIMER, format!("Minuteur de {m} min"), "Entrée : lancer".into()),
                     Found::Todo(s) => (ic::LIST_CHECKS, format!("Ajouter « {s} »"), "Tâche".into()),
-                    Found::Ask(q) => (ic::SPARKLE, format!("Demander à l'IA de Google : « {q} »"), "Dans ton navigateur".into()),
-                    Found::Web(q) => (ic::GLOBE, format!("Chercher « {q} » sur le web"), "Ouvre ton navigateur".into()),
+                    Found::Ask(q) => (ic::SPARKLE, format!("Demander à Gemini : « {q} »"), "Mode IA de Google, dans ton navigateur".into()),
+                    Found::Web(q) => (ic::GLOBE, format!("Chercher « {q} » sur le web"), "Recherche Google classique".into()),
                 };
                 let ib = r(b.x + 9., b.cy() - 13., 26., 26.);
                 match f {
