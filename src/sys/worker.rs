@@ -11,6 +11,9 @@ type Px = (u32, u32, Vec<u8>);
 pub enum Msg {
     /// Everything : installation finie, ou `None` pour un simple lancement.
     Everything(Option<Result<(), &'static str>>),
+    /// Messages non lus de Discord, par fenêtre.
+    Unread(isize, Option<u8>), /// Apps coupées pour n'entendre que Discord ; `None` : Discord ne fait pas de son.
+    Solo(Option<Vec<String>>),
     Light(crate::core::light::State), /// Jeu en plein écran reconnu : sa fenêtre.
     Game(isize),
     Arranged(Vec<crate::core::config::Pin>, crate::core::setup::Has),
@@ -20,7 +23,8 @@ pub enum Msg {
     Cal(cal::State), Voice(discord::State), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Playlist(Playlist), Speed(super::speed::Event), Bt(Vec<super::bt::Device>), Ear([bool; 2]), Chat(super::claude::Event), Login(bool), Backup(super::backup::Event), Update(Result<Option<String>, String>), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
 }
 /// Demandes au fil « système ».
-pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), Device(String), Media(i32), Seek(f32), Watch(Watch), ClipPut(String), ClipClear }
+pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), /// Rien que Discord ; avec une liste : rend le son à ces apps.
+    Solo(Option<Vec<String>>), Device(String), Media(i32), Seek(f32), Watch(Watch), ClipPut(String), ClipClear }
 /// Ce que le panneau ouvert a besoin de lire en plus.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Watch { pub mix: bool, pub net: bool, pub procs: bool, pub clips: bool, pub calm: bool }
@@ -38,10 +42,20 @@ fn thread(f: impl FnOnce() + Send + 'static) { let _ = std::thread::Builder::new
 /// Icônes cachées et pastilles, une fois la barre de Windows remplacée.
 pub fn tray(w: &Work) {
     let o = w.out.clone();
-    super::tray::start(Box::new(move |e| o.send(match e {
+    super::tray::start(Box::new(move |e| {
+        // Discord : le nombre de messages, en plus de l'image
+        let exe = |h: isize| Some(super::windows::exe_of(super::windows::pid(h))).filter(|p| super::badge::ours(p));
+        match &e {
+            super::tray::Event::Badge(h, p) => if let Some(x) = exe(*h) { o.send(Msg::Unread(*h, p.as_ref().map(|p| super::badge::count(&x, p)))); },
+            super::tray::Event::Note(h, s) => { if exe(*h).is_some_and(|x| !super::badge::known(&x)) { o.send(Msg::Unread(*h, Some(crate::core::badge::from_text(s)))); } return; }
+            _ => {}
+        }
+        o.send(match e {
         super::tray::Event::Icons(l) => Msg::Tray(l.into_iter().map(|i| (i.key.clone(), if i.tip.is_empty() { super::stats::nice(&super::tray::app_of(&i)) } else { i.tip.clone() }, i.px)).collect()),
-        super::tray::Event::Badge(h, p) => Msg::Badge(h, p),
-    })));
+            super::tray::Event::Badge(h, p) => Msg::Badge(h, p),
+            super::tray::Event::Note(..) => return,
+        });
+    }));
 }
 
 /// Fichiers récents, pour le prochain clic droit.
@@ -175,6 +189,7 @@ fn system(rx: Receiver<Ask>, o: Out) {
                     Ask::Volume(m, v) => { if let Some(s) = &snd { s.set(m, v); } }
                     Ask::Mute(m) => { if let Some(s) = &snd { s.mute(m); } }
                     Ask::AppVol(p, v) => { if let Some(s) = &snd { s.app(&p, Some(v)); } }
+                    Ask::Solo(l) => { if let Some(s) = &snd { let r = match l { Some(l) => { s.unsolo(&l); Some(vec![]) } None => s.solo() }; o.send(Msg::Solo(r)); } }
                     Ask::AppMute(p) => { if let Some(s) = &snd { s.app(&p, None); } }
                     Ask::Device(i) => { if let Some(s) = &snd { s.choose(&i); } }
                     Ask::Media(d) => { if let Some(p) = &player { p.act(d); } next = Instant::now() + Duration::from_millis(120); }

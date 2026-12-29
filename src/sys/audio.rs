@@ -77,6 +77,15 @@ impl Sound {
     }
     pub fn set(&self, mic: bool, v: f32) { if let Ok(e) = self.vol(mic) { unsafe { let _ = e.SetMasterVolumeLevelScalar(v.clamp(0., 1.), std::ptr::null()); if v > 0. && !mic { let _ = e.SetMute(false, std::ptr::null()); } } } }
     pub fn mute(&self, mic: bool) { if let Ok(e) = self.vol(mic) { unsafe { if let Ok(m) = e.GetMute() { let _ = e.SetMute(!m.as_bool(), std::ptr::null()); } } } }
+    /// Coupe toutes les apps sauf Discord. Rend celles qui viennent de l'être : une app déjà muette le reste.
+    pub fn solo(&self) -> Option<Vec<String>> {
+        let l: Vec<_> = self.sessions().into_iter().map(|(p, s)| (exe_of(p), s)).collect();
+        if !l.iter().any(|x| super::badge::ours(&x.0)) { return None; }
+        let mut o = vec![];
+        for (p, s) in l { unsafe { if !p.is_empty() && !super::badge::ours(&p) && !s.GetMute().is_ok_and(|m| m.as_bool()) && s.SetMute(true, std::ptr::null()).is_ok() && !o.contains(&p) { o.push(p); } } }
+        Some(o)
+    }
+    pub fn unsolo(&self, l: &[String]) { for (p, s) in self.sessions() { if l.contains(&exe_of(p)) { unsafe { let _ = s.SetMute(false, std::ptr::null()); } } } }
     /// Toutes les sessions du même programme (Chrome en a plusieurs).
     pub fn app(&self, path: &str, v: Option<f32>) {
         for (pid, s) in self.sessions() {

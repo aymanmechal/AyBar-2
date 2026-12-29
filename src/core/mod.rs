@@ -1,5 +1,6 @@
 //! Logique sans fenêtre ni appel Windows : tout est testé par `cargo test`.
 pub mod alarm;
+pub mod badge;
 pub mod calc;
 pub mod config;
 pub mod deck;

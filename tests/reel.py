@@ -233,6 +233,8 @@ check('écran assombri, les clics passent', zone('Slide(Dim)', 'panneau')); clos
 click(zone('Open(System)', 'barre')); click(zone('Open(Screens)', 'panneau')); time.sleep(0.4)
 v = next((int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('Veil(') and a.endswith(', 2)')); click(v); close(); check('écran noir', until(black, 3)); shot('39-noir')
 click((500, 300)); check('un clic le rallume', until(lambda: not black(), 3)); close()
+# clic droit sur Discord
+click(zone('Open(Discord)', 'barre'), right=True); shot('87-discord-menu'); check('Discord : clic droit', zone('Voice(Leave)', 'panneau') and zone('Solo', 'panneau') and zone('Small("discord")', 'panneau')); close()
 # performances élevées, puis plan d'avant rendu ; carte graphique
 plan = lambda: subprocess.run(['powercfg', '/getactivescheme'], capture_output=True, text=True).stdout.strip()
 was = plan(); subprocess.run(['powercfg', '/setactive', '381b4222-f694-41f0-9685-ff5bb260df2e']); was = plan()
@@ -241,6 +243,7 @@ check('performances élevées puis retour', '8c5e7fda' in a and plan() == was, [
 click(zone('Open(Time)', 'barre')); time.sleep(0.5); shot('41-temps'); close()
 # vocal Discord : salon, micro, sortie
 click(zone('Open(Discord)', 'barre')); shot('34-discord'); check('Discord : salon et personnes', zone('Slide(Voice(1))', 'panneau'))
+go('Open(DiscordSet)'); time.sleep(0.6); shot('86-discord-pastilles'); go('Dc("unread"'); go('Dc("dot", "#00a8fc")'); go('Dc("size"'); check('Discord : pastilles réglées', until(lambda: (lambda d: d['unread'] and d['dot'] == '#00a8fc' and d['size'] == 's')(json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['discord']), 5)); go('Open(Discord)')
 click(zone('Voice(Mute(true))', 'panneau')); check('Discord : micro coupé', until(lambda: ('SET_VOICE_SETTINGS', {'mute': True}) in heard, 3), heard[-4:])
 click(zone('Voice(Leave)', 'panneau')); check('Discord : salon quitté', until(lambda: any(c == 'SELECT_VOICE_CHANNEL' for c, _ in heard) and not zone('Slide(Voice(1))'), 3), heard[-4:]); shot('35-discord-quitte'); close()
 # raccourci à deux étapes, et création d'un autre

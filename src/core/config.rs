@@ -98,6 +98,9 @@ pub struct Config {
     pub plan: Option<String>,
     /// Pendant un jeu : performances élevées sur secteur, apps de fond connues en mode économe.
     pub game: bool,
+    /// Pastilles de Discord.
+    pub discord: super::badge::Badges, /// Apps coupées par « Rien que Discord », à rendre.
+    pub solo: Vec<String>,
     /// Everything installé et gardé lancé, pour chercher dans les fichiers.
     pub everything: bool, /// Son installation a déjà été proposée.
     pub everything_asked: bool,
@@ -121,7 +124,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            playlists: vec![], game: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            playlists: vec![], game: true, discord: Default::default(), solo: vec![], everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }

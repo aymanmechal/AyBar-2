@@ -268,7 +268,19 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         }
         a.note = None;
         a.focus = None;
+        a.unread.insert(0, 3);
+        a.audio.mix.push(Mix { pid: 0, name: "Discord".into(), path: "C:\\Discord\\Discord.exe".into(), vol: 0.8, mute: false });
         s.panel(&format!("{mode}-discord"), &mut a, Panel::Discord, None);
+        a.cfg.discord.unread = true;
+        s.panel(&format!("{mode}-discord-pastilles"), &mut a, Panel::DiscordSet, None);
+        a.cfg.discord.unread = false;
+        a.voice.mute = true;
+        a.cfg.small = Some([(String::new(), vec!["discord".to_string()])].into());
+        s.bar_on(&format!("{mode}-barre-discord"), &mut a, (900., &["start", "discord", "sound", "clock"].map(String::from)), false, None);
+        a.cfg.small = None;
+        a.voice.mute = false;
+        a.unread.clear();
+        a.audio.mix.pop();
         let v = std::mem::take(&mut a.voice);
         s.panel(&format!("{mode}-discord-relier"), &mut a, Panel::Discord, None);
         a.voice.status = crate::sys::discord::Status::Ready;

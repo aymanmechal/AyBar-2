@@ -3,6 +3,7 @@ pub mod ai;
 pub mod apps;
 pub mod audio;
 pub mod backup;
+pub mod badge;
 pub mod bt;
 pub mod cal;
 pub mod chime;

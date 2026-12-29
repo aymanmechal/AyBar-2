@@ -14,6 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 mod ai;
 mod desk;
+mod discord;
 mod folder;
 mod more;
 
@@ -34,7 +35,7 @@ fn todos_file() -> std::path::PathBuf { config::dir().join("taches.json") }
 fn sized(act: &Act) -> Option<&'static str> {
     Some(match act {
         Act::Open(Panel::Media) | Act::Media(_) => "media", Act::Open(Panel::Timer) | Act::TimerToggle => "timer", Act::Open(Panel::Todos) | Act::Todo(_) => "todos", Act::Open(Panel::Foot) => "foot",
-        Act::Open(Panel::Ai) => "ai", Act::Open(Panel::Monitor) => "monitor", Act::Open(Panel::Discord) => "discord", Act::Open(Panel::Time) => "time", _ => return None,
+        Act::Open(Panel::Ai) => "ai", Act::Open(Panel::Monitor) => "monitor", Act::Open(Panel::Discord) | Act::Voice(_) => "discord", Act::Open(Panel::Time) => "time", _ => return None,
     })
 }
 impl Core {
@@ -75,6 +76,7 @@ impl Core {
         if c.a.cfg.fresh && !c.a.cfg.from_v1 && c.a.cfg.pins.is_empty() { c.a.arranging = true; crate::sys::worker::arrange(&c.work); }
         c.taskbar();
         c.desk_start();
+        c.solo_end();
         c.screens();
         Ok(c)
     }
@@ -187,7 +189,7 @@ impl Core {
     }
     fn rewatch(&mut self) {
         let p = self.pop.as_ref().filter(|p| !p.closing).map(|p| &p.p);
-        let w = Watch { mix: p == Some(&Panel::Sound), net: matches!(p, Some(Panel::System | Panel::Net)), procs: p == Some(&Panel::Monitor), clips: p == Some(&Panel::Clip), calm: !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden) };
+        let w = Watch { mix: matches!(p, Some(Panel::Sound | Panel::Discord)), net: matches!(p, Some(Panel::System | Panel::Net)), procs: p == Some(&Panel::Monitor), clips: p == Some(&Panel::Clip), calm: !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden) };
         if w != self.watch { self.watch = w; let _ = self.work.ask.send(Ask::Watch(w)); }
     }
     fn save(&mut self) { self.save_at = Some(Instant::now() + Duration::from_millis(400)); }
@@ -285,6 +287,8 @@ impl Core {
             Msg::Backup(e) => self.backup(e),
             Msg::Update(r) => self.updated(r),
             Msg::Everything(r) => { self.got_everything(r); return; }
+            Msg::Unread(h, n) => self.unread(h, n),
+            Msg::Solo(r) => self.solo(r),
             Msg::Light(s) => a.light = Some(s),
             Msg::Game(h) => self.gaming(h),
             Msg::Bt(l) => { (a.bts, a.bt_busy) = (Some(l), None); }
@@ -366,6 +370,7 @@ impl Core {
                 let f = wins::front();
                 if self.a.wins.iter().any(|w| w.hwnd == f) { self.a.recent.retain(|h| *h != f); self.a.recent.push(f); }
                 self.a.active = f;
+                self.discord_seen();
                 let k = self.a.wins.iter().find(|w| w.hwnd == f).map(|w| w.key.clone());
                 self.a.flash.retain(|x| Some(x) != k.as_ref());
                 self.dirty();
@@ -622,6 +627,7 @@ impl Core {
                     l.push(it(' ', TILES.iter().find(|t| t.0 == id).map_or("", |t| t.1), Act::None));
                     l.push(if self.a.cfg.small_at((b.screen.left, b.screen.top)).iter().any(|t| t == id) { it(ic::ARROWS_OUT, "Afficher en grand", Act::Small(id.into())) } else { it(ic::ARROWS_IN, "Icône seule", Act::Small(id.into())) });
                     l.push(line());
+                    if id == "discord" { self.discord_menu(&mut l); }
                 }
                 l.extend([it(ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)), it(ic::SQUARES_FOUR, "Choisir les tuiles", Act::Tab(1)), it(ic::CHART_BAR, "Gestionnaire des tâches", Act::Run("taskmgr.exe".into())), it(ic::STACK, "Vue des tâches", Act::TaskView), it(ic::DESKTOP, "Afficher le bureau", Act::Desktop), line(), it(ic::X, "Quitter AyBar", Act::Quit)]);
                 Some(l)
@@ -1000,6 +1006,7 @@ impl Core {
         self.save_now();
         self.end_note();
         self.desk_end();
+        self.solo_end();
         self.end_dawn();
         for b in &self.bars { if b.reserved > 0 { shell::release(b.v.h.0 as isize); } }
         if let Some(s) = self.taskbar.take() { shell::show_taskbar(s); }

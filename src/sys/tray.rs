@@ -17,7 +17,18 @@ struct State { icons: Vec<Icon>, dirty: bool, mine: isize, tick: u32 }
 fn st() -> std::sync::MutexGuard<'static, State> { static S: OnceLock<Mutex<State>> = OnceLock::new(); S.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner()) }
 type Send = Box<dyn Fn(Event) + std::marker::Send + Sync>;
 static OUT: OnceLock<Send> = OnceLock::new();
-pub enum Event { Icons(Vec<Icon>), Badge(isize, Option<Px>) }
+pub enum Event { Icons(Vec<Icon>), Badge(isize, Option<Px>), /// Description de la pastille.
+    Note(isize, String) }
+#[link(name = "shlwapi", kind = "raw-dylib")]
+unsafe extern "system" { #[link_ordinal(8)] fn SHLockShared(h: isize, pid: u32) -> *const u16; #[link_ordinal(9)] fn SHUnlockShared(p: *const u16) -> BOOL; }
+/// Texte que l'app partage le temps du message.
+unsafe fn shared(h: isize) -> String {
+    let p = SHLockShared(h, std::process::id());
+    if p.is_null() { return String::new(); }
+    let s: Vec<u16> = (0..260).map(|i| p.add(i).read_unaligned()).take_while(|c| *c != 0).collect();
+    let _ = SHUnlockShared(p);
+    String::from_utf16_lossy(&s)
+}
 
 fn real() -> Option<HWND> {
     let mine = st().mine;
@@ -89,6 +100,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 unsafe extern "system" fn band(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if m < 0x0400 { return DefWindowProcW(h, m, w, l); }
     if m == 0x044F { if let Some(o) = OUT.get() { o(Event::Badge(w.0 as isize, if l.0 != 0 { super::apps::hicon(l.0) } else { None })); } }
+    if m == 0x0455 && l.0 != 0 { if let Some(o) = OUT.get() { o(Event::Note(w.0 as isize, shared(l.0))); } }
     real().map(|t| GetPropW(t, w!("TaskbandHWND"))).filter(|b| !b.is_invalid()).map(|b| relay(HWND(b.0), m, w, l, 1000)).unwrap_or_default()
 }
 pub fn start(out: Send) {

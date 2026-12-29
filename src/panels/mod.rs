@@ -1,6 +1,7 @@
 //! Panneaux. Chacun se dessine à partir de l'état et renvoie sa hauteur ; la fenêtre s'y adapte.
 mod ai;
 mod daily;
+pub mod discord;
 mod lighten;
 mod more;
 mod settings;
@@ -15,7 +16,7 @@ use crate::ui::{icons as ic, *};
 pub const P: f32 = S4;
 
 pub fn width(p: &Panel, a: &App) -> f32 {
-    match p { Panel::Start => 580., Panel::Settings => 560., Panel::Welcome | Panel::News | Panel::Chat => 460., Panel::Notes => if a.note.as_ref().is_some_and(|n| n.art.is_some()) { 560. } else { 400. }, Panel::Postit => 320., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
+    match p { Panel::Start => 580., Panel::Settings => 560., Panel::DiscordSet => 400., Panel::Welcome | Panel::News | Panel::Chat => 460., Panel::Notes => if a.note.as_ref().is_some_and(|n| n.art.is_some()) { 560. } else { 400. }, Panel::Postit => 320., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
 }
 /// `h` : hauteur connue (celle de l'image d'avant). Renvoie la vraie.
 pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
@@ -41,7 +42,8 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Screens => system::screens(ui, a, c),
         Panel::Time => system::time(ui, a, c),
         Panel::Notes => daily::notes(ui, a, c),
-        Panel::Discord => more::discord(ui, a, c),
+        Panel::Discord => discord::discord(ui, a, c),
+        Panel::DiscordSet => discord::set(ui, a, c),
         Panel::Calendars => daily::calendars(ui, a, c),
         Panel::Clip => daily::clip(ui, a, c),
         Panel::System => system::system(ui, a, c),

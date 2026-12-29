@@ -77,3 +77,7 @@ La recherche de fichiers passe par Everything (`src/sys/files.rs`). `src/sys/eve
 ## Icône seule
 
 Clic droit sur une tuile, ou Réglages → Tuiles. Le choix est propre à chaque barre (`small`, `SIZED` dans `src/core/config.rs`) et repris d'AyBar 1 (`iconWidgets`). Un message en cours s'affiche quand même en entier. Sans ce choix, une tuile se réduit seulement quand la place manque.
+
+## Discord
+
+Panneau et réglages : `src/panels/discord.rs`, `src/control/discord.rs`. Le nombre de messages est lu sur la pastille que Discord pose sur la barre de Windows (`src/sys/badge.rs`, comparée à ses propres images), donc seulement quand AyBar remplace cette barre. « Rien que Discord » rend le son en quittant AyBar, ou à son lancement après un arrêt brutal. Non repris d'AyBar 1 : deviner un appel au son continu, quand le vocal n'est pas relié.
