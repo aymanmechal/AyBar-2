@@ -33,7 +33,7 @@ const MAX_LOOSE: usize = 6;
 const GAMES: usize = 8;
 
 /// « Bloc-notes » → « bloc notes ».
-fn plain(s: &str) -> String { fold(s).split(|c: char| !c.is_alphanumeric() && c != '+').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ") }
+pub fn plain(s: &str) -> String { fold(s).split(|c: char| !c.is_alphanumeric() && c != '+').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ") }
 /// Place dans la liste : nom exact, ou suivi d'une version (« Blender 4.2 », « Adobe Photoshop 2026 »).
 fn rank(name: &str, l: &[&str]) -> Option<usize> {
     l.iter().position(|w| name == *w).or_else(|| l.iter().position(|w| name.strip_prefix(w).and_then(|r| r.strip_prefix(' ')).is_some_and(|r| r.split(' ').all(|x| x.chars().next().is_some_and(|c| c.is_ascii_digit()) || matches!(x, "x64" | "64" | "bit" | "bits" | "beta" | "pro" | "studio" | "classic" | "dc" | "personal" | "community" | "launcher")))))

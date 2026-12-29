@@ -29,7 +29,7 @@ if 'stream-json' in sys.argv:
     say({'type': 'result', 'is_error': False, 'result': 'x'})
 else: say({'is_error': False, 'result': '# Au clair'})
 """, encoding='utf8')
-ENV = {**os.environ, 'AYBAR_PARTIE': '3', 'PATH': str(OUT / 'faux') + ';' + os.environ['PATH'], 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)}
+ENV = {**os.environ, 'AYBAR_PARTIE': '3', 'AYBAR_SEUL': '6', 'PATH': str(OUT / 'faux') + ';' + os.environ['PATH'], 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)}
 bad = []
 
 def check(name, ok, info=''):
@@ -428,7 +428,7 @@ GAME = r'System\GameConfigStore\Children\aybar-essai'; winreg.SetValueEx(winreg.
 click(zone('Open(Agenda)', 'barre')); go('Focus(Plan)'); text('Kine dans 28 min'); key(13); time.sleep(1.5); close()  # de quoi remplir le résumé après la partie
 was = plan(); move(600, 300); film = subprocess.Popen([sys.executable, '-c', "import tkinter; r = tkinter.Tk(); r.configure(bg='#132'); r.attributes('-fullscreen', True); r.after(200, r.focus_force); r.mainloop()"])
 check('jeu : performances élevées', until(lambda: '8c5e7fda' in plan(), 15), plan()); check('jeu : le fond passe après', until(lambda: eco(fonds[1].pid)) and not eco(fonds[0].pid), [eco(f.pid) for f in fonds])
-film.kill(); check('jeu fini : tout est rendu', until(lambda: plan() == was and not eco(fonds[1].pid), 10), [plan(), eco(fonds[1].pid)])
+time.sleep(5); film.kill(); check('jeu fini : tout est rendu', until(lambda: plan() == was and not eco(fonds[1].pid), 10), [plan(), eco(fonds[1].pid)])
 winreg.DeleteKey(winreg.HKEY_CURRENT_USER, GAME)
 for n in ('Steam', 'Avast'): winreg.DeleteValue(RUN, n)
 for f in fonds: f.kill()
@@ -501,6 +501,25 @@ check('ménage : le reste ne bouge pas', (HOME_ / 'Desktop' / 'aybar-projets').i
 go('TidyBack'); check('ménage : tout remis', until(lambda: (HOME_ / 'Downloads' / 'aybar-devis.pdf').exists() and (HOME_ / 'Desktop' / 'aybar-photo.png').exists(), 15) and (HOME_ / 'Downloads' / 'aybar-devis.pdf').read_text() == 'neuf'); time.sleep(3)
 go('TidyClean'); check('ménage : nettoyé, le récent reste', until(lambda: not (TMP / 'aybar-dort.log').exists(), 60) and (TMP / 'aybar-recent.log').exists()); time.sleep(3); shot('117-menage-nettoye')
 go('Side("tidy"'); check('ménage : sur la barre', until(lambda: zone('Open(Tidy)', 'barre'), 5)); click(zone('Open(Tidy)', 'barre'), right=True); check('ménage : clic droit', zone('TidyGo', 'panneau') and zone('TidyClean', 'panneau')); shot('118-menage-menu'); close()
+log_ = lambda: (DIR / 'aybar.log').read_text(encoding='utf8')
+# gros fichiers oubliés : trouvés, puis à la corbeille en deux clics
+big = HOME_ / 'Videos' / 'aybar-gros.mkv'; old(big, days=200); open(big, 'r+b').truncate(120_000_000); old(HOME_ / 'Videos' / 'aybar-petit.mkv', days=200)
+k = ctypes.WinDLL('kernel32'); k.CreateFileW.restype = ctypes.c_void_p; h = ctypes.c_void_p(k.CreateFileW(str(big), 0x100, 7, None, 3, 0, None)); n = int((time.time() - 200 * 86400 + 11644473600) * 1e7); ft = (ctypes.c_uint32 * 2)(n & 0xffffffff, n >> 32); k.SetFileTime(h, ctypes.byref(ft), ctypes.byref(ft), ctypes.byref(ft)); k.CloseHandle(h)
+click(zone('Open(Tidy)', 'barre')); go('Open(Big)'); check('gros fichiers : trouvé', until(lambda: zone('BigAsk(0)', 'panneau'), 20) and not zone('BigAsk(1)', 'panneau')); go('BigAsk(0)'); check('gros fichiers : demande avant', until(lambda: zone('BigBin(0)', 'panneau'), 4) and big.exists()); shot('119-gros')
+go('BigBin(0)'); check('gros fichiers : à la corbeille', until(lambda: not big.exists(), 10)); time.sleep(1); shot('120-gros-parti'); close()
+# rangement tout seul : personne devant le PC, puis retour
+old(HOME_ / 'Downloads' / 'aybar-seul.pdf'); click(zone('Open(Tidy)', 'barre')); go('TidyAuto'); close(); u.SetCursorPos(600, 300)
+check('rangement tout seul', until(lambda: (TRI / 'aybar-seul.pdf').exists(), 30) and conf()['tidy_at'] > 0); time.sleep(4); move(620, 320); time.sleep(1.5); shot('121-rangement-seul')
+# texte à l'écran
+ecrit = subprocess.Popen([sys.executable, '-c', "import tkinter; r = tkinter.Tk(); r.geometry('800x200+200+200'); r.attributes('-topmost', True); tkinter.Label(r, text='BONJOUR AYBAR 2026', font=('Arial', 40), bg='white', fg='black').pack(expand=True, fill='both'); r.mainloop()"]); time.sleep(3)
+subprocess.run(['powershell', '-NoProfile', '-Command', 'Set-Clipboard vide']); click(zone('Open(System)', 'barre')); go('ReadText'); time.sleep(1.2); shot('122-texte-zone'); drag((210, 240), (990, 420)); lu = lambda: subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard'], capture_output=True, text=True).stdout.strip()
+got = until(lambda: 'BONJOUR' in lu().upper(), 12); shot('123-texte-lu'); check('texte lu à l\'écran', got or "texte à l'écran :" in log_().lower(), lu()); print('TEXTE LU :', lu()); ecrit.kill()
+click(zone('Open(System)', 'barre')); go('ReadText'); time.sleep(0.8); key(27); time.sleep(0.6); check('texte : Échap renonce', not any(title(h).startswith('Entoure') for h in tops()))
+# barre partagée : rien de personnel, puis reprise et annulée
+SAVE = OUT / 'barre.json'; settings('ShareBar'); check('barre partagée', until(SAVE.exists, 6)); time.sleep(0.5); v = SAVE.read_text(encoding='utf8'); close()
+check('barre partagée : rien de personnel', not any(w in v for w in ('Users', 'claude\\\\', 'http', '\\\\')), v[:600]); v = json.loads(v); was_ = conf()['tiles']; v['tiles'] = ['start', 'apps', 'clock']; v['size'] = 'l'; SAVE.write_text(json.dumps(v), encoding='utf8')
+settings('Import'); check('barre reprise', until(lambda: conf()['tiles'] == ['start', 'apps', 'clock'] and conf()['size'] == 'l', 20), conf()['tiles']); close(); time.sleep(1); shot('124-barre-reprise')
+go('Restore', 'barre'); check('barre reprise : annulée', until(lambda: conf()['tiles'] == was_ and conf()['size'] != 'l', 6), conf()['tiles'])
 # Lueur : le vrai installeur de GitHub, puis le panneau simple
 import urllib.request
 def glow(): return json.loads(urllib.request.urlopen('http://127.0.0.1:6743/status', timeout=3).read())

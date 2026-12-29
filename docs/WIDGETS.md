@@ -72,6 +72,17 @@ Au premier lancement sans AyBar 1, et par Réglages → Tuiles → « Refaire ma
 - **Laissés sur place** : dossiers du bureau, raccourcis, fichiers cachés, liens, fichiers du nuage, téléchargements en cours, ce qui a moins de cinq minutes, ce qui est ouvert, et tout ce que visent la barre, un raccourci ou un programme lancé. Les dossiers téléchargés ne bougent que si on le demande.
 - **Nettoyer** suit une liste fermée, dans les données d'apps du compte seulement, sans suivre un lien. Temporaires et rapports : ce qui dort depuis deux jours, dossier entier ou rien. Caches : app fermée. Jamais les données des sites, l'historique ni les mots de passe. La corbeille se coche à chaque fois.
 
+- **Tout seul** (`tidy_auto`, éteint d'office) : une fois par semaine, après un quart d'heure sans souris ni clavier, hors jeu. Ranger seulement, jamais nettoyer. Le résultat s'affiche au retour.
+- **Gros fichiers oubliés** (`src/sys/big.rs`) : 100 Mo ou plus, rien depuis 90 jours, dans les dossiers du compte. Les dossiers de code sont passés. Corbeille en deux clics, un fichier à la fois.
+
+## Texte à l'écran
+
+`src/sys/ocr.rs` : un voile sur un fil à part, puis la lecture de Windows, sur ce PC. En raccourci : AyBar, `texte`.
+
+## Barre partagée
+
+`src/core/share.rs` : allure, tuiles, tailles, dossiers et noms des apps. Jamais de chemin, compte, lien, tâche ni raccourci (un raccourci peut lancer une commande). À la reprise, chaque app est cherchée par son nom ; une app absente est passée. « Annuler » rend tous les réglages d'avant.
+
 ## Étagère
 
 Un fichier lâché sur la barre, ailleurs que sur une app, y reste (`shelf`). La tuile n'existe que s'il y a quelque chose. En sortir donne une copie ou un lien, jamais l'original. Une image tirée d'une page web n'est pas un fichier : elle n'est pas prise.

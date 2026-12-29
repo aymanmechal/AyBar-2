@@ -17,7 +17,7 @@ pub enum Msg {
     /// Nouveau volume de ce qui joue ; `None` : lecteur introuvable, et le changement demandé.
     MediaVol(Option<f32>, f32),
     /// Ménage relu, et ce qui vient d'être fait.
-    Tidy(crate::core::tidy::State, String),
+    Tidy(crate::core::tidy::State, String), Big(Vec<crate::core::tidy::Big>), Binned(String, bool), Read(Result<String, String>),
     Light(crate::core::light::State), /// Jeu en plein écran reconnu : sa fenêtre.
     Game(isize),
     Arranged(Vec<crate::core::config::Pin>, crate::core::setup::Has),
@@ -82,7 +82,7 @@ pub fn login(w: &Work, who: std::path::PathBuf) { let o = w.out.clone(); thread(
 /// Relance la session de ces comptes, puis relit les limites.
 pub fn wake(w: &Work, who: Vec<std::path::PathBuf>, all: Vec<Claude>) { let o = w.out.clone(); thread(move || { for d in &who { let ok = super::claude::wake(d); super::log(if ok { "Claude : session relancée" } else { "Claude : session pas relancée" }); } o.send(Msg::Ai(ai::load(&all, true))); }); }
 /// Les fenêtres de fichiers de Windows bloquent leur fil.
-pub fn backup(w: &Work, save: bool) { let o = w.out.clone(); let _ = std::thread::Builder::new().spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); } if let Some(e) = if save { super::backup::save() } else { super::backup::load() } { o.send(Msg::Backup(e)); } }); }
+pub fn backup(w: &Work, d: super::backup::Do) { let o = w.out.clone(); let _ = std::thread::Builder::new().spawn(move || { unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); } if let Some(e) = super::backup::run(d) { o.send(Msg::Backup(e)); } }); }
 /// Cherche une nouvelle version et la met en place.
 pub fn update(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Update(super::install::update()))); }
 /// Installe Everything, ou le lance.
@@ -94,6 +94,15 @@ pub fn glow_get(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Gl
 pub fn place(l: Vec<(isize, crate::core::places::Place, bool)>) { thread(move || for (h, p, new) in l { super::places::apply(h, &p, new); }); }
 /// Alléger ce PC : fait un changement s'il y en a un, puis relit tout.
 pub fn light(w: &Work, f: impl FnOnce() + Send + 'static) { let o = w.out.clone(); thread(move || { f(); o.send(Msg::Light(super::light::read())); }); }
+pub fn big(w: &Work, keep: Vec<String>) { let o = w.out.clone(); thread(move || o.send(Msg::Big(super::big::list(&keep)))); }
+pub fn bin(w: &Work, p: String) { let o = w.out.clone(); thread(move || { let ok = super::big::bin(&p); o.send(Msg::Binned(p, ok)); }); }
+/// Une seule zone à la fois.
+pub fn read(w: &Work) {
+    static ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if ON.swap(true, std::sync::atomic::Ordering::SeqCst) { return; }
+    let o = w.out.clone();
+    thread(move || { let r = super::ocr::pick(); ON.store(false, std::sync::atomic::Ordering::SeqCst); if let Some(r) = r { o.send(Msg::Read(r)); } });
+}
 /// Ménage : fait ce qui est demandé, puis relit tout.
 pub fn tidy(w: &Work, keep: Vec<String>, f: impl FnOnce(&[String]) -> String + Send + 'static) { let o = w.out.clone(); thread(move || { let s = f(&keep); if !s.is_empty() { super::log(&format!("ménage : {s}")); } o.send(Msg::Tidy(super::tidy::read(&keep), s)); }); }
 /// Fenêtre en plein écran : si c'est un jeu, les apps de fond connues passent après lui (`slow`).

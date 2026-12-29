@@ -368,6 +368,10 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             let j = |id: &str, name: &str, size: f64, open: bool| Junk { id: id.into(), name: name.into(), size, open };
             a.tidy = Some(State { found: [("captures", 34), ("images", 4), ("documents", 6), ("archives", 3), ("installeurs", 5), ("dossiers", 4)].map(|x| (x.0.into(), x.1)).to_vec(), junk: vec![j("temp", "Fichiers temporaires", 1.24e9, false), j("rapports", "Rapports d'erreur", 8.6e7, false), j("chrome", "Cache de Chrome", 9.1e8, true), j("discord", "Cache de Discord", 4.4e8, false), j("corbeille", "Corbeille", 3.2e9, false)], last: 27 });
             s.panel(&format!("{mode}-menage"), &mut a, Panel::Tidy, None);
+            let g = |p: &str, size: f64, days: u64| crate::core::tidy::Big { path: format!("C:\\Users\\Moi\\{p}"), size, days };
+            a.big = Some(vec![g("Downloads\\Windows 11.iso", 6.4e9, 410), g("Videos\\Vacances 2023\\Montage final.mp4", 3.1e9, 820), g("Downloads\\Jeu de course (sauvegarde).zip", 1.2e9, 130), g("Documents\\Ancien PC\\image.vhdx", 8.9e8, 95)]);
+            a.big_ask = Some(2);
+            s.panel(&format!("{mode}-gros"), &mut a, Panel::Big, None);
             (a.tidy, a.tidy_said) = (Some(State::default()), "52 fichiers rangés".into());
             s.panel(&format!("{mode}-menage-fini"), &mut a, Panel::Tidy, None);
             a.cfg.shelf = ["C:\\Users\\Moi\\Pictures\\Affiche du tournoi.png", "C:\\Users\\Moi\\Documents\\Devis.pdf"].map(String::from).to_vec();

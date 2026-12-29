@@ -35,11 +35,11 @@ impl Core {
             Act::ChatStop => { claude::stop(); self.a.chat_busy = false; }
             Act::ChatNew => { if self.a.chat_busy { claude::stop(); } (self.a.chat_busy, self.a.focus) = (false, Some(Field::Chat)); self.a.chat.clear(); self.a.chat_id.clear(); self.a.chat_error.clear(); }
             Act::ChatCopy(i) => { if let Some(m) = self.a.chat.get(i) { shell::copy(&m.1); self.a.notice = Some(("Réponse copiée".into(), String::new(), self.a.clock + 3.)); } }
-            Act::Export | Act::Import => {
+            Act::Export | Act::Import | Act::ShareBar => {
                 // la sauvegarde contient aussi le dernier changement
                 self.save_now();
                 self.a.saved = None;
-                worker::backup(&self.work, act == Act::Export);
+                worker::backup(&self.work, match act { Act::Export => backup::Do::Save, Act::Import => backup::Do::Load, _ => backup::Do::Share(self.a.screens.iter().find(|s| !s.main).map(|s| s.at)) });
             }
             Act::Install => { (self.a.cfg.login, self.save_at) = (true, Some(Instant::now())); self.save_now(); match crate::sys::install::install() { Ok(_) => self.quit = true, Err(e) => self.a.update = e } }
             Act::Update => { self.a.update = "Recherche…".into(); worker::update(&self.work); }
@@ -91,6 +91,14 @@ impl Core {
         match e {
             backup::Event::Saved(p) => self.a.saved = Some(format!("Enregistré : {}", p.rsplit('\\').next().unwrap_or(&p))),
             backup::Event::Bad(e) => self.a.saved = Some(e),
+            backup::Event::Look(l, pins) => {
+                let a = &mut self.a;
+                a.undo = Some(Removed { what: "Barre changée", until: a.clock + 30., pins: a.cfg.pins.clone(), bars: (a.cfg.tiles.clone(), a.cfg.second.clone(), a.cfg.bars.clone()), deck: a.cfg.deck.clone(), teams: a.cfg.teams.clone(), feeds: a.cfg.feeds.clone(), todos: a.todos.clone(), alarms: a.alarms.clone(), postit: a.postit.text.clone(), all: Some(Box::new(a.cfg.clone())) });
+                crate::core::share::wear(&mut a.cfg, *l, pins);
+                self.screens();
+                self.pins_changed();
+                self.a.saved = Some("Barre reprise. « Annuler » est dans la barre".into());
+            }
             backup::Event::Read(c, rest) => {
                 // ce qui touche à Windows reste comme ici : un clic de trop ne doit pas remplacer la barre
                 let keep = (self.a.cfg.replace, self.a.cfg.login, self.a.cfg.plan.take());

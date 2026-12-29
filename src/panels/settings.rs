@@ -319,6 +319,9 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.button(r(c.right() - 150. - S2 - 114., y, 114., 36.), "Nouveautés", None, Kind::Ghost, Act::Open(Panel::News));
             ui.button(r(c.right() - 150., y, 150., 36.), label, None, kind, act);
             y += 36. + S2;
+            ui.text("Donne ta barre à un ami, sans tes comptes", r(c.x + 2., y, c.w - 180., 36.), Font::Text, 12.5, t.muted);
+            ui.button(r(c.right() - 170., y, 170., 36.), "Partager ma barre", Some(ic::EXPORT), Kind::Ghost, Act::ShareBar);
+            y += 36. + S2;
             ui.text(a.saved.as_deref().unwrap_or("Sauvegarde : réglages, tâches et réveils"), r(c.x + 2., y, c.w - 270., 36.), Font::Text, 12.5, if a.saved.is_some() { t.accent_ink } else { t.muted });
             ui.button(r(c.right() - 130. - S2 - 130., y, 130., 36.), "Reprendre", Some(ic::UPLOAD_SIMPLE), Kind::Ghost, Act::Import);
             ui.button(r(c.right() - 130., y, 130., 36.), "Enregistrer", Some(ic::DOWNLOAD_SIMPLE), Kind::Ghost, Act::Export);

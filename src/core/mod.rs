@@ -14,6 +14,7 @@ pub mod pods;
 pub mod quick;
 pub mod search;
 pub mod setup;
+pub mod share;
 pub mod tidy;
 pub mod time;
 pub mod usage;

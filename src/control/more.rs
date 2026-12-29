@@ -216,6 +216,7 @@ impl Core {
         match p {
             Panel::Notes => self.all_my_notes(),
             Panel::Tidy => self.tidy_look(),
+            Panel::Big => self.big_look(),
             Panel::Bluetooth => crate::sys::worker::bluetooth(&self.work, None),
             Panel::Welcome => self.note(self.all_notes()),
             Panel::Lueur => { self.a.glow = None; self.more.glow_at = Instant::now(); if !self.a.lueur.installed { crate::sys::worker::glow_look(&self.work); } }
@@ -402,7 +403,7 @@ impl Core {
             "text" => { shell::type_text(&s.value); true }
             "cmd" => shell::command(v),
             "media" => { shell::keys(&[deck::media(v)?]); true }
-            _ => { match v { "mic" => self.act(Act::MicMute, 0, 0), "sound" => self.act(Act::Mute, 0, 0), "desktop" => self.act(Act::Desktop, 0, 0), "awake" => self.act(Act::Awake, 0, 0), "ranger" => self.tidy_act(Act::TidyGo), "nettoyer" => self.tidy_act(Act::TidyClean), _ => { let on = if self.a.cfg.autohide { "non" } else { "oui" }; self.set("autohide", on.into()) } } true }
+            _ => { match v { "mic" => self.act(Act::MicMute, 0, 0), "sound" => self.act(Act::Mute, 0, 0), "desktop" => self.act(Act::Desktop, 0, 0), "awake" => self.act(Act::Awake, 0, 0), "ranger" => self.tidy_act(Act::TidyGo), "nettoyer" => self.tidy_act(Act::TidyClean), "texte" => self.read_text(), _ => { let on = if self.a.cfg.autohide { "non" } else { "oui" }; self.set("autohide", on.into()) } } true }
         };
         (!ok).then(|| if s.kind == "app" { "Introuvable : corrige le chemin".into() } else { "Windows a refusé".into() })
     }
@@ -417,7 +418,7 @@ impl Core {
             Act::PostitKeep => self.note(notes::Ask::Keep(self.a.cfg.notes_dir(), self.a.postit.text.clone())),
             Act::PostitClear => { self.a.postit.clear(); self.save_postit(); self.a.focus = Some(Field::Postit); }
             Act::NoteDel(p) => { (self.a.note, self.a.paint, self.a.paint_img) = (None, None, None); self.a.note_dirty = false; self.more.note_at = None; self.a.focus = None; self.note(notes::Ask::Delete(p)); self.note(self.all_notes()); }
-            a @ (Act::Ai(_) | Act::AiName(_) | Act::ChatModel(_) | Act::AiFirst(_) | Act::AiHide(_) | Act::AiShow | Act::AiLogin(_) | Act::AiAdd | Act::ChatStop | Act::ChatNew | Act::ChatCopy(_) | Act::Export | Act::Import | Act::Install | Act::Update | Act::Relaunch) => self.ai(a, from, bar),
+            a @ (Act::Ai(_) | Act::AiName(_) | Act::ChatModel(_) | Act::AiFirst(_) | Act::AiHide(_) | Act::AiShow | Act::AiLogin(_) | Act::AiAdd | Act::ChatStop | Act::ChatNew | Act::ChatCopy(_) | Act::Export | Act::Import | Act::ShareBar | Act::Install | Act::Update | Act::Relaunch) => self.ai(a, from, bar),
             Act::Score(id) => self.a.score.push(id),
             Act::Snooze => { if let Some(s) = self.a.ring.clone() { self.more.later = Some((s, Instant::now() + Duration::from_secs(300))); } let sure = self.more.awake.as_ref().is_some_and(|a| a.sure); self.end_ring(); if let Some(a) = &mut self.more.awake { a.sure = sure; } }
             Act::Alarm(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.on = !a.on; a.rung = None; } self.save_alarms(); }
@@ -428,7 +429,8 @@ impl Core {
             Act::AlarmWake(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.wake = !a.wake; } self.save_alarms(); self.close(); }
             Act::Bt(id, on) => { self.a.bt_busy = Some(id.clone()); crate::sys::worker::bluetooth(&self.work, Some((id, on))); }
             Act::AlarmDel(i) => { self.a.form.edit = None; if i < self.a.alarms.len() { self.a.alarms.remove(i); } self.save_alarms(); }
-            Act::Restore => if let Some(u) = self.a.undo.take() {
+            Act::Restore => if let Some(mut u) = self.a.undo.take() {
+                if let Some(c) = u.all.take() { self.a.cfg = *c; self.screens(); }
                 let c = &mut self.a.cfg;
                 (c.tiles, c.second, c.bars) = u.bars;
                 (c.pins, c.deck, c.teams, c.feeds, self.a.todos, self.a.alarms) = (u.pins, u.deck, u.teams, u.feeds, u.todos, u.alarms);
@@ -521,6 +523,8 @@ impl Core {
             }
             a @ (Act::TidyGo | Act::TidyBack | Act::TidyClean | Act::TidyKind(_) | Act::TidyLine(_) | Act::TidyBin) => self.tidy_act(a),
             a @ (Act::ShelfItem(_) | Act::ShelfDel(_) | Act::ShelfAll | Act::ShelfClear) => self.shelf_act(a),
+            a @ (Act::TidyAuto | Act::BigShow(_) | Act::BigAsk(_) | Act::BigBin(_)) => self.big_act(a),
+            Act::ReadText => self.read_text(),
             a @ (Act::SpaceNew | Act::SpaceAgain | Act::SpaceDel(_)) => self.space_act(a, from, bar),
             a @ (Act::GlowGet | Act::GlowNo | Act::GlowFull) => self.glow_act(a),
             Act::LueurOpen => { self.close(); if let Some(e) = lueur::exe() { apps::run(&e.to_string_lossy(), false); } self.more.glow_at = Instant::now() + Duration::from_secs(3); }

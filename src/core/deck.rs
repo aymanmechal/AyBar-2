@@ -42,7 +42,7 @@ pub fn problem(s: &Step) -> Option<String> {
         "url" => { let ok = v.split_once(':').is_some_and(|(p, _)| p.len() > 1 && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"+.-".contains(&b)) && !["file", "javascript"].contains(&p.to_lowercase().as_str())); (!ok).then(|| "Adresse invalide".into()) }
         "keys" => keys(v).err().map(|k| format!("Touche inconnue : {k}")),
         "media" => media(v).is_none().then(|| "Action inconnue".into()),
-        "aybar" => (!["mic", "sound", "desktop", "awake", "autohide", "ranger", "nettoyer"].contains(&v)).then(|| "Pas encore dans AyBar 2".into()),
+        "aybar" => (!["mic", "sound", "desktop", "awake", "autohide", "ranger", "nettoyer", "texte"].contains(&v)).then(|| "Pas encore dans AyBar 2".into()),
         _ => None,
     }
 }

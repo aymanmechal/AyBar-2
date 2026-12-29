@@ -20,7 +20,7 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
         (ic::KEYBOARD, if a.lang.0.is_empty() { "Clavier".into() } else { a.lang.0.clone() }, if a.lang.1 > 1 { "Changer de langue" } else { "Une seule langue" }.into(), false, if a.lang.1 > 1 { Act::Lang } else { Act::OpenUrl("ms-settings:regionlanguage".into()) }),
         (ic::BELL, "Notifications".into(), "Voir le centre".into(), false, Act::Notifs),
         (ic::COFFEE, "Rester éveillé".into(), if a.awake && a.awake_until > 0 { format!("Encore {} min", (a.awake_until - a.unix).max(0) / 60 + 1) } else if a.awake { "Sans limite".into() } else { "Veille normale".into() }, a.awake, Act::AwakeAsk),
-        (ic::CAMERA, "Capture".into(), "Une zone de l'écran".into(), false, Act::OpenUrl("ms-screenclip:".into())),
+        (ic::CAMERA, "Capture".into(), "Image ou texte".into(), false, Act::OpenUrl("ms-screenclip:".into())),
     ];
     for (i, (icon, title, sub, on, act)) in cells.into_iter().enumerate() {
         let b = r(c.x + (i % 2) as f32 * (hw + S2), y + (i / 2) as f32 * (60. + S2), hw, 60.);
@@ -31,7 +31,9 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.c.icon(icon, ib.cx(), ib.cy(), 19., if on { t.on_accent } else { t.ink });
         ui.text(&title, r(ib.right() + 10., b.cy() - 18., b.right() - ib.right() - 16., 18.), Font::Strong, 13., t.ink);
         ui.text(&sub, r(ib.right() + 10., b.cy() + 0.5, b.right() - ib.right() - 16., 16.), Font::Text, 11.5, t.muted);
+        let cam = icon == ic::CAMERA;
         ui.hit(b, act);
+        if cam { ui.icon_btn(r(b.right() - 38., b.cy() - 16., 32., 32.), ic::TEXT_T, "Copier un texte à l'écran (Ctrl+Alt+Maj+T)", Act::ReadText); }
     }
     y += 4. * (60. + S2) + S2;
     if !a.tray.is_empty() {

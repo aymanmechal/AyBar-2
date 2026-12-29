@@ -9,7 +9,8 @@ struct Away { at: Instant, now: Now, unix: i64, unread: Option<u8>, sessions: Ve
 pub struct Extra { /// Fenêtres d'un espace attendues : place, jusqu'à quand.
     wait: Vec<(Place, Instant)>, /// Déjà ouvertes au lancement de l'espace, ou déjà placées.
     had: Vec<isize>, away: Option<Away>, recap: Option<(Instant, Away)>, /// Panneau ouvert tout seul : quand il se ferme.
-    until: Option<Instant> }
+    until: Option<Instant>, /// Rangement parti tout seul, et ce qu'il faut en dire au retour.
+    alone: bool, told: Option<String> }
 
 /// Durée d'une partie à partir de laquelle un résumé a un sens.
 fn long_game() -> u64 { std::env::var("AYBAR_PARTIE").ok().and_then(|s| s.parse().ok()).unwrap_or(600) }
@@ -29,6 +30,7 @@ impl Core {
         self.a.tidy = Some(s);
         if said.is_empty() { return; }
         (self.a.tidy_busy, self.a.tidy_bin) = (false, false);
+        if std::mem::take(&mut self.extra.alone) { if said.contains("rangé") && !said.starts_with("Tout") { self.extra.told = Some(said); } return; }
         if self.pop.as_ref().is_none_or(|p| p.p != Panel::Tidy) { self.a.notice = Some((said.clone(), "Détails dans Ménage".into(), self.a.clock + 8.)); }
         self.a.tidy_said = said;
     }
@@ -62,6 +64,40 @@ impl Core {
             }
         }
         if self.pop.as_ref().is_some_and(|p| matches!(p.p, Panel::Menu(_))) { self.close(); }
+    }
+    /// Une fois par semaine, quand personne n'est devant le PC. Le résultat attend le retour.
+    pub(super) fn tidy_alone(&mut self) {
+        if self.extra.told.is_none() && !self.a.cfg.tidy_auto { return; }
+        let idle = crate::sys::devices::idle();
+        if idle < 3 { if let Some(s) = self.extra.told.take() { self.a.notice = Some((s, "Pendant ton absence. À annuler dans Ménage".into(), self.a.clock + 12.)); self.dirty(); } return; }
+        static WAIT: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| std::env::var("AYBAR_SEUL").ok().and_then(|s| s.parse().ok()).unwrap_or(900));
+        if !self.a.cfg.tidy_auto || idle < *WAIT || unix() - self.a.cfg.tidy_at < 7 * 86400 || self.a.tidy_busy || self.pop.is_some() || self.extra.away.is_some() { return; }
+        self.a.cfg.tidy_at = unix();
+        self.extra.alone = true;
+        self.tidy_act(Act::TidyGo);
+        self.save();
+    }
+    // ---------- gros fichiers ----------
+    pub(super) fn big_look(&mut self) { (self.a.big, self.a.big_ask, self.a.big_out) = (None, None, 0.); worker::big(&self.work, self.kept()); }
+    pub(super) fn big_act(&mut self, act: Act) {
+        let path = |s: &Self, i: usize| s.a.big.as_ref().and_then(|l| l.get(i)).map(|b| b.path.clone());
+        match act {
+            Act::TidyAuto => { self.a.cfg.tidy_auto = !self.a.cfg.tidy_auto; self.save(); }
+            Act::BigShow(i) => if let Some(p) = path(self, i) { apps::reveal(&p); },
+            Act::BigAsk(i) => self.a.big_ask = if self.a.big_ask == Some(i) { None } else { Some(i) },
+            Act::BigBin(i) if self.a.big_ask == Some(i) => { self.a.big_ask = None; if let Some(p) = path(self, i) { worker::bin(&self.work, p); } }
+            _ => {}
+        }
+    }
+    pub(super) fn binned(&mut self, p: String, ok: bool) {
+        if !ok { self.a.notice = Some(("Fichier laissé à sa place".into(), p.rsplit('\\').next().unwrap_or("").into(), self.a.clock + 6.)); return; }
+        self.a.big_ask = None;
+        if let Some(l) = &mut self.a.big { if let Some(i) = l.iter().position(|b| b.path == p) { self.a.big_out += l.remove(i).size; } }
+    }
+    // ---------- texte à l'écran ----------
+    pub(super) fn read_text(&mut self) { self.close(); worker::read(&self.work); }
+    pub(super) fn got_text(&mut self, r: std::result::Result<String, String>) {
+        self.a.notice = Some(match r { Ok(s) => { shell::copy(&s); ("Texte copié".into(), s.split_whitespace().take(8).collect::<Vec<_>>().join(" "), self.a.clock + 6.) } Err(e) => ("Texte à l'écran".into(), e, self.a.clock + 6.) });
     }
     // ---------- étagère ----------
     pub(super) fn shelve(&mut self, f: String) { let l = &mut self.a.cfg.shelf; l.retain(|x| *x != f); l.push(f); if l.len() > 30 { l.remove(0); } self.save(); }

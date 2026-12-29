@@ -10,11 +10,11 @@ use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::UI::Shell::*;
 
 /// Fichier caché, de Windows, lien vers ailleurs, ou resté dans le nuage : on n'y touche pas.
-const APART: u32 = 0x2 | 0x4 | 0x400 | 0x1000 | 0x40000 | 0x400000;
+pub const APART: u32 = 0x2 | 0x4 | 0x400 | 0x1000 | 0x40000 | 0x400000;
 const LINK: u32 = 0x400;
 
 pub struct Places { pub downloads: PathBuf, pub desktop: PathBuf, pub to: Dirs }
-fn known(id: &GUID) -> Option<PathBuf> {
+pub fn known(id: &GUID) -> Option<PathBuf> {
     unsafe { let p = SHGetKnownFolderPath(id, KF_FLAG_DONT_VERIFY, None).ok()?; let s = p.to_string().ok(); windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as _)); s.map(PathBuf::from) }
 }
 /// Dossier déjà là sous un de ces noms, sinon le dernier.
@@ -60,7 +60,7 @@ pub fn scan(p: &Places, used: &[String]) -> Vec<(&'static str, PathBuf)> {
     }
     o
 }
-fn newest(m: &std::fs::Metadata) -> SystemTime { let t = |x: std::io::Result<SystemTime>| x.unwrap_or(SystemTime::now()); t(m.modified()).max(t(m.created())) }
+pub fn newest(m: &std::fs::Metadata) -> SystemTime { let t = |x: std::io::Result<SystemTime>| x.unwrap_or(SystemTime::now()); t(m.modified()).max(t(m.created())) }
 fn w(p: &Path) -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() }
 /// Déplace sans jamais remplacer : Windows refuse si le nom est pris.
 fn shift(a: &Path, b: &Path) -> bool {

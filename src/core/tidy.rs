@@ -61,6 +61,9 @@ pub fn free(dir: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> PathBuf {
 /// Ce qui peut être nettoyé. `open` : l'app est ouverte, on n'y touche pas.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Junk { pub id: String, pub name: String, pub size: f64, pub open: bool }
+/// Gros fichier que rien n'a touché depuis `days` jours.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Big { pub path: String, pub size: f64, pub days: u64 }
 /// La corbeille est à part : jamais cochée d'avance.
 pub const BIN: &str = "corbeille";
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -172,6 +172,9 @@ pub struct Config {
     /// Ménage : genres à ne pas ranger, lignes à ne pas nettoyer.
     pub tidy_off: Vec<String>,
     pub clean_off: Vec<String>,
+    /// Range tout seul une fois par semaine, et quand il l'a fait.
+    pub tidy_auto: bool,
+    pub tidy_at: i64,
     /// Résumé en quittant un jeu.
     pub recap: bool,
     pub from_v1: bool,
@@ -195,7 +198,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            tidy_auto: false, tidy_at: 0, playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
@@ -312,7 +315,7 @@ pub fn short(p: &Path) -> String {
     p.strip_prefix(&home).ok().filter(|s| !s.as_os_str().is_empty()).unwrap_or(p).to_string_lossy().into()
 }
 /// Choix d'une barre, sinon celui des autres écrans (« * »), sinon celui de la principale.
-fn on_bar(m: &Option<BTreeMap<String, Vec<String>>>, at: (i32, i32)) -> Option<&Vec<String>> {
+pub fn on_bar(m: &Option<BTreeMap<String, Vec<String>>>, at: (i32, i32)) -> Option<&Vec<String>> {
     let m = m.as_ref()?;
     if at == (0, 0) { return m.get(""); }
     near(m, at).and_then(|k| m.get(k)).or(m.get("*")).or(m.get(""))

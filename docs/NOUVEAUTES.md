@@ -4,6 +4,10 @@
 
 - Ménage : range tes téléchargements, les fichiers du bureau et tes captures en un clic. Rien n'est supprimé ni remplacé, et tout se remet en place d'un clic. Les dossiers du bureau et les raccourcis ne bougent jamais.
 - Ménage libère aussi de la place : fichiers temporaires, rapports d'erreur, caches des navigateurs et de Discord. La corbeille n'est vidée que si tu la coches.
+- Ménage peut ranger tout seul, une fois par semaine, quand tu n'es pas devant le PC. À toi de l'allumer.
+- Gros fichiers oubliés, dans Ménage : ceux que rien n'a touchés depuis trois mois. Tu les mets à la corbeille un par un.
+- Texte à l'écran : entoure une zone, le texte est copié. Dans Réglages rapides, à côté de Capture, ou Ctrl+Alt+Maj+T. Rien n'est envoyé.
+- Partager ma barre, dans Réglages : un fichier à donner à un ami, sans tes comptes ni tes données. Il le reprend avec ses propres apps.
 - Étagère : pose un fichier sur la barre, puis fais-le glisser plus tard dans une autre app. L'original reste à sa place.
 - Espaces de travail, dans Raccourcis : retient tes fenêtres ouvertes, et les rouvre d'un clic, chacune à sa place.
 - Limites de Claude : te dit à quelle heure tu seras à court, et quel compte a encore de la marge.

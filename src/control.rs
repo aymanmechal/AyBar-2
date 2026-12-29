@@ -93,6 +93,7 @@ impl Core {
         c.solo_end();
         c.timer_back();
         c.place_keys();
+        c.text_key();
         c.rewatch();
         c.screens();
         Ok(c)
@@ -270,6 +271,7 @@ impl Core {
         self.offer_glow();
         self.space_step(now);
         self.recap_step(now);
+        self.tidy_alone();
         if self.bars.iter().all(|b| b.hidden) { self.cover(); return; }
         if self.taskbar.is_some() { shell::hide_again(); self.keep_room(); }
         if self.ai_at <= now { self.ai_at = now + Duration::from_secs(300); let _ = self.work.slow.send(Slow::Ai(self.a.cfg.claude.clone())); }
@@ -317,6 +319,9 @@ impl Core {
             }
             Msg::Light(s) => a.light = Some(s),
             Msg::Tidy(s, said) => self.tidied(s, said),
+            Msg::Big(l) => a.big = Some(l),
+            Msg::Binned(p, ok) => self.binned(p, ok),
+            Msg::Read(r) => self.got_text(r),
             Msg::Game(h) => self.gaming(h),
             Msg::Bt(l) => { (a.bts, a.bt_busy) = (Some(l), None); }
             Msg::Ear(e) => { let on = a.media.as_ref().is_some_and(|m| m.playing); if self.more.ears.step(e, on).is_some() { self.act(Act::Media(0), 0, 0); } else { return; } }
@@ -977,7 +982,7 @@ impl Core {
     pub fn act(&mut self, act: Act, x: i32, bar: usize) {
         let ask = |s: &Core, a| { let _ = s.work.ask.send(a); };
         let gone = match &act { Act::Unpin(_) => "App retirée", Act::Arrange => "Barre refaite", Act::DeleteFolder(_) => "Dossier supprimé", Act::TodoDel(_) => "Tâche supprimée", Act::TodoSweep => "Tâches effacées", Act::AlarmDel(_) => "Réveil supprimé", Act::FeedDel(_) => "Calendrier retiré", Act::TeamDel(_) => "Équipe retirée", Act::DeckDel(_) => "Raccourci supprimé", Act::PostitClear => "Pense-bête effacé", _ => "" };
-        if !gone.is_empty() { let a = &mut self.a; a.undo = Some(Removed { what: gone, until: a.clock + 8., pins: a.cfg.pins.clone(), bars: (a.cfg.tiles.clone(), a.cfg.second.clone(), a.cfg.bars.clone()), deck: a.cfg.deck.clone(), teams: a.cfg.teams.clone(), feeds: a.cfg.feeds.clone(), todos: a.todos.clone(), alarms: a.alarms.clone(), postit: a.postit.text.clone() }); }
+        if !gone.is_empty() { let a = &mut self.a; a.undo = Some(Removed { what: gone, until: a.clock + 8., pins: a.cfg.pins.clone(), bars: (a.cfg.tiles.clone(), a.cfg.second.clone(), a.cfg.bars.clone()), deck: a.cfg.deck.clone(), teams: a.cfg.teams.clone(), feeds: a.cfg.feeds.clone(), todos: a.todos.clone(), alarms: a.alarms.clone(), postit: a.postit.text.clone(), all: None }); }
         match act {
             Act::None | Act::Scroll(_) | Act::Slide(_) => {}
             Act::Close => self.close(),

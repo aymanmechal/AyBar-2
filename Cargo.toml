@@ -73,6 +73,7 @@ features = [
   "Win32_Devices_FunctionDiscovery",
   "Media",
   "Media_Control",
+  "Media_Ocr",
   "Foundation",
   "Foundation_Collections",
   "Storage_Streams",

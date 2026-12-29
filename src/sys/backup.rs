@@ -1,5 +1,5 @@
 //! Sauvegarde : réglages, tâches, réveils et agenda de ce PC dans un seul fichier. Jamais un mot de passe ni une connexion.
-use crate::core::config::{self, Config};
+use crate::core::{config::{self, Config}, share::{self, Look}};
 use serde_json::{json, Value};
 use windows::core::*;
 use windows::Win32::System::Com::*;
@@ -7,14 +7,17 @@ use windows::Win32::UI::Shell::{Common::COMDLG_FILTERSPEC, *};
 
 const FILES: [&str; 4] = ["reglages.json", "taches.json", "reveils.json", "agenda.json"];
 pub enum Event { Saved(String), /// Réglages, puis les autres fichiers, déjà vérifiés.
-    Read(Box<Config>, Vec<(&'static str, Value)>), Bad(String) }
+    Read(Box<Config>, Vec<(&'static str, Value)>), /// Barre partagée, et ses apps retrouvées ici.
+    Look(Box<Look>, Vec<config::Pin>), Bad(String) }
+/// `Share` : position de l'autre écran.
+pub enum Do { Save, Load, Share(Option<(i32, i32)>) }
 
-fn ask(save: bool) -> Option<String> {
+fn ask(save: bool, name: PCWSTR) -> Option<String> {
     unsafe {
         let d: IFileDialog = CoCreateInstance(if save { &FileSaveDialog } else { &FileOpenDialog }, None, CLSCTX_INPROC_SERVER).ok()?;
         d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Sauvegarde AyBar"), pszSpec: w!("*.json") }]).ok()?;
         let _ = d.SetDefaultExtension(w!("json"));
-        if save { let _ = d.SetFileName(w!("AyBar 2.json")); }
+        if save { let _ = d.SetFileName(name); }
         d.Show(None).ok()?;
         let n = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
         let s = n.to_string().ok();
@@ -30,12 +33,20 @@ fn unpack(v: &Value) -> Option<(Config, Vec<(&'static str, &Value)>)> {
     let rest: Vec<_> = FILES[1..].iter().filter_map(|n| Some((*n, f.get(*n)?))).collect();
     rest.iter().all(|x| x.1.is_array()).then_some((c.clean(), rest))
 }
-pub fn save() -> Option<Event> {
-    let p = ask(true)?;
-    Some(match serde_json::to_vec_pretty(&pack()).map_err(|e| e.to_string()).and_then(|b| std::fs::write(&p, b).map_err(|e| e.to_string())) { Ok(_) => Event::Saved(p), Err(e) => Event::Bad(format!("Impossible d'enregistrer ({e}).")) })
+pub fn run(d: Do) -> Option<Event> {
+    match d {
+        Do::Save => write(w!("AyBar 2.json"), &pack()),
+        Do::Share(side) => write(w!("Ma barre AyBar.json"), &serde_json::to_value(share::of(&config::read(&config::dir().join(FILES[0]))?, side)).ok()?),
+        Do::Load => load(),
+    }
 }
-pub fn load() -> Option<Event> {
-    let v = config::read::<Value>(std::path::Path::new(&ask(false)?)).unwrap_or_default();
+fn write(name: PCWSTR, v: &Value) -> Option<Event> {
+    let p = ask(true, name)?;
+    Some(match serde_json::to_vec_pretty(v).map_err(|e| e.to_string()).and_then(|b| std::fs::write(&p, b).map_err(|e| e.to_string())) { Ok(_) => Event::Saved(p), Err(e) => Event::Bad(format!("Impossible d'enregistrer ({e}).")) })
+}
+fn load() -> Option<Event> {
+    let v = config::read::<Value>(std::path::Path::new(&ask(false, w!(""))?)).unwrap_or_default();
+    if let Some(l) = serde_json::from_value::<Look>(v.clone()).ok().filter(|l| !l.barre.is_empty()) { let p = share::pins(&l.apps, &super::setup::scan()); return Some(Event::Look(Box::new(l), p)); }
     let Some((c, rest)) = unpack(&v) else { return Some(Event::Bad("Ce fichier n'est pas une sauvegarde d'AyBar 2.".into())) };
     Some(Event::Read(Box::new(c), rest.into_iter().map(|(n, x)| (n, x.clone())).collect()))
 }

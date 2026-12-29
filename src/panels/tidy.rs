@@ -28,7 +28,7 @@ pub fn tidy(ui: &mut Ui, a: &App, c: R) -> f32 {
     y = if n > 0 { top(ui, y, &format!("{n} fichier{} à ranger", plural(n)), if a.tidy_busy { "En cours…" } else { "Déplacés, jamais supprimés" }, Some(("Ranger", Kind::Main, Act::TidyGo))) }
         else { top(ui, y, "Tout est rangé", if s.last > 0 { "Le dernier rangement peut s'annuler" } else { "Téléchargements, bureau et captures" }, None) };
     if !s.found.is_empty() {
-        let b = r(c.x, y, c.w, s.found.len().min(5) as f32 * ROW);
+        let b = r(c.x, y, c.w, (s.found.len() as f32).min(3.5) * ROW);
         ui.card(b);
         ui.scroll("tidyk", b, s.found.len() as f32 * ROW, |ui, y0| for (i, (id, n)) in s.found.iter().enumerate() {
             let k = r(b.x, y0 + i as f32 * ROW, b.w, ROW);
@@ -49,7 +49,7 @@ pub fn tidy(ui: &mut Ui, a: &App, c: R) -> f32 {
     y = if ids.is_empty() { top(ui, y, "Rien à nettoyer", "Coche une ligne, ou reviens plus tard", None) }
         else { top(ui, y, &size(sum), if bin { "Avec la corbeille, pour de bon" } else { "Les apps recréent ces fichiers" }, Some(("Nettoyer", Kind::Main, Act::TidyClean))) };
     if !s.junk.is_empty() {
-        let b = r(c.x, y, c.w, s.junk.len().min(5) as f32 * ROW);
+        let b = r(c.x, y, c.w, (s.junk.len() as f32).min(3.5) * ROW);
         ui.card(b);
         ui.scroll("tidyj", b, s.junk.len() as f32 * ROW, |ui, y0| for (i, j) in s.junk.iter().enumerate() {
             let k = r(b.x, y0 + i as f32 * ROW, b.w, ROW);
@@ -62,6 +62,17 @@ pub fn tidy(ui: &mut Ui, a: &App, c: R) -> f32 {
         });
         y = b.bottom() + S2;
     }
+    let b = r(c.x, y, c.w, 98.);
+    ui.card(b);
+    let k = ui.setting(r(b.x, b.y, b.w, 54.), "Ranger tout seul", "Une fois par semaine, quand tu n'es pas là", 40.);
+    ui.toggle(k.right(), k.cy(), a.cfg.tidy_auto, "tidyauto", Act::TidyAuto);
+    ui.filet(b.x + S4, b.y + 54., b.w - 2. * S4);
+    let k = r(b.x + 2., b.y + 55., b.w - 4., 42.);
+    ui.row_bg(key("tidybig", 0), k, false);
+    ui.text("Gros fichiers oubliés", r(b.x + S4, k.y, 240., k.h), Font::Strong, 14., t.ink);
+    ui.c.icon(ic::CARET_RIGHT, k.right() - 24., k.cy(), 15., t.muted);
+    ui.hit(k, Act::Open(Panel::Big));
+    y = b.bottom() + S2;
     ui.text(if said { &a.tidy_said } else { "Dossiers du bureau et raccourcis : jamais touchés." }, r(c.x + 2., y, c.w - 4., 20.), if said { Font::Strong } else { Font::Text }, 12.5, if said { t.mint } else { t.muted });
     y + 20. + P - 4.
 }
@@ -93,5 +104,36 @@ pub fn shelf(ui: &mut Ui, a: &App, c: R) -> f32 {
         y += 36. + S2;
     }
     ui.text("Tes fichiers restent à leur place : c'est une copie qui part.", r(c.x + 2., y, c.w - 4., 20.), Font::Text, 12.5, t.muted);
+    y + 20. + P - 4.
+}
+
+/// Gros fichiers que rien n'a touchés depuis trois mois.
+pub fn big(ui: &mut Ui, a: &App, c: R) -> f32 {
+    const ROW: f32 = 50.;
+    let t = ui.t;
+    ui.icon_btn(r(c.x - 6., c.y, 32., 32.), ic::CARET_LEFT, "Ménage", Act::Open(Panel::Tidy));
+    let mut y = ui.head(r(c.x + 30., c.y, c.w - 30., c.h), "Gros fichiers oubliés", "");
+    let Some(l) = &a.big else { ui.text("Je cherche…", r(c.x + 2., y, c.w, 40.), Font::Text, 13.5, t.muted); return y + 44. + P };
+    if l.is_empty() { ui.empty(r(c.x, y, c.w, 130.), ic::CHECK, "Rien de gros qui dort", "Rien de plus de 100 Mo oublié depuis 3 mois"); return y + 130. + P; }
+    ui.text(&format!("{} en {} fichier{}, pas touchés depuis 3 mois", size(l.iter().map(|b| b.size).sum()), l.len(), if l.len() > 1 { "s" } else { "" }), r(c.x + 2., y, c.w - 4., 20.), Font::Text, 12.5, t.muted);
+    y += 20. + S2;
+    let b = r(c.x, y, c.w, l.len().min(8) as f32 * ROW);
+    ui.card(b);
+    ui.scroll("big", b, l.len() as f32 * ROW, |ui, y0| for (i, f) in l.iter().enumerate() {
+        let k = r(b.x, y0 + i as f32 * ROW, b.w, ROW);
+        ui.row_bg(key("big", i), k.pad(3., 3.), false);
+        let (dir, name) = f.path.rsplit_once('\\').unwrap_or(("", &f.path));
+        let asked = a.big_ask == Some(i);
+        let w = if asked { ui.button_w("À la corbeille", false) } else { 112. };
+        ui.text(name, r(k.x + S4, k.y + 7., k.w - w - 2. * S4 - 8., 19.), Font::Strong, 13.5, t.ink);
+        let age = match f.days { d if d >= 730 => format!("{} ans", d / 365), d if d >= 365 => "1 an".into(), d => format!("{} mois", d / 30) };
+        ui.text(&format!("{age} · {}", crate::core::config::short(std::path::Path::new(dir))), r(k.x + S4, k.y + 26., k.w - w - 2. * S4 - 8., 16.), Font::Text, 12., t.muted);
+        ui.hit_tip(k, Act::BigShow(i), "Voir dans son dossier");
+        if asked { ui.button(r(k.right() - w - S2, k.cy() - 16., w, 32.), "À la corbeille", None, Kind::Danger, Act::BigBin(i)); continue; }
+        ui.c.text(&size(f.size), r(k.right() - 120., k.y, 76., k.h), Font::Strong, 13., t.ink, Al::R);
+        ui.icon_btn(r(k.right() - 38., k.cy() - 15., 30., 30.), ic::TRASH, "Mettre à la corbeille", Act::BigAsk(i));
+    });
+    y = b.bottom() + S2;
+    ui.text(&if a.big_out > 0. { format!("{} à la corbeille : vide-la pour libérer la place", size(a.big_out)) } else { "Clique un fichier pour le voir. Rien ne part tout seul.".into() }, r(c.x + 2., y, c.w - 4., 20.), if a.big_out > 0. { Font::Strong } else { Font::Text }, 12.5, if a.big_out > 0. { t.mint } else { t.muted });
     y + 20. + P - 4.
 }
