@@ -122,7 +122,8 @@ pub struct Bar { pub v: View, pub mon: isize, pub screen: RECT, pub work: RECT, 
 /// Panneau ouvert. `x` : centre de la tuile, en pixels de l'écran.
 pub struct Pop { pub v: View, pub p: Panel, pub x: i32, pub bar: usize, pub height: f32, pub closing: bool, pub since: Instant }
 /// Bulle au-dessus d'une tuile : son nom, ou les aperçus des fenêtres d'une app.
-pub struct Tip { pub v: View, pub text: String, pub thumbs: Vec<isize>, pub x: i32, pub bar: usize }
+pub struct Tip { pub v: View, pub text: String, pub thumbs: Vec<isize>, pub x: i32, /// Bouton d'un panneau : son haut et son bas à l'écran.
+    pub y: Option<(i32, i32)>, pub bar: usize }
 /// Marge transparente autour des panneaux, pour l'ombre.
 pub const M: f32 = 26.;
 
@@ -157,6 +158,7 @@ fn zones(core: &Core) {
         unsafe { let _ = GetWindowRect(v.h, &mut w); }
         for h in &v.hits { o += &format!("{n}\t{:?}\t{}\t{}\n", h.act, w.left + (h.r.cx() * v.scale) as i32, w.top + (h.r.cy() * v.scale) as i32); }
     }
+    if let Some(t) = core.tip.as_ref().filter(|t| t.thumbs.is_empty()) { o += &format!("bulle\tTexte({})\t0\t0\n", t.text); }
     thread_local!(static LAST: std::cell::RefCell<String> = std::cell::RefCell::default());
     if LAST.with_borrow(|l| *l == o) { return; }
     LAST.set(o.clone());
@@ -270,7 +272,11 @@ fn draw_tip(t: &mut Tip, b: &Bar, g: &std::rc::Rc<Gfx>, a: &App) {
     let x = (t.x - c.pw / 2).clamp(b.work.left + m, (b.work.right - c.pw - m).max(b.work.left));
     let zone = if a.cfg.replace { b.screen } else { b.work };
     let off = ((bar::height(&a.cfg.size) + if b.full { 0. } else { bar::GAP } + if n == 0 { 16. } else { 8. }) * s) as i32;
-    let y = if a.cfg.top { zone.top + off } else { zone.bottom - off - c.ph };
+    let y = match t.y {
+        // au-dessus du bouton, ou dessous s'il touche le haut de l'écran
+        Some((top, bottom)) => { let g = (5. * s) as i32; if top - g - c.ph < zone.top { bottom + g } else { top - g - c.ph } }
+        None => if a.cfg.top { zone.top + off } else { zone.bottom - off - c.ph },
+    };
     unsafe {
         if n == 0 { present(t.v.h, &c, x, y, c.ph, 1.); let _ = ShowWindow(t.v.h, SW_SHOWNOACTIVATE); }
         else {

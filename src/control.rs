@@ -19,7 +19,7 @@ mod folder;
 mod more;
 mod timer;
 
-struct Hover { bar: usize, act: Act, tip: String, x: i32, at: Instant }
+struct Hover { bar: usize, act: Act, tip: String, x: i32, y: Option<(i32, i32)>, at: Instant }
 pub struct Core {
     pub a: App, pub g: Rc<Gfx>, pub bars: Vec<Bar>, pub pop: Option<Pop>, pub tip: Option<Tip>,
     work: Work, hub: HWND, t0: Instant, next: Instant, wins_at: Option<Instant>, screens_at: Option<Instant>, sig: String, watch: Watch,
@@ -416,6 +416,7 @@ impl Core {
                 if act == Act::Canvas { self.a.focus = None; self.pen_down(r, m); return true; }
                 if let Act::Slide(s) = act { self.grab = Some((s, r)); self.slide(m.0); }
                 if self.bars.iter().any(|b| b.v.h.0 as isize == h) { self.tip = None; }
+                if self.pop.as_ref().is_some_and(|p| p.v.h.0 as isize == h) { (self.tip, self.hover) = (None, None); }
             }
             Ev::Up(h, b, x, y) => self.up(h, b, x, y),
             Ev::Wheel(h, d) => self.wheel(h, d),
@@ -437,7 +438,10 @@ impl Core {
         if self.brush.is_some() { self.pen_go(p); return; }
         if down && self.a.lift.is_some() { self.lifting(p); return; }
         if down && self.a.tile_drag.is_some() { self.tile_drag(p); return; }
-        let Some(i) = self.bars.iter().position(|b| b.v.h.0 as isize == h) else { self.tip_out = None; return };
+        let Some(i) = self.bars.iter().position(|b| b.v.h.0 as isize == h) else {
+            if self.pop.as_ref().is_some_and(|p| p.v.h.0 as isize == h && !p.closing) { self.panel_hover(h, hit.filter(|_| !down)); } else { self.tip_out = None; }
+            return;
+        };
         if self.bars[i].away { self.bars[i].away = false; }
         if down {
             if let Some((_, act, x0)) = &self.press {
@@ -452,22 +456,36 @@ impl Core {
                 self.tip_out = None;
                 if self.hover.as_ref().is_none_or(|h| h.act != act || h.bar != i) {
                     let open = self.tip.is_some();
-                    self.hover = Some(Hover { bar: i, act, tip, x: b.screen.left + (r.cx() * b.v.scale) as i32, at: Instant::now() - Duration::from_millis(if open { 400 } else { 0 }) });
+                    self.hover = Some(Hover { bar: i, act, tip, x: b.screen.left + (r.cx() * b.v.scale) as i32, y: None, at: Instant::now() - Duration::from_millis(if open { 400 } else { 0 }) });
                     self.tip = None;
                 }
             }
             _ => { self.hover = None; if self.tip.is_some() { self.tip_out = Some(Instant::now() + Duration::from_millis(180)); } }
         }
     }
+    /// Bouton survolé dans un panneau : dit ce qu'il fait.
+    fn panel_hover(&mut self, h: isize, hit: Option<(Act, String, R)>) {
+        let Some((act, tip, b)) = hit.filter(|x| !x.1.is_empty()) else { self.hover = None; if self.tip.is_some() { self.tip_out = Some(Instant::now() + Duration::from_millis(120)); } return };
+        self.tip_out = None;
+        if self.hover.as_ref().is_some_and(|x| x.act == act && x.tip == tip) { return; }
+        let Some(p) = &self.pop else { return };
+        let (s, bar, open) = (p.v.scale, p.bar, self.tip.is_some());
+        let mut w = RECT::default();
+        unsafe { let _ = GetWindowRect(HWND(h as _), &mut w); }
+        self.hover = Some(Hover { bar, act, tip, x: w.left + (b.cx() * s) as i32, y: Some((w.top + (b.y * s) as i32, w.top + (b.bottom() * s) as i32)), at: Instant::now() - Duration::from_millis(if open { 380 } else { 0 }) });
+        self.tip = None;
+    }
     fn show_tip(&mut self, now: Instant) {
-        if self.tip.is_some() || self.pop.is_some() || self.a.drag.is_some() { return; }
+        if self.tip.is_some() || self.a.drag.is_some() || self.a.lift.as_ref().is_some_and(|l| l.on) { return; }
+        // un panneau est ouvert : seulement pour ses boutons
+        if self.pop.is_some() && self.hover.as_ref().is_none_or(|h| h.y.is_none()) { self.hover = None; return; }
         let Some(h) = self.hover.as_ref().filter(|h| h.at + Duration::from_millis(420) <= now) else { return };
-        let key = if let Act::App(k) = &h.act { k.clone() } else { String::new() };
+        let key = if let (Act::App(k), None) = (&h.act, h.y) { k.clone() } else { String::new() };
         let th: Vec<isize> = if key.is_empty() { vec![] } else { self.a.wins_of(&key).iter().map(|w| w.hwnd).take(7).collect() };
         let (cl, ex) = if th.is_empty() { (w!("AyBar2"), WS_EX_LAYERED | WS_EX_TRANSPARENT) } else { (w!("AyBar2Apercu"), WINDOW_EX_STYLE(0)) };
         let Some(w) = create(cl, ex | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST) else { return };
         if !th.is_empty() { unsafe { use windows::Win32::Graphics::Dwm::*; let r = DWMWCP_ROUND; let _ = DwmSetWindowAttribute(w, DWMWA_WINDOW_CORNER_PREFERENCE, &r as *const _ as _, 4); } }
-        let mut t = Tip { v: View::new(w, self.bars[h.bar].v.scale), text: h.tip.clone(), thumbs: th, x: h.x, bar: h.bar };
+        let mut t = Tip { v: View::new(w, self.bars[h.bar].v.scale), text: h.tip.clone(), thumbs: th, x: h.x, y: h.y, bar: h.bar };
         thumbs(&mut t);
         self.tip = Some(t);
     }
@@ -509,6 +527,7 @@ impl Core {
         }
     }
     fn wheel(&mut self, h: isize, d: f32) {
+        if self.hover.as_ref().is_some_and(|h| h.y.is_some()) { (self.tip, self.hover) = (None, None); }
         let Some(v) = self.view(h) else { return };
         let Some(m) = v.mouse else { return };
         if let Some(id) = v.hits.iter().rev().find_map(|x| match x.act { Act::Scroll(id) if x.r.has(m) => Some(id), _ => None }) {
@@ -577,6 +596,7 @@ impl Core {
         self.dirty();
     }
     pub fn close(&mut self) {
+        if self.hover.as_ref().is_some_and(|h| h.y.is_some()) { (self.tip, self.hover) = (None, None); }
         self.more_closed();
         if let Some(p) = &mut self.pop { p.closing = true; p.v.dirty = true; p.v.hits.clear(); }
         (self.a.focus, self.a.hue, self.a.lift, self.a.editing) = (None, None, None, false);

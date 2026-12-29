@@ -2,6 +2,7 @@
 
 ## 2.0.0-alpha.11 · 29 décembre 2026
 
+- Laisse la souris sur un bouton sans texte : AyBar dit ce qu'il fait, dans tous les panneaux.
 - Les sites installés par Chrome (Instagram, TikTok…) ont de nouveau leur icône, comme tous les raccourcis qui en ont une à eux.
 
 ## 2.0.0-alpha.10 · 29 décembre 2026

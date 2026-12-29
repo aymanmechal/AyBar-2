@@ -11,7 +11,9 @@ fn grid_app(ui: &mut Ui, a: &App, b: R, path: &str, name: &str, act: Act, k: u64
     let ib = r(b.cx() - 18., b.y + 12., 36., 36.);
     ui.c.with(p, (ib.cx(), ib.cy()), (0., 0.), |c| app_icon(c, &t, im.as_deref(), name, ib));
     ui.c.text(name, r(b.x + 5., b.y + 53., b.w - 10., 18.), Font::Text, 12., t.ink, Al::M);
-    ui.hit_tip(b, act, name);
+    // le nom entier, seulement s'il est coupé
+    let cut = ui.c.g.measure(name, Font::Text, 12.) > b.w - 10.;
+    ui.hit_tip(b, act, if cut { name } else { "" });
 }
 
 pub fn start(ui: &mut Ui, a: &App, c: R) -> f32 {
@@ -108,7 +110,8 @@ fn pin_cell(ui: &mut Ui, a: &App, b: R, p: &Pin, k: u64) {
             let ims: Vec<_> = kids.iter().take(4).map(|k| (a.icon(&k.path), k.name.clone())).collect();
             folder_icon(ui.c, &t, parse(&f.color).unwrap_or(t.muted), &ims, r(b.cx() - 18., b.y + 12., 36., 36.));
             ui.c.text(&f.name, r(b.x + 5., b.y + 53., b.w - 10., 18.), Font::Strong, 12., t.ink, Al::M);
-            ui.hit_tip(b, Act::Open(Panel::Folder(f.id.clone())), &f.name);
+            let cut = ui.c.g.measure(&f.name, Font::Strong, 12.) > b.w - 10.;
+            ui.hit_tip(b, Act::Open(Panel::Folder(f.id.clone())), if cut { &f.name } else { "" });
         }
     }
 }

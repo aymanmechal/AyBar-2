@@ -156,6 +156,9 @@ clip = subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard'],
 check('calcul copié avec Entrée', clip == '36', clip)
 # question à l'IA de Google : proposée en premier
 click(zone('Open(Start)', 'barre')); text('pourquoi le ciel est bleu'); time.sleep(1); shot('56-question'); rows = [z for z in zones() if z[1].startswith('Result(')]; check('question proposée', len(rows) >= 2, rows); close()
+# nom des boutons sans texte, dans un panneau
+go('Open(Start)', 'barre'); time.sleep(0.6); move(*zone('Sleep', 'panneau')); check('bulle : le bouton dit ce qu\'il fait', until(lambda: any(z[0] == 'bulle' and 'veille' in z[1] for z in zones()), 4), [z for z in zones() if z[0] == 'bulle']); shot('96-bulle')
+move(*zone('Shutdown', 'panneau')); check('bulle : elle suit', until(lambda: any(z[0] == 'bulle' and 'teindre' in z[1] for z in zones()), 3)); close(); check('bulle : partie avec le panneau', until(lambda: not any(z[0] == 'bulle' for z in zones()), 3))
 # touche Windows : Démarrer d'AyBar, prêt pour écrire
 key(91); check('touche Windows : Démarrer d\'AyBar', until(panel, 3)); time.sleep(0.5); text('7*6'); time.sleep(0.6); shot('44-touche-windows'); key(13); time.sleep(0.5)
 clip = subprocess.run(['powershell', '-NoProfile', '-Command', 'Get-Clipboard'], capture_output=True, text=True).stdout.strip()
@@ -308,7 +311,7 @@ def exe(h):
 click(app())
 check('une app se lance', until(charmap, 20)); until(lambda: u.GetForegroundWindow() == charmap() and u.GetWindowTextLengthW(charmap()), 15); time.sleep(2)  # machine lente : la fenêtre s'affiche après coup
 h = charmap(); move(*app()); time.sleep(1.0); shot('13-apercu')
-check('aperçu de la fenêtre', until(lambda: any(z[0] == 'bulle' for z in zones()), 4))
+check('aperçu de la fenêtre', until(lambda: any(z[0] == 'bulle' and z[1].startswith('Window(') for z in zones()), 4))
 click(app()); check('un clic la réduit', until(lambda: u.IsIconic(h), 3))
 click(app()); check('un autre la ramène', until(lambda: not u.IsIconic(h) and u.GetForegroundWindow() == h, 3))
 key(91, 0x33); check('Win+3 : la troisième case, réduite', until(lambda: u.IsIconic(h), 3)); key(91, 0x33); check('Win+3 : ramenée', until(lambda: not u.IsIconic(h), 3)); time.sleep(0.5)
