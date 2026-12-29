@@ -501,9 +501,10 @@ impl Bar<'_, '_> {
         self.ui.c.ring(cx, cy, d / 2. - 1.5, 3., v, if l.is_empty() || long { t.sunk } else { t.line }, if l.is_empty() { t.mint } else { t.accent });
         let Some(x) = l.first() else { self.ui.c.icon(ic::CHECK, cx, cy, 14., t.mint); return };
         self.ui.c.text(&l.len().to_string(), r(cx - d / 2., cy - d / 2., d, d), Font::Strong, 12., if late > 0 { t.danger } else { t.ink }, Al::M);
+        self.ui.prio(cx + d * 0.4, cy - d * 0.38, l.iter().map(|x| x.prio).max().unwrap_or(0), if long { t.surface } else { t.bg });
         if !long { return; }
         let when = x.when(a.now.day);
-        let tx = b.x + self.it;
+        let tx = b.x + self.it + if l.iter().any(|x| x.prio > 0) { 4. } else { 0. };
         let end = b.right() - 36.;
         let k = key("tdname", x.id as usize);
         self.ui.seed(k, 1.);

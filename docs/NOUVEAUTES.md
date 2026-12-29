@@ -1,5 +1,10 @@
 # AyBar 2
 
+## 2.0.0-alpha.14 · 29 décembre 2026
+
+- Tâches : un petit drapeau choisit la priorité, sur chaque tâche et à côté du champ où tu l'écris.
+- Sur la barre, le cercle des tâches porte « !! » en rouge tant qu'une tâche urgente n'est pas faite, « ! » en jaune si elle est importante.
+
 ## 2.0.0-alpha.13 · 29 décembre 2026
 
 - Dossiers : passe la souris sur un dossier de la barre pour voir les fenêtres ouvertes de ses apps.

@@ -197,6 +197,11 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.rename.set("Jeux");
         s.panel(&format!("{mode}-dossier-modifie"), &mut a, Panel::Folder(id), None);
         (a.hue, a.editing, a.focus) = (None, false, None);
+        a.todo_pick = Some(2);
+        a.todo.set("!! Loyer demain");
+        s.panel(&format!("{mode}-taches-priorite"), &mut a, Panel::Todos, None);
+        a.todo_pick = None;
+        a.todo.clear();
         for (n, p) in [("musique", Panel::Media), ("minuteur", Panel::Timer), ("taches", Panel::Todos), ("pense-bete-vide", Panel::Postit)] { s.panel(&format!("{mode}-{n}"), &mut a, p, None); }
         for (i, n) in [(1, "chrono"), (2, "focus"), (3, "reveil")] { a.clock_tab = i; s.panel(&format!("{mode}-minuteur-{n}"), &mut a, Panel::Timer, None); }
         (a.clock_tab, a.form.edit) = (3, Some(0));

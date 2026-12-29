@@ -10,6 +10,8 @@ pub fn prio(s: &str) -> (String, u8) {
     let n = s.split_whitespace().filter(mark).map(str::len).max().unwrap_or(0).min(2) as u8;
     (s.split_whitespace().filter(|w| !mark(w)).collect::<Vec<_>>().join(" "), n)
 }
+/// Priorité suivante du texte : normale, importante, urgente, puis normale.
+pub fn mark(s: &str) -> String { let (s, n) = prio(s); format!("{}{s}", ["! ", "!! ", ""][n as usize]) }
 fn hour(w: &str) -> Option<u32> {
     if w == "midi" { return Some(720); }
     if w == "minuit" { return Some(0); }
@@ -100,6 +102,8 @@ pub fn every(src: &str, now: Now) -> (Quick, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn marks() { assert_eq!(["", "Pain demain", "! Pain", "Pain !!"].map(mark), ["! ", "! Pain demain", "!! Pain", "Pain"]); }
     #[test]
     fn priorities() { assert_eq!((prio("Loyer !! demain"), prio("Pain !"), prio("Super!")), (("Loyer demain".into(), 2), ("Pain".into(), 1), ("Super!".into(), 0))); }
     #[test]

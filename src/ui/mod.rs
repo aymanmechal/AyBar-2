@@ -220,6 +220,15 @@ impl<'a> Ui<'a> {
         }
         self.hit(b.pad(-6., -6.), act);
     }
+    /// Pastille « ! » ou « !! », détourée sur son fond `on`.
+    pub fn prio(&mut self, cx: f32, cy: f32, n: u8, on: C) {
+        if n == 0 { return; }
+        let ((bg, ink), w) = (theme::prio(n), if n > 1 { 17. } else { 13. });
+        let b = r(cx - w / 2., cy - 6.5, w, 13.);
+        self.c.rect(b.pad(-1.5, -1.5), 8., on);
+        self.c.rect(b, 6.5, bg);
+        self.c.text(if n > 1 { "!!" } else { "!" }, b, Font::Strong, 10.5, ink, Al::M);
+    }
     pub fn field(&mut self, b: R, icon: Option<char>, e: &Edit, focus: bool, hint: &str, id: Field) {
         let t = self.t;
         let f = self.ease(key("fd", id as usize), if focus { 1. } else { 0. });

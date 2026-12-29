@@ -621,7 +621,7 @@ impl Core {
             Panel::Chat => self.a.focus = Some(Field::Chat),
             Panel::Places => { self.a.place_sel = None; self.a.script = crate::sys::places::script(); }
             Panel::Timer => self.timer_open(),
-            Panel::Todos => { if self.a.todo_edit.take().is_some() { self.a.todo.clear(); } self.a.focus = Some(Field::Todo); }
+            Panel::Todos => { self.a.todo_pick = None; if self.a.todo_edit.take().is_some() { self.a.todo.clear(); } self.a.focus = Some(Field::Todo); }
             Panel::Postit => { self.a.note_info = ""; self.a.note_error.clear(); self.a.postit.end(true, false); self.a.focus = Some(Field::Postit); }
             _ => {}
         }
@@ -867,7 +867,7 @@ impl Core {
         let (x, b) = self.pop.as_ref().map(|p| (p.x, p.bar)).unwrap_or_default();
         match self.a.focus {
             Some(Field::Search) => self.act(Act::Result(self.a.sel), x, b),
-            Some(Field::Todo) => if self.add_alarm(&self.a.todo.text.clone()) { self.a.todo.clear(); } else { let q = every(&self.a.todo.text, self.a.now); if !q.0.text.is_empty() { self.add(q); self.a.todo.clear(); } }
+            Some(Field::Todo) => if self.add_alarm(&self.a.todo.text.clone()) { self.a.todo.clear(); } else { let q = every(&self.a.todo.text, self.a.now); if !crate::core::quick::prio(&q.0.text).0.is_empty() { self.add(q); self.a.todo.clear(); } }
             Some(Field::City) => { let s = self.a.city.text.trim().to_string(); if !s.is_empty() { self.a.cfg.city = Some(config::City { name: s, lat: 0., lon: 0. }); self.a.city.clear(); self.a.weather = None; self.wx_at = Instant::now(); self.save(); } self.a.focus = None; }
             Some(Field::Name) => {
                 let s = self.a.rename.text.trim().to_string();
@@ -1134,7 +1134,13 @@ impl Core {
                 self.a.todo.set(&format!("{}{day}{hour}{}", t.text, ["", " !", " !!"][t.prio.min(2) as usize]));
                 (self.a.todo_edit, self.a.focus) = (Some(id), Some(Field::Todo));
             }
-            Act::TodoPrio(id, n) => { if let Some(t) = self.a.todos.iter_mut().find(|t| t.id == id) { t.prio = n; } self.save(); let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x); self.open(Panel::Todos, from, bar); }
+            Act::TodoPrio(id, n) => { if let Some(t) = self.a.todos.iter_mut().find(|t| t.id == id) { t.prio = n; } self.save();
+                // depuis le menu du clic droit : retour à la liste
+                if self.pop.as_ref().is_none_or(|p| p.p != Panel::Todos) { let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x); self.open(Panel::Todos, from, bar); }
+                self.a.todo_pick = None;
+            }
+            Act::TodoPick(id) => self.a.todo_pick = if self.a.todo_pick == Some(id) { None } else { Some(id) },
+            Act::TodoMark => { let s = crate::core::quick::mark(&self.a.todo.text); self.a.todo.set(&s); self.a.focus = Some(Field::Todo); }
             Act::TodoSweep => { self.a.todos.retain(|t| !t.done); self.save(); }
             Act::ClipPin(i) => { if let Some(Clip::Text(s)) = self.a.clips.as_ref().and_then(|l| l.get(i)) { let l = self.a.cfg.clips.get_or_insert_default(); if !l.contains(s) { l.insert(0, s.clone()); l.truncate(30); } } self.save(); }
             Act::ClipUnpin(i) => { if let Some(l) = self.a.cfg.clips.as_mut().filter(|l| i < l.len()) { l.remove(i); } self.save(); }

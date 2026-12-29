@@ -88,7 +88,9 @@ pub fn todos(ui: &mut Ui, a: &App, c: R) -> f32 {
     let l = a.open_todos();
     let done = a.done_today();
     let mut y = ui.head(c, "Tâches", &if done.is_empty() { cap(&a.now.day.long()) } else { format!("{} faite{} aujourd'hui", done.len(), if done.len() > 1 { "s" } else { "" }) });
-    ui.field(r(c.x, y, c.w, 40.), Some(ic::PLUS), &a.todo, a.focus == Some(Field::Todo), if a.todo_edit.is_some() { "Modifier la tâche" } else { "Dentiste demain 15h ; ! si important" }, Field::Todo);
+    ui.field(r(c.x, y, c.w - 44., 40.), Some(ic::PLUS), &a.todo, a.focus == Some(Field::Todo), if a.todo_edit.is_some() { "Modifier la tâche" } else { "Dentiste demain 15h" }, Field::Todo);
+    let n = crate::core::quick::prio(&a.todo.text).1;
+    flag(ui, r(c.right() - 38., y + 1., 38., 38.), n, ["Priorité : normale", "Priorité : importante", "Priorité : urgente"][n as usize], Act::TodoMark);
     if !done.is_empty() { ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::BROOM, "Effacer les tâches terminées", Act::TodoSweep); }
     y += 40.;
     if !a.todo.text.trim().is_empty() {
@@ -112,17 +114,33 @@ pub fn todos(ui: &mut Ui, a: &App, c: R) -> f32 {
         let hot = ui.hot(b);
         ui.check(b.x + 13., b.cy(), d.done, key("tdc", d.id as usize), Act::Todo(d.id));
         let when = if d.done { String::new() } else { d.when(a.now.day) };
-        let ww = if hot { 38. } else { ui.c.g.measure(&when, Font::Text, 12.) + 14. };
+        let pick = !d.done && a.todo_pick == Some(d.id);
+        let ww = if pick { 106. } else if d.done { if hot { 38. } else { 4. } } else if hot { 70. } else { ui.c.g.measure(&when, Font::Text, 12.) + 46. };
         let up = !d.done && d.prio > 0;
-        if up { ui.c.text(["", "!", "!!"][d.prio.min(2) as usize], r(b.x + 38., b.y, 16., b.h), Font::Title, 15., if d.prio > 1 { t.danger } else { t.accent_ink }, Al::M); }
-        let tx = b.x + if up { 58. } else { 44. };
+        let tx = b.x + 46.;
         if a.todo_edit == Some(d.id) { ui.c.rect(b.pad(3., 3.), R_CTL, t.accent_soft); }
         ui.text(&d.text, r(tx, b.y, b.right() - ww - 4. - tx, b.h), if up { Font::Strong } else { Font::Text }, 14., if d.done { t.muted } else { t.ink });
-        ui.hit_tip(r(b.x + 40., b.y, b.w - 80., b.h), if d.done { Act::None } else { Act::TodoEdit(d.id) }, if d.done { "" } else { "Modifier ; clic droit : priorité" });
-        if hot { ui.icon_btn(r(b.right() - 36., b.y + 5., 30., 30.), ic::TRASH, "Supprimer la tâche", Act::TodoDel(d.id)); }
-        else { ui.c.text(&when, r(b.right() - ww - 2., b.y, ww - 10., b.h), if a.late(d) { Font::Strong } else { Font::Text }, 12., if a.late(d) { t.danger } else { t.muted }, Al::R); }
+        ui.hit_tip(r(b.x + 42., b.y, b.w - ww - 44., b.h), if d.done { Act::None } else { Act::TodoEdit(d.id) }, if d.done { "" } else { "Modifier ; clic droit : priorité" });
+        if up { ui.prio(b.x + 33., b.cy() - 9., d.prio, if a.todo_edit == Some(d.id) { t.accent_soft } else { t.surface }); }
+        if pick {
+            for (n, tip) in ["Normale", "Importante", "Urgente"].iter().enumerate() {
+                let k = r(b.right() - 102. + n as f32 * 33., b.y + 5., 30., 30.);
+                if d.prio == n as u8 { ui.c.rect(k, R_CTL, t.sunk); }
+                flag(ui, k, n as u8, tip, Act::TodoPrio(d.id, n as u8));
+            }
+            continue;
+        }
+        if !d.done { flag(ui, r(b.right() - 36., b.y + 5., 30., 30.), d.prio, "Choisir la priorité", Act::TodoPick(d.id)); }
+        if hot { ui.icon_btn(r(b.right() - if d.done { 36. } else { 68. }, b.y + 5., 30., 30.), ic::TRASH, "Supprimer la tâche", Act::TodoDel(d.id)); }
+        else if !d.done { ui.c.text(&when, r(b.right() - ww - 2., b.y, ww - 40., b.h), if a.late(d) { Font::Strong } else { Font::Text }, 12., if a.late(d) { t.danger } else { t.muted }, Al::R); }
     });
     y + h + P
+}
+
+/// Drapeau de priorité : au trait si normale, plein et en couleur sinon.
+fn flag(ui: &mut Ui, b: R, n: u8, tip: &str, act: Act) {
+    let (col, f) = if n > 0 { (theme::prio(n).0, Font::Fill) } else { (ui.t.muted.a(0.7), Font::Icon) };
+    ui.icon_btn_c(b, ic::FLAG, tip, col, f, act);
 }
 
 pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {

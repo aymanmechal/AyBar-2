@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 // Fait par tools/fonts.py : ne pas modifier à la main.
 pub const HOUSE: char = '\u{e2c2}';
+pub const FLAG: char = '\u{e244}';
 pub const MAGNIFYING_GLASS: char = '\u{e30c}';
 pub const SQUARES_FOUR: char = '\u{e464}';
 pub const GEAR: char = '\u{e270}';

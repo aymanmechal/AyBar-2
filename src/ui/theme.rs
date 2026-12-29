@@ -58,6 +58,9 @@ pub struct Theme {
     pub shadow: C,
 }
 
+/// Priorité d'une tâche : fond et signe. Jaune : importante, rouge : urgente ; les mêmes en clair et en sombre.
+pub fn prio(n: u8) -> (C, C) { if n > 1 { (hex(0xD42A2A), hex(0xFFF6EF)) } else { (hex(0xFFC83D), hex(0x2B1B14)) } }
+
 /// Accents de la DA (section 10), plus la couleur du fond d'écran.
 pub const ACCENTS: [(&str, &str); 4] = [("corail", "Corail"), ("framboise", "Framboise"), ("menthe", "Menthe"), ("fond", "Fond d'écran")];
 
