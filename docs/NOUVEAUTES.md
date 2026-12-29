@@ -1,13 +1,11 @@
 # AyBar 2
 
-## 2.0.0-alpha.11 · 29 décembre 2026
-
-- Choisis où va chaque tuile : à gauche, au milieu ou à droite. Clic droit sur une tuile, ou glisse-la dans Réglages → Tuiles. Chaque écran a son choix.
-- Lueur est maintenant à droite, à côté du son.
-- Musique : le volume de ce qui joue est dans le panneau, et à la molette sur la tuile.
-
 ## 2.0.0-alpha.10 · 29 décembre 2026
 
+- Choisis où va chaque tuile : à gauche, au milieu ou à droite. Clic droit sur une tuile, ou glisse-la dans Réglages → Tuiles. Chaque écran a son choix.
+- Barre de relais : quand un jeu ou un film remplit l'écran principal, l'autre écran montre une troisième barre, avec ce que la principale ne montre plus. Compose-la dans Réglages → Tuiles → « Relais ». Ta barre « Plein écran » d'AyBar 1 est reprise.
+- Lueur est maintenant à droite, à côté du son.
+- Musique : le volume de ce qui joue est dans le panneau, et à la molette sur la tuile.
 - Clic droit sur une tuile : « Icône seule » ou « Afficher en grand », barre par barre. Aussi dans Réglages → Tuiles. Tes choix d'AyBar 1 sont repris.
 - Claude : le logo au milieu, et l'anneau montre ce que tu as utilisé. En grand, le nom et le pourcentage de chaque compte.
 - Minuteur refait, avec quatre onglets. Choisis la durée aux boutons ou à la molette, ajoute 1 ou 5 minutes en route. Le chronomètre a ses tours.

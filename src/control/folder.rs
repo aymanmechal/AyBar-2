@@ -73,7 +73,7 @@ impl Core {
             let d = if p.1 < l.y + 26. { -9. } else if p.1 > l.bottom() - 26. { 9. } else { 0. };
             if d != 0. { let s = q.v.m.scroll.entry(key("tiles", 0)).or_default(); s.0 = (s.0 + d).clamp(0., s.1); }
         }
-        let at = self.tile_at();
+        let at = self.tile_edit();
         let id = TILES[i].0;
         let l = self.a.cfg.edit_tiles(at);
         let b = config::blocks(l);

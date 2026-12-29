@@ -206,18 +206,31 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
         1 => {
             // chaque écran peut avoir sa propre barre
             let several = g.all_screens && a.screens.len() > 1;
-            let cur = a.screens.get(a.tile_screen).filter(|s| several && !s.main);
+            use crate::core::config::RELAY;
+            let relay = several && a.tile_screen == a.screens.len();
+            // aucun : l'écran principal
+            let cur = if relay { Some(RELAY) } else { a.screens.get(a.tile_screen).filter(|s| several && !s.main).map(|s| s.at) };
             if several {
-                let names: Vec<String> = a.screens.iter().enumerate().map(|(i, s)| if s.main { "Principal".into() } else { format!("Écran {}", i + 1) }).collect();
-                let l: Vec<(&str, Option<char>)> = names.iter().map(|n| (n.as_str(), Some(ic::MONITOR))).collect();
+                let mut names: Vec<String> = a.screens.iter().enumerate().map(|(i, s)| if s.main { "Principal".into() } else { format!("Écran {}", i + 1) }).collect();
+                names.push("Relais".into());
+                let l: Vec<(&str, Option<char>)> = names.iter().enumerate().map(|(i, n)| (n.as_str(), Some(if i == a.screens.len() { ic::GAME_CONTROLLER } else { ic::MONITOR }))).collect();
                 ui.segments(r(c.x, y, c.w, 36.), "tscreen", &l, a.tile_screen.min(l.len() - 1), Act::TileScreen);
                 y += 36. + S3;
             }
-            let own = cur.is_some_and(|s| g.own_bar(s.at));
-            ui.text(if cur.is_some_and(|s| g.stretch && g.light_bar(s.at)) { "Avec une fenêtre agrandie : la barre complète." } else if cur.is_none() || own { "Glisse une ligne pour la changer de place ou de bloc." } else { "La même barre que l'écran principal, tant que tu ne changes rien." }, r(c.x + 2., y, c.w - 180., 20.), Font::Text, 13., t.muted);
-            if own { ui.button(r(c.right() - 170., y - 6., 170., 30.), "Comme le principal", None, Kind::Ghost, Act::TileSame); }
+            if relay {
+                let b = r(c.x, y, c.w, 56.);
+                ui.card(b);
+                let on = g.relay != Some(false);
+                let k = ui.setting(b, "Pendant un jeu ou un film en plein écran", "La barre principale est cachée : l'autre écran montre celle-ci", 40.);
+                ui.toggle(k.right(), k.cy(), on, "relay", Act::Relay(!on));
+                y = b.bottom() + S3;
+            }
+            let own = if relay { g.has_relay() } else { cur.is_some_and(|s| g.own_bar(s)) };
+            ui.text(if relay && !own { "D'office : la barre de cet écran, plus ce qui manque." } else if cur.is_some_and(|s| !relay && g.stretch && g.light_bar(s)) { "Avec une fenêtre agrandie : la barre complète." } else if cur.is_none() || own { "Glisse une ligne pour la changer de place ou de bloc." } else { "La même barre que l'écran principal, tant que tu ne changes rien." }, r(c.x + 2., y, c.w - 180., 20.), Font::Text, 13., t.muted);
+            if own { ui.button(r(c.right() - 170., y - 6., 170., 30.), if relay { "Remettre d'office" } else { "Comme le principal" }, None, Kind::Ghost, Act::TileSame); }
             y += 28.;
-            let tiles = cur.map_or(&g.tiles, |s| g.tiles_at(s.at));
+            let relayed;
+            let tiles = if relay { relayed = g.relay_tiles(a.screens.iter().find(|s| !s.main).map_or((0, 0), |s| s.at)); &relayed } else { cur.map_or(&g.tiles, |s| g.tiles_at(s)) };
             // les trois blocs de la barre, puis ce qui est masqué
             let parts = crate::core::config::blocks(tiles);
             let find = |id: &String| TILES.iter().position(|t| t.0 == id);
@@ -229,7 +242,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             let last = l.iter().rev().find(|x| x.1 < 3).and_then(|x| x.0);
             const ROW: f32 = 50.;
             const HEAD: f32 = 32.;
-            let vh = if several { 390. } else { 440. };
+            let vh = if relay { 320. } else if several { 390. } else { 440. };
             let total: f32 = l.iter().map(|x| if x.0.is_some() { ROW } else { HEAD }).sum();
             ui.card(r(c.x, y, c.w, vh));
             ui.scroll("tiles", r(c.x, y, c.w, vh), total, |ui, y0| {
@@ -258,7 +271,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
                     let e = ui.setting(r(k.x + 12., k.y, k.w - 12., k.h), name, help, if two { 156. } else { 122. });
                     let e = r(e.right() - 122., e.y, 122., e.h);
                     if two {
-                        let small = a.cfg.small_at(cur.map_or((0, 0), |s| s.at)).iter().any(|t| t == id);
+                        let small = a.cfg.small_at(if relay && !own { a.screens.iter().find(|s| !s.main).map_or((0, 0), |s| s.at) } else { cur.unwrap_or_default() }).iter().any(|t| t == id);
                         ui.icon_btn(r(e.x - 34., k.cy() - 16., 32., 32.), if small { ic::ARROWS_OUT } else { ic::ARROWS_IN }, if small { "Afficher en grand" } else { "Icône seule" }, Act::SmallAt(*i));
                     }
                     if on && (Some(*i) != first || *g > 0) { ui.icon_btn(r(e.x, k.cy() - 16., 32., 32.), ic::CARET_UP, "Avancer", Act::TileMove(*i, -1)); }

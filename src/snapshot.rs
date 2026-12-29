@@ -315,6 +315,13 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.deck_value.set("Ctrl+Maj+Truc");
         s.panel(&format!("{mode}-raccourci"), &mut a, Panel::DeckEdit("f".into()), None);
         for t in 0..3 { a.tab = t; s.panel(&format!("{mode}-reglages-{t}"), &mut a, Panel::Settings, None); }
+        (a.tab, a.tile_screen) = (1, 2);
+        s.panel(&format!("{mode}-reglages-relais"), &mut a, Panel::Settings, None);
+        a.tile_screen = 0;
+        a.cfg.second = ["start", "apps", "monitor", "sound", "clock"].map(String::from).to_vec();
+        let (t, _) = a.cfg.look((-1920, 0), false, true);
+        s.bar_on(&format!("{mode}-barre-relais"), &mut a, (1920., &t), false, None);
+        a.cfg.second.clear();
         a.search.set("calc");
         a.found = vec![Found::App { name: "Calculatrice".into(), path: "x:calc".into() }, Found::Calc("1\u{202f}250,5".into()), Found::File { name: "calcul loyer.xlsx".into(), dir: "C:\\Users\\ayman\\Documents".into(), folder: false }, Found::Web("calc".into()), Found::Ask("calc".into())];
         s.panel(&format!("{mode}-recherche"), &mut a, Panel::Start, None);

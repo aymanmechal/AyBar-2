@@ -570,7 +570,7 @@ impl Core {
         // changement de panneau : même fenêtre, même place, sans clignoter
         if let Some(q) = &mut self.pop { if !q.closing && q.bar == bar && !matches!(p, Panel::Menu(_)) && !matches!(q.p, Panel::Menu(_)) && q.x == x { q.p = p; q.v.c = None; q.v.m = Mem::default(); q.v.dirty = true; self.rewatch(); return; } }
         let Some(h) = create(w!("AyBar2"), WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) else { return };
-        self.a.pop_at = (self.bars[bar].screen.left, self.bars[bar].screen.top);
+        self.a.pop_at = self.look_at(&self.bars[bar]);
         self.pop = Some(Pop { v: View::new(h, self.bars[bar].v.scale), p, x, bar, height: 320., closing: false, since: Instant::now() });
         unsafe { let _ = ShowWindow(h, SW_SHOWNOACTIVATE); if !SetForegroundWindow(h).as_bool() { wins::show(h.0 as isize); } let _ = SetFocus(Some(h)); }
         self.rewatch();
@@ -643,13 +643,13 @@ impl Core {
             _ if on.is_some() => {
                 let mut l = vec![];
                 if let (Some(id), Some(b)) = (tile_of(act), on.and_then(|i| self.bars.get(i))) {
-                    let at = (b.screen.left, b.screen.top);
+                    let at = self.look_at(b);
                     l.push(it(' ', TILES.iter().find(|t| t.0 == id).map_or("", |t| t.1), Act::None));
                     if config::SIZED.contains(&id) { l.push(if self.a.cfg.small_at(at).iter().any(|t| t == id) { it(ic::ARROWS_OUT, "Afficher en grand", Act::Small(id.into())) } else { it(ic::ARROWS_IN, "Icône seule", Act::Small(id.into())) }); }
                     let now = config::blocks(self.a.cfg.tiles_at(at)).iter().position(|b| b.iter().any(|t| t == id));
                     for (i, (icon, name)) in [(ic::ARROW_LEFT, "Mettre à gauche"), (ic::COLUMNS, "Mettre au milieu"), (ic::ARROW_RIGHT, "Mettre à droite")].into_iter().enumerate() { if now != Some(i) { l.push(it(icon, name, Act::Side(id.into(), i))); } }
                     l.push(line());
-                    if id == "monitor" { let on = self.a.cfg.gauges_at((b.screen.left, b.screen.top)); for (g, name, _) in self.a.gauge_list() { l.push(it(if on.contains(&g) { ic::CHECK } else { ' ' }, &name, Act::Gauge(g))); } l.push(line()); }
+                    if id == "monitor" { let on = self.a.cfg.gauges_at(at); for (g, name, _) in self.a.gauge_list() { l.push(it(if on.contains(&g) { ic::CHECK } else { ' ' }, &name, Act::Gauge(g))); } l.push(line()); }
                     if id == "discord" { self.discord_menu(&mut l); }
                 }
                 l.extend([it(ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)), it(ic::SQUARES_FOUR, "Choisir les tuiles", Act::Tab(1)), it(ic::CHART_BAR, "Gestionnaire des tâches", Act::Run("taskmgr.exe".into())), it(ic::STACK, "Vue des tâches", Act::TaskView), it(ic::DESKTOP, "Afficher le bureau", Act::Desktop), line(), it(ic::X, "Quitter AyBar", Act::Quit)]);
@@ -973,10 +973,9 @@ impl Core {
                 }
             }
             Act::Set(k, v) => self.set(k, v),
-            Act::Gauge(id) => { if let Some(b) = self.bars.get(bar) { let at = (b.screen.left, b.screen.top); self.a.cfg.flip_gauge(at, &id); } self.rewatch(); self.save(); }
+            Act::Gauge(id) => { if let Some(at) = self.edit_at(bar) { self.a.cfg.flip_gauge(at, &id); } self.rewatch(); self.save(); }
             Act::Side(id, to) => {
-                if let Some(b) = self.bars.get(bar) {
-                    let at = (b.screen.left, b.screen.top);
+                if let Some(at) = self.edit_at(bar) {
                     let l = self.a.cfg.edit_tiles((at != (0, 0)).then_some(at));
                     // du côté d'où elle vient : à droite, juste avant le son
                     let from = config::blocks(l).iter().position(|b| b.contains(&id)).unwrap_or(1);
@@ -985,12 +984,13 @@ impl Core {
                 self.save();
                 self.close();
             }
-            Act::Small(id) => { if let Some(b) = self.bars.get(bar) { let at = (b.screen.left, b.screen.top); self.a.cfg.flip_small(at, &id); } self.save(); self.close(); }
-            Act::SmallAt(i) => { let at = self.tile_at().unwrap_or_default(); self.a.cfg.flip_small(at, TILES[i].0); self.save(); }
-            Act::Tile(i) => { let id = TILES[i].0; let at = self.tile_at(); let l = self.a.cfg.edit_tiles(at); if l.iter().any(|t| t == id) { l.retain(|t| t != id); } else { config::place(l, id, config::block_of(id), usize::MAX); } self.save(); }
+            Act::Relay(on) => { self.a.cfg.relay = Some(on); self.save(); }
+            Act::Small(id) => { if let Some(at) = self.edit_at(bar) { self.a.cfg.flip_small(at, &id); } self.save(); self.close(); }
+            Act::SmallAt(i) => { let at = self.tile_edit().unwrap_or_default(); self.a.cfg.flip_small(at, TILES[i].0); self.save(); }
+            Act::Tile(i) => { let id = TILES[i].0; let at = self.tile_edit(); let l = self.a.cfg.edit_tiles(at); if l.iter().any(|t| t == id) { l.retain(|t| t != id); } else { config::place(l, id, config::block_of(id), usize::MAX); } self.save(); }
             Act::TileScreen(i) => self.a.tile_screen = i,
-            Act::TileSame => { if let Some(at) = self.tile_at() { self.a.cfg.follow_main(at); self.save(); } }
-            Act::TileMove(i, d) => { let at = self.tile_at(); config::nudge(self.a.cfg.edit_tiles(at), TILES[i].0, d); self.save(); }
+            Act::TileSame => { if let Some(at) = self.tile_at() { if at == config::RELAY { self.a.cfg.reset_relay(); } else { self.a.cfg.follow_main(at); } self.save(); } }
+            Act::TileMove(i, d) => { let at = self.tile_edit(); config::nudge(self.a.cfg.edit_tiles(at), TILES[i].0, d); self.save(); }
             Act::Desktop => { self.close(); shell::keys(&[VK_LWIN.0, VK_D.0]); }
             Act::TaskView => { self.close(); shell::keys(&[VK_LWIN.0, VK_TAB.0]); }
             Act::Notifs => { self.close(); shell::keys(&[VK_LWIN.0, VK_N.0]); }
@@ -1014,7 +1014,26 @@ impl Core {
         self.pin_name(path).or_else(|| self.a.slots.iter().find_map(|s| match s { Slot::App { path: p, name, .. } if p == path => Some(name.clone()), _ => None })).or_else(|| self.a.index.iter().find(|x| x.1 == path).map(|x| x.0.clone())).unwrap_or("App".into())
     }
     /// Écran dont on règle les tuiles ; aucun pour le principal.
-    fn tile_at(&self) -> Option<(i32, i32)> { self.a.screens.get(self.a.tile_screen).filter(|s| !s.main && self.a.cfg.all_screens).map(|s| s.at) }
+    fn tile_at(&self) -> Option<(i32, i32)> {
+        if self.a.tile_screen == self.a.screens.len() && self.a.screens.len() > 1 && self.a.cfg.all_screens { return Some(config::RELAY); }
+        self.a.screens.get(self.a.tile_screen).filter(|s| !s.main && self.a.cfg.all_screens)
+            .map(|s| s.at)
+    }
+    /// Pareil, avant un changement : la barre de relais devient la tienne.
+    fn tile_edit(&mut self) -> Option<(i32, i32)> {
+        let at = self.tile_at();
+        if at == Some(config::RELAY) { let s = self.a.screens.iter().find(|s| !s.main).map_or((0, 0), |s| s.at); self.a.cfg.own_relay(s); }
+        at
+    }
+    /// Barre dont suivre les choix sur cet écran, en ce moment.
+    fn look_at(&self, b: &Bar) -> (i32, i32) { self.a.cfg.look((b.screen.left, b.screen.top), false, self.a.relaying).1 }
+    fn edit_at(&mut self, bar: usize) -> Option<(i32, i32)> {
+        let b = self.bars.get(bar)?;
+        let at = (b.screen.left, b.screen.top);
+        if !(self.a.relaying && at != (0, 0) && self.a.cfg.relay != Some(false)) { return Some(at); }
+        self.a.cfg.own_relay(at);
+        Some(config::RELAY)
+    }
     fn set(&mut self, k: &str, v: String) {
         let on = v == "oui";
         let c = &mut self.a.cfg;

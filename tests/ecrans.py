@@ -65,6 +65,11 @@ u.SystemParametersInfoW(47, 0, ctypes.byref(wintypes.RECT(*B)), 2); print('place
 # petit écran : un panneau très haut rétrécit pour tenir entier
 click(has(B, 'Open(Monitor)')); time.sleep(5); shot('09-petit-ecran'); pan = zones('panneau'); check('petit écran : panneau entier', pan and all(inside(z, B) for z in pan) and has(B, 'Open(Lighten)', 'panneau'), pan[:3])
 click(has(B, 'Open(Lighten)', 'panneau')); time.sleep(3); shot('10-petit-alleger'); pan = zones('panneau'); check('petit écran : alléger entier', pan and all(inside(z, B) for z in pan), pan[:3]); u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); time.sleep(0.8)
+# jeu sur l'écran principal : l'autre prend le relais, puis redevient comme avant
+sys_exe = sys.executable; film = subprocess.Popen([sys_exe, '-c', f"import tkinter; r = tkinter.Tk(); r.configure(bg='#132'); r.geometry('+{A[0]}+{A[1]}'); r.update(); r.attributes('-fullscreen', True); r.after(200, r.focus_force); r.mainloop()"])
+check('relais : ce que le principal montrait passe ici', until(lambda: has(B, 'Open(Postit)') and has(B, 'Open(Todos)') and has(B, 'Open(Time)'), 14), [z[0] for z in on(B)]); time.sleep(1); shot('11-relais')
+click(has(B, 'Open(Time)')); check('relais : un clic ici ne le quitte pas', until(lambda: has(B, 'Open(Postit)') and on(B, 'panneau'), 4)); u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); time.sleep(4); check('relais : toujours là', has(B, 'Open(Postit)'))
+film.kill(); check('jeu fini : la barre habituelle revient', until(lambda: not has(B, 'Open(Postit)') and has(B, 'Open(Monitor)'), 8), [z[0] for z in on(B)]); time.sleep(0.6)
 # réglages : le second écran garde sa barre
 u.SetCursorPos((B[0] + B[2]) // 2, (B[1] + B[3]) // 2); u.keybd_event(91, 0, 0, 0); u.keybd_event(91, 0, 2, 0); time.sleep(1.2); shot('04-touche-windows')
 pan = zones('panneau'); check('touche Windows : sur l\'écran de la souris', pan and all(inside(z, B) for z in pan), pan[:4])

@@ -56,7 +56,14 @@ def move(x, y): u.SetCursorPos(x, y); u.mouse_event(1, 1, 0, 0, 0); u.mouse_even
 def click(p, right=False):
     move(*p); d, up = (8, 16) if right else (2, 4)
     u.mouse_event(d, 0, 0, 0, 0); time.sleep(0.05); u.mouse_event(up, 0, 0, 0, 0); time.sleep(0.7)
-def go(act, where='panneau'): click(until(lambda: zone(act, where), 10))  # attend que ce soit affiché
+def go(act, where='panneau'):  # attend que ce soit affiché, et que ça ne bouge plus
+    p = until(lambda: zone(act, where), 10)
+    for _ in range(12):
+        time.sleep(0.2); q = zone(act, where)
+        if q and q == p: break
+        p = q or p
+    if not p: print('introuvable :', act, [z[1] for z in zones() if z[0] == where][:40]); shot('99-introuvable')
+    click(p)
 def key(*k):
     for v in k: u.keybd_event(v, 0, 0, 0)
     for v in reversed(k): u.keybd_event(v, 0, 2, 0)

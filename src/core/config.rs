@@ -35,6 +35,9 @@ pub const TILES: [(&str, &str, &str); 18] = [
     ("desktop", "Bureau", "Un clic au bord pour voir le bureau"),
 ];
 
+/// Barre des autres écrans pendant qu'un jeu ou un film remplit le principal. Rangée avec les barres par écran, à une place qu'aucun écran n'a.
+pub const RELAY: (i32, i32) = (i32::MIN, 0);
+fn place_key(at: (i32, i32)) -> String { if at == (0, 0) { String::new() } else { format!("{},{}", at.0, at.1) } }
 /// Sépare les trois blocs d'une barre dans sa liste de tuiles : gauche, milieu, droite.
 pub const CUT: &str = "|";
 /// Bloc d'une tuile tant que personne n'a choisi.
@@ -90,6 +93,8 @@ pub struct Config {
     pub bars: BTreeMap<String, Vec<String>>,
     /// Tuiles en icône seule, par barre : position de l'écran, ou vide pour le principal. `None` : pas encore repris d'AyBar 1.
     pub small: Option<BTreeMap<String, Vec<String>>>,
+    /// Barre de relais en marche. `None` : pas encore reprise d'AyBar 1.
+    pub relay: Option<bool>,
     /// Jauges de la tuile Ressources, par barre comme `small` : cpu, ram, gpu, ou un disque (« C: »).
     pub gauges: Option<BTreeMap<String, Vec<String>>>,
     /// Noms choisis pour les apps, par clé.
@@ -162,7 +167,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            playlists: vec![], game: true, discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            playlists: vec![], game: true, discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
@@ -210,6 +215,31 @@ impl Config {
     /// Barre affichée. En pleine largeur (`full`), la place ne manque plus : un écran à la barre allégée reçoit la complète.
     pub fn shown_at(&self, at: (i32, i32), full: bool) -> &Vec<String> { if full && self.own(at).is_none() { &self.tiles } else { self.tiles_at(at) } }
     pub fn tiles_at(&self, at: (i32, i32)) -> &Vec<String> { self.own(at).map_or(if self.apart(at) { &self.second } else { &self.tiles }, |k| &self.bars[k]) }
+    /// Tuiles de la barre de relais pour l'écran `at` : les siennes, sinon celles de cet écran et ce que le principal ne montre plus.
+    pub fn relay_tiles(&self, at: (i32, i32)) -> Vec<String> {
+        if let Some(k) = self.own(RELAY) { return self.bars[k].clone(); }
+        let mut b = blocks(self.tiles_at(at));
+        for (g, l) in blocks(&self.tiles).into_iter().enumerate() {
+            let new: Vec<String> = l.into_iter().filter(|t| !b.iter().flatten().any(|x| x == t)).collect();
+            let i = if g == 2 { 0 } else { b[g].len() };
+            b[g].splice(i..i, new);
+        }
+        joined(b)
+    }
+    pub fn has_relay(&self) -> bool { self.own(RELAY).is_some() }
+    /// Avant un premier changement : la barre de relais part de ce qu'elle montrait.
+    pub fn own_relay(&mut self, at: (i32, i32)) {
+        if self.has_relay() { return; }
+        let (t, s, g) = (self.relay_tiles(at), self.small_at(at).to_vec(), self.gauges_at(at));
+        self.bars.insert(place_key(RELAY), t);
+        self.small.get_or_insert_default().insert(place_key(RELAY), s);
+        self.gauges.get_or_insert_default().insert(place_key(RELAY), g);
+    }
+    pub fn reset_relay(&mut self) { let k = place_key(RELAY); self.bars.remove(&k); for m in [&mut self.small, &mut self.gauges].into_iter().flatten() { m.remove(&k); } }
+    /// Tuiles montrées sur l'écran `at`, et la barre dont suivre les tailles et les jauges.
+    pub fn look(&self, at: (i32, i32), full: bool, relaying: bool) -> (Vec<String>, (i32, i32)) {
+        if relaying && at != (0, 0) && self.relay != Some(false) { (self.relay_tiles(at), if self.has_relay() { RELAY } else { at }) } else { (self.shown_at(at, full).clone(), at) }
+    }
     /// Tuiles à modifier. Un écran qui suivait la barre principale prend la sienne.
     pub fn edit_tiles(&mut self, at: Option<(i32, i32)>) -> &mut Vec<String> {
         let Some(at) = at else { return &mut self.tiles };
@@ -238,7 +268,7 @@ fn on_bar(m: &Option<BTreeMap<String, Vec<String>>>, at: (i32, i32)) -> Option<&
 fn flip(m: &mut Option<BTreeMap<String, Vec<String>>>, mut l: Vec<String>, at: (i32, i32), id: &str) {
     if l.iter().any(|t| t == id) { l.retain(|t| t != id); } else { l.push(id.into()); }
     let m = m.get_or_insert_default();
-    let k = if at == (0, 0) { String::new() } else { near(m, at).cloned().unwrap_or(format!("{},{}", at.0, at.1)) };
+    let k = if at == (0, 0) { String::new() } else { near(m, at).cloned().unwrap_or(place_key(at)) };
     m.insert(k, l);
 }
 fn near<T>(m: &BTreeMap<String, T>, at: (i32, i32)) -> Option<&String> {
@@ -270,11 +300,12 @@ pub fn load() -> Config {
         if c.from_v1 && !c.bar_pins { bar_pins(&mut c, None, &read(&v1).unwrap_or_default()); write(&p, &c); }
         if c.from_v1 && c.small.is_none() { c.small = Some(small(&read(&v1).unwrap_or_default())); write(&p, &c); }
         if c.from_v1 && c.gauges.is_none() { c.gauges = Some(gauges(&read(&v1).unwrap_or_default(), &drives())); write(&p, &c); }
+        if c.from_v1 && c.relay.is_none() { relay(&mut c, &read(&v1).unwrap_or_default(), &drives()); write(&p, &c); }
         return c;
     }
     if p.exists() { let _ = std::fs::copy(&p, p.with_extension("illisible.json")); } // jamais écrasé sans copie
     let c = match read::<Value>(&v1) {
-        Some(v) => { let mut c = import(&v); bar_pins(&mut c, Some(&v["pinOrder"]), &v); c }
+        Some(v) => { let mut c = import(&v); relay(&mut c, &v, &drives()); bar_pins(&mut c, Some(&v["pinOrder"]), &v); c }
         // rien à régler : AyBar prend la place de la barre de Windows, qui revient dès qu'il se ferme
         None => Config { replace: true, ..Default::default() },
     };
@@ -332,6 +363,20 @@ fn small(v: &Value) -> BTreeMap<String, Vec<String>> {
     m.extend(v["iconWidgetsScreens"].as_object().into_iter().flatten().map(|(k, l)| (k.clone(), list(l))));
     m.insert(String::new(), list(&v["iconWidgets"]));
     m
+}
+/// Barre « plein écran » d'AyBar 1, avec ses tuiles en icône et ses jauges.
+fn relay(c: &mut Config, v: &Value, disks: &[String]) {
+    c.relay = Some(true);
+    let Some(id) = v["fsBarScreens"].as_object().and_then(|m| m.values().find_map(Value::as_str)) else { return };
+    let Some(b) = v["savedBars"].as_array().and_then(|l| l.iter().find(|b| b["id"] == id)) else { return };
+    let mut seen = std::collections::HashSet::new();
+    let list = |v: &Value| -> Vec<&'static str> { v.as_array().into_iter().flatten().filter_map(|w| tile(w.as_str()?)).collect() };
+    let t: Vec<String> = list(&b["widgets"]).into_iter().filter(|t| seen.insert(*t)).map(String::from).collect();
+    if t.is_empty() { return; }
+    let k = place_key(RELAY);
+    c.small.get_or_insert_default().insert(k.clone(), list(&b["iconWidgets"]).into_iter().filter(|t| SIZED.contains(t) && *t != "monitor").map(String::from).collect());
+    if let Some(l) = gauges(b, disks).remove("") { c.gauges.get_or_insert_default().insert(k.clone(), l); }
+    c.bars.insert(k, t);
 }
 /// Jauges qu'AyBar 1 montrait sur chaque barre. Son widget Stockage : tous les disques.
 fn gauges(v: &Value, disks: &[String]) -> BTreeMap<String, Vec<String>> {
@@ -406,6 +451,28 @@ mod tests {
         c.flip_small((0, 1080), "todos");
         c.flip_small((0, 0), "media");
         assert_eq!((c.small_at((0, 1080)), c.small_at((0, 0)).len()), (&["ai".into()][..], 3));
+    }
+    #[test]
+    fn relay_bar() {
+        let l = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
+        let at = (-1920, 0);
+        let mut c = Config { tiles: l("start apps media todos lueur sound clock"), second: l("start apps monitor sound clock"), ..Default::default() };
+        // d'office : celle de l'écran, et ce que le principal ne montre plus
+        assert_eq!(c.look(at, false, true).0.join(" "), "start apps | monitor media todos | lueur sound clock");
+        assert_eq!((c.look(at, false, false).0.len(), c.look((0, 0), false, true).0.len()), (5, 7));
+        c.own_relay(at);
+        nudge(c.edit_tiles(Some(RELAY)), "media", -1);
+        c.flip_small(RELAY, "todos");
+        assert_eq!((c.look(at, false, true).0.join(" ").as_str(), c.look(at, false, true).1), ("start apps | media monitor todos | lueur sound clock", RELAY));
+        assert!(c.small_at(RELAY) == ["todos"] && c.small_at(at).is_empty() && c.tiles_at(at).len() == 5);
+        c = c.clean();
+        assert!(c.has_relay());
+        c.reset_relay();
+        assert!(!c.has_relay());
+        // celle d'AyBar 1
+        let v = serde_json::json!({ "fsBarScreens": { "-1920,0": "b" }, "savedBars": [{ "id": "a", "widgets": ["foot"] }, { "id": "b", "widgets": ["start", "gpu", "claude", "media", "todos", "mic"], "iconWidgets": ["todos"] }] });
+        relay(&mut c, &v, &[]);
+        assert_eq!((c.bars[&place_key(RELAY)].join(" ").as_str(), c.small_at(RELAY), c.gauges_at(RELAY)), ("start monitor ai media todos sound", &["todos".to_string()][..], vec!["gpu".to_string()]));
     }
     #[test]
     fn three_blocks() {

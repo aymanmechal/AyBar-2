@@ -89,3 +89,7 @@ Panneau et réglages : `src/panels/discord.rs`, `src/control/discord.rs`. Le nom
 ## Trois blocs
 
 La liste des tuiles d'une barre contient deux séparateurs (`CUT`) : gauche, milieu, droite. Sans séparateur, chaque tuile va dans son bloc habituel (`block_of` dans `src/core/config.rs`) ; le premier déplacement les écrit.
+
+## Barre de relais
+
+Quand une fenêtre remplit l'écran principal depuis trois secondes (`relaying`, `src/control/desk.rs`), les autres écrans montrent la barre `RELAY`, rangée dans `bars`, `small` et `gauges` à une position qu'aucun écran n'a. Tant qu'elle n'a pas été réglée : la barre de l'écran, plus les tuiles du principal qui y manquent. Un clic droit pendant le relais règle cette barre-là.

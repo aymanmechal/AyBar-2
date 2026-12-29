@@ -46,6 +46,10 @@ impl Core {
         if self.desk.film.is_none() { let h = wins::front(); if let Some(mon) = wins::fills(h) { self.desk.film = Some(Film { h, mon, at: now }); self.desk.woken.clear(); } }
         let game = self.desk.film.as_ref().filter(|f| f.at.elapsed() > Duration::from_secs(3)).map_or(0, |f| f.h);
         if game != self.desk.asked { self.desk.asked = game; self.calm(); if game != 0 && self.a.cfg.game { crate::sys::worker::game(&self.work, game); } }
+        // l'écran principal est pris depuis trois secondes : les autres prennent le relais
+        let main = self.a.screens.iter().find(|s| s.main).map(|s| s.mon);
+        let on = self.desk.film.as_ref().is_some_and(|f| Some(f.mon) == main && f.at.elapsed() > Duration::from_secs(3));
+        if on != self.a.relaying { self.a.relaying = on; self.dirty(); }
         self.veil();
         self.listen();
         if now >= self.desk.count_at { self.desk.count_at = now + Duration::from_secs(5); self.count(); }
