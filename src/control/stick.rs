@@ -1,8 +1,31 @@
 //! Panneaux épinglés : ils restent ouverts, au-dessus du reste, là où on les a mis.
 use super::*;
 
+/// Menu d'une icône cachée : son programme, l'heure du clic, et où il est affiché.
+pub struct Stay { pid: u32, at: Instant, menus: Vec<RECT> }
+fn has(r: &RECT, (x, y): (i32, i32)) -> bool { x >= r.left && x < r.right && y >= r.top && y < r.bottom }
 fn mouse() -> (i32, i32) { let mut p = POINT::default(); unsafe { let _ = GetCursorPos(&mut p); } (p.x, p.y) }
 impl Core {
+    /// Clic droit sur une icône cachée : son menu s'ouvre, et le panneau reste pour en fermer d'autres.
+    pub(super) fn tray_menu(&mut self, k: &str) {
+        self.stay = Some(Stay { pid: 0, at: Instant::now(), menus: vec![] });
+        let pid = crate::sys::tray::click(k, true);
+        match (pid, &mut self.stay) { (Some(p), Some(s)) => s.pid = p, _ => self.stay = None }
+    }
+    pub(super) fn stay_step(&mut self) {
+        let Some(s) = &mut self.stay else { return };
+        let l = crate::sys::tray::menus(s.pid);
+        if !l.is_empty() { s.menus = l; return; }
+        // le menu met parfois un instant à venir
+        if s.menus.is_empty() && s.at.elapsed() < Duration::from_millis(1500) { return; }
+        let (s, m) = (self.stay.take().unwrap(), mouse());
+        let Some(h) = self.pop.as_ref().filter(|p| !p.closing).map(|p| p.v.h) else { return };
+        let mut r = RECT::default();
+        unsafe { let _ = GetWindowRect(h, &mut r); }
+        // un choix dans le menu, ou un retour au panneau : il reste. Un clic ailleurs, ou une fenêtre ouverte par l'app : il se ferme
+        let opened = { let f = wins::front(); wins::pid(f) == s.pid && self.a.wins.iter().any(|w| w.hwnd == f) };
+        if !opened && (s.menus.is_empty() || s.menus.iter().chain([&r]).any(|r| has(r, m))) { wins::show(h.0 as isize); } else { self.close(); }
+    }
     pub(super) fn stick(&mut self) {
         let Some(p) = &mut self.pop else { return };
         p.stuck = !p.stuck && sticks(&p.p);

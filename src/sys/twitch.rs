@@ -1,7 +1,7 @@
 //! Twitch : chaînes suivies en direct. La personne tape un code sur twitch.tv, AyBar ne voit jamais son mot de passe.
 //! Jetons : voir `secret`. Une seule autorisation demandée : lire les chaînes suivies.
 use super::{ai::unix, http, secret, wall};
-use crate::core::twitch::{lives, Live};
+use crate::core::twitch::{chans, lives, Chan, Live};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::mpsc::*;
@@ -12,8 +12,10 @@ pub enum Status { #[default] Off, /// Le code est affiché, on attend qu'il soit
     Code, Ready }
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct State { pub status: Status, pub code: String, pub page: String, pub user: String, pub error: String, /// Une première liste a été lue.
-    pub read: bool, pub live: Vec<Live> }
-pub enum Ask { Login, Logout, Read }
+    pub read: bool, pub live: Vec<Live>, /// Toutes les chaînes suivies, relues toutes les six heures.
+    pub all: Vec<Chan> }
+pub enum Ask { Login, Logout, /// Relire ; les chaînes prioritaires, pour leur image même hors ligne.
+    Read(Vec<String>) }
 type Px = Option<(u32, u32, Vec<u8>)>;
 pub enum Out { State(State), Face(String, Px) }
 
@@ -26,7 +28,7 @@ pub fn face(id: &str) -> String { format!("twitch:{id}") }
 fn at(host: &str, path: &str) -> String { std::env::var("AYBAR_TWITCH").ok().filter(|u| u.starts_with("http://127.0.0.1:")).map(|u| format!("{u}{path}")).unwrap_or(format!("https://{host}{path}")) }
 fn post(path: &str, body: &str) -> Option<(u32, Value)> { http::url("POST", &at("id.twitch.tv", path), "Content-Type: application/x-www-form-urlencoded", Some(body)).map(|(c, b)| (c, serde_json::from_slice(&b).unwrap_or_default())) }
 
-struct Link { client: String, k: Option<Keys>, s: State, wait: Option<Wait>, checked: i64, had: Vec<String> }
+struct Link { client: String, k: Option<Keys>, s: State, wait: Option<Wait>, checked: i64, had: Vec<String>, listed: i64, top: Vec<String> }
 impl Link {
     fn off(&mut self, error: &str) { (self.k, self.wait) = (None, None); secret::forget("twitch"); self.s = State { error: error.into(), ..Default::default() }; }
     fn login(&mut self) {
@@ -50,7 +52,7 @@ impl Link {
         let Some(w) = &self.wait else { return };
         if unix() > w.until { self.off("Le code a expiré."); return; }
         let Some((c, v)) = post("/oauth2/token", &format!("client_id={}&scopes=user%3Aread%3Afollows&device_code={}&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code", self.client, http::enc(&w.device))) else { return };
-        if c == 200 && self.tokens(&v) { self.wait = None; self.read(); }
+        if c == 200 && self.tokens(&v) { self.wait = None; self.listed = 0; self.read(); }
         else if !v["message"].as_str().is_some_and(|m| m.contains("pending")) { self.off("Twitch a refusé la connexion."); }
     }
     /// Un jeton ne sert qu'une fois : le nouveau est gardé tout de suite. Faux : la personne doit se reconnecter.
@@ -90,11 +92,25 @@ impl Link {
         let mut a = self.get(&path);
         if a.as_ref().is_some_and(|a| a.0 == 401) { if !self.renew() { return; } a = self.get(&path); }
         // pas de réseau : la dernière liste reste
-        if let Some((200, v)) = a { self.s = State { status: Status::Ready, user: self.k.as_ref().map(|k| k.user.clone()).unwrap_or_default(), read: true, live: lives(&v), ..Default::default() }; }
+        if let Some((200, v)) = a { self.s = State { status: Status::Ready, user: self.k.as_ref().map(|k| k.user.clone()).unwrap_or_default(), read: true, live: lives(&v), all: std::mem::take(&mut self.s.all), ..Default::default() }; }
+        self.list();
+    }
+    /// Cent chaînes par demande.
+    fn list(&mut self) {
+        if !self.s.read || unix() - self.listed < 6 * 3600 { return; }
+        let (mut l, mut after) = (vec![], String::new());
+        for _ in 0..20 {
+            let Some((200, v)) = self.get(&format!("/helix/channels/followed?first=100&user_id={}{after}", self.k.as_ref().map_or("", |k| &k.id))) else { return };
+            l.extend(chans(&v));
+            match v["pagination"]["cursor"].as_str().filter(|c| !c.is_empty()) { Some(c) => after = format!("&after={}", http::enc(c)), None => break }
+        }
+        (self.s.all, self.listed) = (l, unix());
     }
     /// Images des chaînes en direct pas encore lues.
     fn faces(&mut self, out: &dyn Fn(Out)) {
-        let l: Vec<String> = self.s.live.iter().map(|x| x.id.clone()).filter(|i| !self.had.contains(i)).take(30).collect();
+        let mut l: Vec<String> = self.top.iter().filter(|_| self.s.read).cloned().chain(self.s.live.iter().map(|x| x.id.clone())).filter(|i| !self.had.contains(i)).take(60).collect();
+        l.sort();
+        l.dedup();
         if l.is_empty() { return; }
         self.had.extend(l.iter().cloned());
         let Some((200, v)) = self.get(&format!("/helix/users?{}", l.iter().map(|i| format!("id={}", http::enc(i))).collect::<Vec<_>>().join("&"))) else { return };
@@ -109,7 +125,7 @@ pub fn run(client: String, rx: Receiver<Ask>, out: impl Fn(Out)) {
     if client.is_empty() { return; }
     let k: Option<Keys> = secret::read("twitch");
     let s = State { status: if k.is_some() { Status::Ready } else { Status::Off }, user: k.as_ref().map(|k| k.user.clone()).unwrap_or_default(), ..Default::default() };
-    let mut l = Link { client, k, s, wait: None, checked: 0, had: vec![] };
+    let mut l = Link { client, k, s, wait: None, checked: 0, had: vec![], listed: 0, top: vec![] };
     out(Out::State(l.s.clone()));
     loop {
         let was = l.s.clone();
@@ -117,7 +133,7 @@ pub fn run(client: String, rx: Receiver<Ask>, out: impl Fn(Out)) {
         match next {
             Ok(Ask::Login) => l.login(),
             Ok(Ask::Logout) => l.off(""),
-            Ok(Ask::Read) => l.read(),
+            Ok(Ask::Read(top)) => { l.top = top; l.read(); }
             Err(RecvTimeoutError::Timeout) => l.poll(),
             Err(RecvTimeoutError::Disconnected) => return,
         }

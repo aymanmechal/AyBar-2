@@ -38,7 +38,8 @@ pub struct Core {
     timer_end: Option<Instant>, ringing: Instant, ring_at: Option<Instant>, save_at: Option<Instant>, ai_at: Instant, wx_at: Instant, wall_at: Instant, wall_seen: Option<std::time::SystemTime>, update_at: Instant,
     taskbar: Option<u32>, try_only: bool, files: Vec<Found>, quit: bool, more: more::More, desk: desk::Desk, /// Fenêtres à mettre en place, et quand ; raccourcis pris ; carte : zone, départ, place d'avant, taille ou déplacement.
     placing: Vec<(Instant, isize, crate::core::places::Place, bool)>, extra: tidy::Extra, fun: evening::Fun, /// Panneau épinglé qu'on déplace : souris et place au départ.
-    carry: Option<((i32, i32), (i32, i32))>, hot: bool, map: Option<(R, (f32, f32), crate::core::places::Place, bool)>, every_at: Instant, every_once: bool, /// La version a tenu assez longtemps.
+    carry: Option<((i32, i32), (i32, i32))>, /// Menu d'une icône cachée : le panneau l'attend, ouvert.
+    stay: Option<stick::Stay>, hot: bool, map: Option<(R, (f32, f32), crate::core::places::Place, bool)>, every_at: Instant, every_once: bool, /// La version a tenu assez longtemps.
     settled: bool,
 }
 /// Réglages et panneaux qu'on trouve depuis Démarrer : nom, autres mots, où ça mène.
@@ -91,7 +92,7 @@ impl Core {
         a.rebuild();
         let now = Instant::now();
         let mut c = Core {
-            a, g: Gfx::new()?, bars: vec![], pop: None, parked: vec![], carry: None, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
+            a, g: Gfx::new()?, bars: vec![], pop: None, parked: vec![], carry: None, stay: None, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
             edge: None, moved_at: now, hover: None, tip_out: None, press: None, press_y: 0., grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), placing: vec![], extra: Default::default(), fun: evening::Fun::new(), hot: false, map: None, every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false, settled: false,
         };
         if !todos_file().exists() { c.save(); }
@@ -127,12 +128,15 @@ impl Core {
         if !want { self.a.cfg.replace = self.a.cfg.replace && (self.a.v1 || self.try_only); }
     }
     fn screens(&mut self) {
+        let l = screens(self.a.cfg.all_screens);
+        // mêmes écrans : les barres sont gardées, avec leur place
+        if l.len() == self.bars.len() && l.iter().zip(&self.bars).all(|(s, b)| (s.0, s.1, s.4) == (b.mon, b.screen, b.v.scale)) { self.refit(); return; }
         for b in &self.bars { if b.reserved > 0 { shell::release(b.v.h.0 as isize); } }
         self.bars.clear();
         self.tip = None;
-        for (mon, screen, work, _, scale) in screens(self.a.cfg.all_screens) {
+        for (mon, screen, work, _, scale) in l {
             let Some(h) = create(w!("AyBar2"), WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_ACCEPTFILES) else { continue };
-            let mut b = Bar { v: View::new(h, scale), mon, screen, work, full: false, peek: false, hidden: false, away: false, reserved: 0, tries: 0, r: R::default() };
+            let mut b = Bar { v: View::new(h, scale), mon, screen, work, full: false, peek: false, hidden: false, away: false, reserved: 0, top: self.a.cfg.top, tries: 0, r: R::default() };
             if self.taskbar.is_some() && !self.a.cfg.autohide {
                 let px = (bar::height(&self.a.cfg.size) + if self.a.cfg.stretch { 0. } else { bar::GAP }) * scale;
                 shell::reserve(h.0 as isize, screen, self.a.cfg.top, px as i32);
@@ -145,6 +149,22 @@ impl Core {
         self.desk_screens();
         self.cover();
     }
+    /// Réglage changé (taille, position, largeur) : chaque barre garde sa fenêtre, et ne redemande sa place que si elle change.
+    fn refit(&mut self) {
+        let keep = self.taskbar.is_some() && !self.a.cfg.autohide;
+        let (h, top) = (bar::height(&self.a.cfg.size) + if self.a.cfg.stretch { 0. } else { bar::GAP }, self.a.cfg.top);
+        for b in &mut self.bars {
+            let px = if keep { (h * b.v.scale) as i32 } else { 0 };
+            if px == 0 && b.reserved > 0 { shell::release(b.v.h.0 as isize); }
+            if px > 0 && (px != b.reserved || top != b.top) { shell::reserve(b.v.h.0 as isize, b.screen, top, px); }
+            (b.reserved, b.top, b.tries, b.v.c) = (px, top, 0, None);
+            if let Some(w) = work_of(b.mon) { b.work = w; }
+        }
+        self.tip = None;
+        self.desk_screens();
+        self.cover();
+        self.dirty();
+    }
     /// Windows recalcule la place des fenêtres quand il range sa barre, et oublie parfois la nôtre : on la redemande.
     fn keep_room(&mut self) {
         let top = self.a.cfg.top;
@@ -155,10 +175,8 @@ impl Core {
             // de plus en plus espacé : redemander chaque seconde peut empêcher Windows de finir
             b.tries = b.tries.saturating_add(1);
             if !b.tries.is_power_of_two() && b.tries % 30 != 0 { continue; }
-            if b.tries <= 32 { crate::sys::log(&format!("place perdue sur l'écran {},{} : {}", b.screen.left, b.screen.top, if b.tries < 4 { "redemandée" } else { "réglée directement" })); }
-            // une demande identique à la précédente est parfois ignorée : ensuite, la zone est réglée directement
-            if b.tries < 4 { shell::reserve(b.v.h.0 as isize, b.screen, top, b.reserved); }
-            else { shell::set_room(if top { RECT { top: b.screen.top + b.reserved, ..w } } else { RECT { bottom: b.screen.bottom - b.reserved, ..w } }); }
+            if b.tries <= 32 { crate::sys::log(&format!("place perdue sur l'écran {},{} : redemandée", b.screen.left, b.screen.top)); }
+            shell::reserve(b.v.h.0 as isize, b.screen, top, b.reserved);
         }
     }
     /// Le panneau ouvert et ceux qui sont épinglés.
@@ -237,6 +255,7 @@ impl Core {
     pub fn sleep(&self) -> u64 {
         let mut t = self.next;
         for x in [self.wins_at, self.screens_at, self.save_at, self.tip_out, self.ring_at, self.more_at(), self.placing.iter().map(|p| p.0).min(), self.edge.map(|e| e.0)].into_iter().flatten() { t = t.min(x); }
+        if self.stay.is_some() { t = t.min(Instant::now() + Duration::from_millis(60)); }
         if let Some(h) = self.hover.as_ref().filter(|_| self.tip.is_none()) { t = t.min(h.at + Duration::from_millis(420)); }
         t.saturating_duration_since(Instant::now()).as_millis() as u64 + 1
     }
@@ -263,6 +282,7 @@ impl Core {
         if due(&mut self.ring_at) && self.a.ring.is_some() { crate::sys::chime::play(self.a.cfg.chime); self.ring_at = Some(now + Duration::from_secs(if self.ringing.elapsed().as_secs() < 600 { 5 } else { 120 })); }
         self.step(now);
         self.place_due(now);
+        self.stay_step();
         self.save_note(now);
         self.show_tip(now);
         self.peek(now);
@@ -467,6 +487,7 @@ impl Core {
             Ev::TaskbarShown => { if self.taskbar.is_some() { shell::hide_again(); } }
             Ev::Veil(h) => self.unveil(h),
             Ev::Work => {}
+            Ev::Blur(h) if self.stay.is_some() && self.pop.as_ref().is_some_and(|p| p.v.h.0 as isize == h) => {}
             Ev::Blur(h) if self.pop.as_ref().is_some_and(|p| p.stuck && p.v.h.0 as isize == h) => self.park(),
             Ev::Blur(h) => { if self.pop.as_ref().is_some_and(|p| p.p != Panel::Welcome && p.v.h.0 as isize == h && p.since.elapsed() > Duration::from_millis(120)) { self.close(); } }
             Ev::Move(h, x, y) => self.moved(h, x, y),
@@ -493,6 +514,7 @@ impl Core {
                 if act == Act::Carry { self.carry_from(); return true; }
                 if act == Act::PlaceMap { self.map_down(m, r); return true; }
                 if let Act::TileRow(i) = act { self.a.tile_drag = Some(i); }
+                if let Act::TwitchRow(i) = act { self.a.channel_drag = self.a.cfg.top_channels().get(i).cloned(); self.dirty(); return true; }
                 if let Act::Focus(f @ (Field::Note | Field::Postit)) = act { self.a.focus = Some(f); self.note_point(r, m, unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0); self.text = Some(r); return true; }
                 if act == Act::Canvas { self.a.focus = None; self.pen_down(r, m); return true; }
                 if let Act::Slide(s) = act { self.grab = Some((s, r)); self.slide(m.0); }
@@ -521,6 +543,7 @@ impl Core {
         if self.brush.is_some() { self.pen_go(p); return; }
         if down && self.a.lift.is_some() { self.lifting(p); return; }
         if down && self.map.is_some() { self.map_move(p); return; }
+        if down && self.a.channel_drag.is_some() { if let Some((Act::TwitchRow(i), ..)) = hit { self.channel_to(i); } return; }
         if down && self.a.tile_drag.is_some() { self.tile_drag(p); return; }
         if let Some((_, act @ (Act::ShelfItem(_) | Act::ShelfAll), x)) = self.press.clone().filter(|_| down) { if (p.0 - x).abs() + (p.1 - self.press_y).abs() > 8. { self.shelf_out(h, &act); } return; }
         let Some(i) = self.bars.iter().position(|b| b.v.h.0 as isize == h) else {
@@ -587,6 +610,7 @@ impl Core {
         if self.text.take().is_some() { return; }
         if self.brush.take().is_some() { self.pen_up(); return; }
         if self.landed() { return; }
+        if self.a.channel_drag.take().is_some() { self.save(); self.dirty(); return; }
         if self.a.tile_drag.take().is_some() { return; }
         if self.map_up() { return; }
         if let Some((s, _)) = self.grab.take() {
@@ -600,7 +624,7 @@ impl Core {
         let sx = on.map(|i| self.bars[i].screen.left + x as i32).or(self.pop.as_ref().map(|p| p.x)).unwrap_or(0);
         let bar = on.or(self.pop.as_ref().map(|p| p.bar)).or(self.tip.as_ref().map(|t| t.bar)).unwrap_or(0);
         match b {
-            1 if matches!(act, Act::Tray(_)) => { if let Act::Tray(k) = act { self.close(); crate::sys::tray::click(&k, true); } }
+            1 if matches!(act, Act::Tray(_)) => { if let Act::Tray(k) = act { self.tray_menu(&k); } }
             1 => { recents(&self.work); if let Some(m) = self.menu(&act, on) { self.open(Panel::Menu(m), sx, bar); } }
             2 => match act { Act::Open(Panel::Sound) => self.act(Act::Mute, sx, bar), Act::Open(Panel::Discord) => self.act(Act::Solo, sx, bar), Act::App(k) => self.launch(&k), Act::Window(w) => wins::close(w), _ => {} },
             _ => {
@@ -711,6 +735,7 @@ impl Core {
         self.dirty();
     }
     pub fn close(&mut self) {
+        self.stay = None;
         if self.hover.as_ref().is_some_and(|h| h.y.is_some()) { (self.tip, self.hover) = (None, None); }
         self.more_closed();
         if let Some(p) = self.pop.as_mut().filter(|p| !p.stuck) { p.closing = true; p.v.dirty = true; p.v.hits.clear(); }
@@ -901,7 +926,7 @@ impl Core {
     }
 
     // ---------- clavier ----------
-    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Serie => Some(&mut self.a.serie), Field::Search => Some(&mut self.a.search), Field::Chat => Some(&mut self.a.chat_text), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::SortName => Some(&mut self.a.sort_name), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret), Field::Note => Some(&mut self.a.note_text), Field::Postit => Some(&mut self.a.postit), Field::Time => Some(&mut self.a.when), Field::NoteTitle => Some(&mut self.a.note_title) } }
+    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Serie => Some(&mut self.a.serie), Field::Channel => Some(&mut self.a.channel), Field::Search => Some(&mut self.a.search), Field::Chat => Some(&mut self.a.chat_text), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::SortName => Some(&mut self.a.sort_name), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret), Field::Note => Some(&mut self.a.note_text), Field::Postit => Some(&mut self.a.postit), Field::Time => Some(&mut self.a.when), Field::NoteTitle => Some(&mut self.a.note_title) } }
     fn typed(&mut self) { if self.a.focus == Some(Field::Search) { self.a.sel = 0; self.find(true); }
         if matches!(self.a.focus, Some(Field::DeckName | Field::DeckValue)) { self.deck_typed(); }
         if self.a.focus == Some(Field::Note) { self.note_typed(); }
@@ -982,6 +1007,7 @@ impl Core {
                 }
             }
             Some(Field::Serie) => self.series_find(),
+            Some(Field::Channel) => { let id = crate::core::twitch::find(&self.a.twitch.all, &self.a.channel.text).first().map(|c| c.id.clone()); if let Some(id) = id { let (x, b) = self.pop.as_ref().map(|p| (p.x, p.bar)).unwrap_or_default(); self.act(Act::TwitchTop(id), x, b); } }
             Some(Field::Team) => { let q = self.a.team.text.trim().to_string(); if q.len() > 1 { self.a.teams = None; let _ = self.work.foot.send(Match::Find(q)); } }
             Some(Field::User) => self.a.focus = Some(Field::Pass),
             Some(Field::Postit) => { self.a.postit.insert("\n"); self.typed(); }
@@ -1237,7 +1263,7 @@ impl Core {
             Act::TaskView => { self.close(); shell::keys(&[VK_LWIN.0, VK_TAB.0]); }
             Act::Notifs => { self.close(); shell::keys(&[VK_LWIN.0, VK_N.0]); }
             Act::ThemeWin => { let d = !self.a.dark(); shell::set_dark(d); self.a.dark_win = d; if self.a.cfg.mode != "auto" { self.a.cfg.mode = "auto".into(); self.save(); } }
-            Act::Tray(k) => { self.close(); crate::sys::tray::click(&k, false); }
+            Act::Tray(k) => { self.close(); let _ = crate::sys::tray::click(&k, false); }
             Act::Awake => { (self.a.awake, self.a.awake_until) = (!self.a.awake, 0); shell::awake(self.a.awake, self.more.stay); }
             Act::AwakeFor(m) => { (self.a.awake, self.a.awake_until) = (m > 0, if m == 0 || m == u32::MAX { 0 } else { crate::sys::ai::unix() + m as i64 * 60 }); shell::awake(self.a.awake, self.more.stay); self.close(); }
             Act::AwakeAsk => {

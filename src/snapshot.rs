@@ -170,7 +170,7 @@ fn guide(s: &Shot) {
     let l = [("kamet0", "Kameto", "League of Legends", 24_300, 9_100), ("jltomy", "JLTomy", "Grand Theft Auto V", 8_400, 5_400), ("mowraa", "Mowraa", "Just Chatting", 3_100, 1_900)];
     for x in l { if let Some((w, h, px)) = std::fs::read(format!("captures/avatars/{}.png", x.0)).ok().and_then(|b| crate::sys::wall::decode(&b, 96)) { a.crests.insert(face(x.0), Img::new(w, h, px)); } }
     a.twitch = State { status: Status::Ready, read: true, live: l.iter().map(|x| Live { id: x.0.into(), login: x.0.into(), name: x.1.into(), game: x.2.into(), title: String::new(), viewers: x.3, since: a.unix - x.4 }).collect(), ..Default::default() };
-    a.cfg.twitch = vec!["mowraa".into()];
+    (a.cfg.twitch, a.cfg.twitch_top) = (vec!["mowraa".into()], Some(l.iter().map(|x| x.0.to_string()).collect()));
     s.panel("discord", &mut a, Panel::Discord, None);
     s.panel("twitch", &mut a, Panel::Twitch, None);
     s.panel("foot", &mut a, Panel::Foot, None);
@@ -375,9 +375,18 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             s.panel(&format!("{mode}-twitch-relier"), &mut a, Panel::Twitch, None);
             a.twitch = State { status: Status::Code, code: "WDJBMJHT".into(), ..Default::default() };
             s.panel(&format!("{mode}-twitch-code"), &mut a, Panel::Twitch, None);
-            let x = |id: &str, name: &str, game: &str, viewers, ago: i64| Live { id: id.into(), login: "x".into(), name: name.into(), game: game.into(), title: "Un titre".into(), viewers, since: a.unix - ago };
+            let at = a.unix;
+            let x = |id: &str, name: &str, game: &str, viewers, ago: i64| Live { id: id.into(), login: "x".into(), name: name.into(), game: game.into(), title: "Un titre".into(), viewers, since: at - ago };
             a.twitch = State { status: Status::Ready, user: "ayman".into(), read: true, live: vec![x("1", "LaPote", "League of Legends", 84, 1500), x("2", "UnGrosStreamerConnu", "Just Chatting", 12430, 11100), x("3", "Zenkai", "nanos world", 312, 7500)], ..Default::default() };
-            a.cfg.twitch = vec!["1".into()];
+            s.panel(&format!("{mode}-twitch-sans-choix"), &mut a, Panel::Twitch, None);
+            a.cfg.twitch = vec!["8".into(), "1".into()];
+            let ch = |id: &str, n: &str| crate::core::twitch::Chan { id: id.into(), login: n.to_lowercase(), name: n.into() };
+            a.twitch.all = vec![ch("1", "LaPote"), ch("8", "Kameto"), ch("9", "Mowraa"), ch("10", "MowgliTV")];
+            a.twitch.live.extend((20..28).map(|i| x(&i.to_string(), ["Ponce", "Antoine Daniel", "ZeratoR", "Etoiles", "Rivenzi", "Locklear", "Gotaga", "Domingo"][i - 20], ["Just Chatting", "Minecraft", "Trackmania", "VALORANT", "Just Chatting", "World of Warcraft", "Fortnite", "Mario Kart World"][i - 20], 9000 - 700 * (i as u32 - 20), 4000)));
+            a.cfg.twitch_top = Some(vec!["1".into(), "8".into(), "2".into(), "9".into()]);
+            a.channel.insert("mow");
+            s.panel(&format!("{mode}-twitch-ajouter"), &mut a, Panel::Twitch, None);
+            a.channel.clear();
             (a.streaming, a.cfg.stream) = (true, true);
             s.bar(&format!("{mode}-barre-direct"), &mut a, false, None);
             (a.streaming, a.cfg.stream) = (false, false);
@@ -416,7 +425,7 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             a.cfg.tiles.retain(|t| !["ai", "lueur", "foot"].contains(&t.as_str()));
             s.panel(&format!("{mode}-accueil-neuf"), &mut a, Panel::Welcome, None);
             (a.cfg.from_v1, a.cfg.tiles, a.twitch) = (v1, tiles, Default::default());
-            a.cfg.twitch.clear();
+            (a.cfg.twitch, a.cfg.twitch_top) = (vec![], None);
             let it = |icon, l: &str| Item { icon, label: l.into(), act: if icon == ' ' { Act::None } else { Act::Close }, danger: false };
             s.panel(&format!("{mode}-matin"), &mut a, Panel::Menu(vec![it(' ', "Aujourd'hui"), it(icons::CALENDAR_CHECK, "20:00 · Dîner chez Léa"), it(icons::CHECK_SQUARE, "Rendre le livre · en retard"), it(icons::SOCCER_BALL, "21:00 · Barcelone – Getafe"), it(icons::CLOUD_SUN, "Éclaircies, 3° à 9°")]), None);
         }

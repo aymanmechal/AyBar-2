@@ -35,7 +35,7 @@ impl Core {
             let _ = self.work.lueur.send(None);
         }
         if self.has("foot") && self.more.foot_at <= now && !self.a.cfg.teams.is_empty() { self.foot_soon(60); }
-        if self.has("twitch") && self.more.twitch_at <= now && self.a.twitch.status == crate::sys::twitch::Status::Ready { self.more.twitch_at = now + Duration::from_secs(60); let _ = self.work.twitch.send(crate::sys::twitch::Ask::Read); }
+        if self.has("twitch") && self.more.twitch_at <= now && self.a.twitch.status == crate::sys::twitch::Status::Ready { self.more.twitch_at = now + Duration::from_secs(60); let _ = self.work.twitch.send(crate::sys::twitch::Ask::Read(self.a.cfg.top_channels().to_vec())); }
         if self.more.cal_at <= now && self.has("clock") { self.cal_soon(300); }
         // rappel d'un événement : dix minutes avant, sauf choix contraire. Une journée entière compte à partir de 9 h.
         let n = self.a.now;
@@ -224,7 +224,7 @@ impl Core {
             Panel::Series => { self.a.serie.clear(); self.a.series = None; }
             // en début de semaine, c'est celle d'avant qu'on veut voir
             Panel::Week => { self.a.week = 0; self.a.week = if self.a.monday().add(2) > crate::core::usage::today(self.a.now.day, self.a.now.min, self.a.cfg.day_end) { -1 } else { 0 }; self.a.copied = false; }
-            Panel::Twitch => self.more.twitch_at = Instant::now(),
+            Panel::Twitch => { self.a.channel.clear(); self.more.twitch_at = Instant::now(); }
             Panel::Discord => self.a.own_app = false,
             Panel::Tidy => self.tidy_look(),
             Panel::Big => self.big_look(),
@@ -490,7 +490,7 @@ impl Core {
             Act::DiscordJoin => { self.a.voice.status = discord::Status::Connecting; let _ = self.work.voice.send(discord::Ask::Login(self.a.ids.0.clone(), String::new())); }
             Act::DiscordOwn(on) => self.a.own_app = on,
             a @ (Act::SeriesAdd(_) | Act::SeriesDel(_) | Act::SeriesSeen(_) | Act::RoomBell | Act::Evening(_) | Act::WeekGo(_) | Act::WeekCopy) => self.evening_act(a),
-            a @ (Act::TwitchLogin | Act::TwitchLogout | Act::TwitchPage | Act::TwitchBell(_)) => self.twitch_act(a),
+            a @ (Act::TwitchLogin | Act::TwitchLogout | Act::TwitchPage | Act::TwitchBell(_) | Act::TwitchTop(_)) => self.twitch_act(a),
             Act::DiscordShow => {
                 self.close();
                 if let Some(w) = self.a.discord() { wins::show(w.hwnd); return; }

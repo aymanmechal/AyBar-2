@@ -17,7 +17,8 @@ pub enum Fx { Full, Calm, Off }
 struct Anim { v: f32, vel: f32, frame: u32 }
 /// Mémoire d'une fenêtre entre deux images : animations et défilement.
 #[derive(Default)]
-pub struct Mem { anims: HashMap<u64, Anim>, pub scroll: HashMap<u64, (f32, f32)>, frame: u32 }
+pub struct Mem { /// Largeur de chaque tuile, gardée pendant que la souris va cliquer.
+    pub held: HashMap<u64, f32>, anims: HashMap<u64, Anim>, pub scroll: HashMap<u64, (f32, f32)>, frame: u32 }
 
 pub struct Ui<'a> {
     pub c: &'a mut Canvas,

@@ -5,6 +5,8 @@
 - Épingler un panneau : passe la souris dessus, clique sur la punaise au coin, et il reste ouvert. Glisse son titre pour le déplacer. Un second clic sur la punaise le rend normal.
 - Tes panneaux épinglés reviennent à leur place au prochain lancement.
 - La barre ne bouge plus sous ta souris quand une annonce arrive.
+- Twitch : choisis tes chaînes avec l'étoile. Elles restent en haut, même hors ligne. Glisse-les pour les classer : la première en direct est celle de ta barre. Les autres sont en petit, en dessous, et ne se montrent jamais dans la barre.
+- Icônes cachées : le panneau reste ouvert après un clic droit, pour fermer plusieurs apps à la suite.
 - Deux écrans : une fenêtre agrandie ne passe plus derrière la barre du second écran.
 - Bilan et temps d'écran : les apps du Microsoft Store ont leur vrai nom.
 

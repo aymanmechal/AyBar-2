@@ -589,6 +589,7 @@ class Twitch(BaseHTTPRequestHandler):
         demandes.append((self.path, self.headers.get('Authorization') or ''))
         if self.path == '/oauth2/validate': self.rend(200, {'user_id': '7', 'login': 'essai'})
         elif self.path.startswith('/helix/streams/followed'): self.rend(200, {'data': direct})
+        elif self.path.startswith('/helix/channels/followed'): self.rend(200, {'data': [{'broadcaster_id': '1', 'broadcaster_login': 'lapote', 'broadcaster_name': 'LaPote'}, {'broadcaster_id': '2', 'broadcaster_login': 'kamet0', 'broadcaster_name': 'Kameto'}], 'pagination': {}})
         elif self.path.startswith('/helix/users'): self.rend(200, {'data': [{'id': '1', 'profile_image_url': f'http://127.0.0.1:{tw.server_port}/image'}]})
         else: self.rend(404, {})
 tw = ThreadingHTTPServer(('127.0.0.1', 0), Twitch); threading.Thread(target=tw.serve_forever, daemon=True).start()
@@ -622,8 +623,12 @@ go('ArrangeAsk'); go('Arrange'); check('refaire ma barre', until(lambda: zone('R
 direct.append({'type': 'live', 'user_id': '1', 'user_login': 'lapote', 'user_name': 'LaPote', 'game_name': 'League of Legends', 'title': 'Essai', 'viewer_count': 84, 'started_at': '2026-12-29T18:00:00Z'})
 go('Open(Twitch)', 'barre'); shot('110-twitch-relier'); go('TwitchLogin'); check('Twitch : relié', until(lambda: (NEUF / 'AyBar 2' / 'twitch.bin').exists(), 20), demandes)
 time.sleep(2); [subprocess.run(['taskkill', '/f', '/im', x], capture_output=True) for x in ('msedge.exe', 'chrome.exe')]; time.sleep(2); close() if panel() else None
-go('Open(Twitch)', 'barre'); check('Twitch : chaîne en direct', until(lambda: zone('OpenUrl("https://www.twitch.tv/lapote")', 'panneau'), 8), demandes[-4:]); shot('111-twitch'); go('TwitchBell("1")'); check('Twitch : cloche gardée', until(lambda: mine()['twitch'] == ['1'], 4)); close()
-direct_, direct[:] = list(direct), []; go('Open(Twitch)', 'barre'); check('Twitch : plus personne', until(lambda: not zone('OpenUrl(', 'panneau'), 8)); close(); direct[:] = direct_
+go('Open(Twitch)', 'barre'); check('Twitch : chaîne en direct', until(lambda: zone('OpenUrl("https://www.twitch.tv/lapote")', 'panneau'), 8), demandes[-4:]); shot('111-twitch'); check('Twitch : discrète sans être choisie', not zone('TwitchBell('))
+go('Focus(Channel)'); text('lap'); go('TwitchTop("1")'); check('Twitch : chaîne prioritaire, avec sa cloche', until(lambda: mine()['twitch_top'] == ['1'] and mine()['twitch'] == ['1'] and zone('TwitchBell("1")', 'panneau'), 5), (mine()['twitch_top'], mine()['twitch']))
+go('Focus(Channel)'); text('kam'); key(13); check('Twitch : prioritaire même hors ligne', until(lambda: mine()['twitch_top'] == ['1', '2'] and zone('OpenUrl("https://www.twitch.tv/kamet0")', 'panneau'), 6), mine()['twitch_top']); time.sleep(1); shot('111-twitch-priorites')
+drag(zone('TwitchRow(1)'), zone('TwitchRow(0)')); check('Twitch : ordre changé en glissant', until(lambda: mine()['twitch_top'] == ['2', '1'], 4), mine()['twitch_top']); drag(zone('TwitchRow(1)'), zone('TwitchRow(0)')); check('Twitch : ordre remis', until(lambda: mine()['twitch_top'] == ['1', '2'], 4), mine()['twitch_top'])
+go('TwitchTop("2")'); time.sleep(0.6); close()
+direct_, direct[:] = list(direct), []; go('Open(Twitch)', 'barre'); until(lambda: len([d for d in demandes if 'streams' in d[0]]) > 2, 6); time.sleep(1); check('Twitch : hors ligne, mais toujours là', zone('OpenUrl("https://www.twitch.tv/lapote")', 'panneau')); close(); direct[:] = direct_
 go('Open(Twitch)', 'barre'); check('Twitch : prévenu au début', until(lambda: zone('NoticeOff', 'barre'), 8)); close(); shot('112-twitch-alerte')
 move(*zone('Open(Start)', 'barre')); time.sleep(17); check('annonce : la barre ne bouge pas sous la souris', zone('NoticeOff', 'barre')); move(700, 300); check('annonce : elle part avec la souris', until(lambda: not zone('NoticeOff', 'barre'), 4))
 # recherche d'un réglage, puis boutons au clavier
@@ -641,6 +646,16 @@ go('Open(Series)', 'barre'); check('épinglé : un autre panneau s\'ouvre à cô
 a = zone('Carry', 'epingle'); drag(a, (a[0] - 380, a[1] - 300)); b = zone('Carry'); check('épinglé : déplacé', b and abs(b[0] - a[0] + 380) < 12 and abs(b[1] - a[1] + 300) < 12 and mine()['stuck'], (a, b)); shot('128-epingle-deplace'); click((700, 200)); time.sleep(0.6)
 n = len(mine()['twitch']); go('TwitchBell("1")', 'epingle'); check('épinglé : un clic dedans marche', until(lambda: len(mine()['twitch']) != n, 4)); go('TwitchBell("1")'); time.sleep(0.6)
 go('Stick'); check('désépinglé', until(lambda: not mine()['stuck'], 4)); click((700, 200)); check('désépinglé : se ferme comme avant', until(lambda: not panel() and not zone('TwitchBell('), 5), zones()[-6:])
+# icônes cachées : en fermer deux à la suite, sans rouvrir le panneau
+ICO = OUT / 'icone.ps1'; ICO.write_text("Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $n = New-Object Windows.Forms.NotifyIcon; $n.Icon = [Drawing.SystemIcons]::Shield; $n.Text = 'Essai'; $m = New-Object Windows.Forms.ContextMenu; [void]$m.MenuItems.Add('Fermer', { $n.Visible = $false; [Windows.Forms.Application]::Exit() }); $n.ContextMenu = $m; $n.Visible = $true; [Windows.Forms.Application]::Run()", encoding='utf-8-sig')
+trays = lambda: {a: (int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('Tray(')}
+go('Open(System)', 'barre'); time.sleep(1); had = set(trays()); fond = [subprocess.Popen(['powershell', '-NoProfile', '-Sta', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', str(ICO)]) for _ in range(2)]
+check('icônes : deux de plus', until(lambda: len(set(trays()) - had) == 2, 30), trays()); time.sleep(1)
+if not panel(): go('Open(System)', 'barre'); time.sleep(0.6)
+for i in range(2):
+    alive = sum(f.poll() is None for f in fond); k = next(iter(set(trays()) - had), None); k and click(trays()[k], right=True); mh = until(lambda: (lambda h: h and u.IsWindowVisible(h) and h)(u.FindWindowW('#32768', None)), 5); check(f'icônes : menu {i + 1} ouvert, panneau toujours là', mh and panel(), (k, mh)); shot(f'13{i}-icone-menu')
+    r = wintypes.RECT(); mh and u.GetWindowRect(mh, ctypes.byref(r)); click(((r.left + r.right) // 2, (r.top + r.bottom) // 2)); check(f'icônes : app {i + 1} fermée, panneau resté', until(lambda: sum(f.poll() is None for f in fond) == alive - 1, 8) and until(lambda: len(set(trays()) - had) == alive - 1, 6) and panel(), (alive, trays()))
+click((700, 200)); check('icônes : un clic ailleurs ferme le panneau', until(lambda: not panel(), 5)); [f.kill() for f in fond]
 # mode soirée : notifications coupées, puis tout est rendu
 go('Open(System)', 'barre'); go('Evening("go")'); check('soirée : notifications de Windows coupées', until(lambda: mine()['evening']['on'] and mine()['evening']['profile'], 8), mine()['evening']); check('soirée : dans la barre', until(lambda: zone('Open(Evening)', 'barre'), 4)); shot('124-soiree'); go('Evening("go")')
 check('soirée : tout est rendu', until(lambda: not mine()['evening']['on'] and mine()['evening']['profile'] is None and not zone('Open(Evening)', 'barre'), 6), mine()['evening']); close()

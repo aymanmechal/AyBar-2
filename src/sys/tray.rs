@@ -13,7 +13,8 @@ pub type Px = (u32, u32, Vec<u8>);
 #[derive(Clone)]
 pub struct Icon { pub key: String, hwnd: isize, uid: u32, cb: u32, ver: u32, pid: u32, pub tip: String, pub px: Option<Px>, hidden: bool }
 #[derive(Default)]
-struct State { icons: Vec<Icon>, dirty: bool, mine: isize, tick: u32 }
+struct State { icons: Vec<Icon>, dirty: bool, mine: isize, tick: u32, /// Demandes en cours à la vraie barre.
+    aside: u32 }
 fn st() -> std::sync::MutexGuard<'static, State> { static S: OnceLock<Mutex<State>> = OnceLock::new(); S.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner()) }
 type Send = Box<dyn Fn(Event) + std::marker::Send + Sync>;
 static OUT: OnceLock<Send> = OnceLock::new();
@@ -81,11 +82,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             let mut s = st();
             s.tick += 1;
             let t = s.tick;
-            if t % 20 == 0 { let n = s.icons.len(); s.icons.retain(|i| IsWindow(Some(hw(i.hwnd))).as_bool()); s.dirty |= n != s.icons.len(); }
+            if t % 4 == 0 { let n = s.icons.len(); s.icons.retain(|i| IsWindow(Some(hw(i.hwnd))).as_bool()); s.dirty |= n != s.icons.len(); }
             let list = std::mem::take(&mut s.dirty).then(|| s.icons.iter().filter(|i| !i.hidden && i.px.is_some()).cloned().collect::<Vec<_>>());
             drop(s);
             if let (Some(l), Some(o)) = (list, OUT.get()) { o(Event::Icons(l)); }
-            if t % 5 == 0 { // rester devant celle d'Explorer
+            if t % 5 == 0 && st().aside == 0 { // rester devant celle d'Explorer
                 let mut r = RECT::default();
                 if let Some(t) = real() { let _ = GetWindowRect(t, &mut r); }
                 let _ = SetWindowPos(h, Some(HWND_TOPMOST), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_NOOWNERZORDER);
@@ -121,8 +122,20 @@ pub fn start(out: Send) {
         while GetMessageW(&mut m, None, 0, 0).0 > 0 { DispatchMessageW(&m); }
     });
 }
-pub fn click(key: &str, right: bool) {
-    let Some(t) = st().icons.iter().find(|i| i.key == key).cloned() else { return };
+/// Parle à la vraie barre de Windows. Il cherche la première fenêtre « Shell_TrayWnd » : sans cela il trouve la nôtre, et une
+/// place demandée au bord de l'écran se perd selon laquelle des deux est devant.
+pub fn aside<T>(f: impl FnOnce() -> T) -> T {
+    let mine = { let mut s = st(); s.aside += 1; s.mine };
+    let put = |at| if mine != 0 { unsafe { let _ = SetWindowPos(hw(mine), Some(at), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER); } };
+    put(HWND_BOTTOM);
+    let r = f();
+    put(HWND_TOPMOST);
+    st().aside -= 1;
+    r
+}
+/// Clic sur une icône. Renvoie le programme qui va répondre.
+pub fn click(key: &str, right: bool) -> Option<u32> {
+    let t = st().icons.iter().find(|i| i.key == key).cloned()?;
     let h = hw(t.hwnd);
     unsafe {
         let mut p = POINT::default();
@@ -136,5 +149,17 @@ pub fn click(key: &str, right: bool) {
         let send = |e: u32| { let _ = if t.ver >= 4 { PostMessageW(Some(h), t.cb, WPARAM(l(p.x as u32, p.y as u32) as usize), LPARAM(l(e, t.uid))) } else { PostMessageW(Some(h), t.cb, WPARAM(t.uid as usize), LPARAM(e as isize)) }; };
         if right { send(WM_RBUTTONDOWN); send(WM_RBUTTONUP); if t.ver >= 4 { send(WM_CONTEXTMENU); } } else { send(WM_LBUTTONDOWN); send(WM_LBUTTONUP); if t.ver >= 4 { send(0x0400); } }
     }
+    Some(t.pid)
 }
+/// Menus affichés en ce moment : ceux de Windows, ou la petite fenêtre que `pid` a mise devant (menus faits maison).
+pub fn menus(pid: u32) -> Vec<RECT> {
+    let mut l = vec![];
+    let rect = |h: HWND| { let mut r = RECT::default(); unsafe { let _ = GetWindowRect(h, &mut r); } r };
+    let mut h = HWND::default();
+    while let Ok(n) = unsafe { FindWindowExW(None, Some(h), w!("#32768"), None) } { h = n; if unsafe { IsWindowVisible(h) }.as_bool() { l.push(rect(h)); } }
+    let f = unsafe { GetForegroundWindow() };
+    if l.is_empty() && owner(f) == pid && unsafe { IsWindowVisible(f) }.as_bool() { let r = rect(f); let (w, h) = (r.right - r.left, r.bottom - r.top); if w > 20 && h > 20 && w < 600 && h < 900 { l.push(r); } }
+    l
+}
+fn owner(h: HWND) -> u32 { super::windows::pid(h.0 as isize) }
 pub fn app_of(i: &Icon) -> String { exe_of(i.pid) }

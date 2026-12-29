@@ -37,8 +37,9 @@ fn bars() -> Vec<HWND> {
 }
 fn data(h: HWND) -> APPBARDATA { APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: h, ..Default::default() } }
 /// 1 : masquage automatique, 0 : toujours visible.
-pub fn taskbar_state() -> u32 { unsafe { SHAppBarMessage(ABM_GETSTATE, &mut data(HWND::default())) as u32 } }
-fn set_state(v: u32) { if let Some(h) = bars().first() { let mut d = data(*h); d.lParam = LPARAM(v as isize); unsafe { SHAppBarMessage(ABM_SETSTATE, &mut d); } } }
+pub fn taskbar_state() -> u32 { ask(ABM_GETSTATE, &mut data(HWND::default())) as u32 }
+fn ask(m: u32, d: &mut APPBARDATA) -> usize { super::tray::aside(|| unsafe { SHAppBarMessage(m, d) }) }
+fn set_state(v: u32) { if let Some(h) = bars().first() { let mut d = data(*h); d.lParam = LPARAM(v as isize); ask(ABM_SETSTATE, &mut d); } }
 /// Cache la barre de Windows. En masquage automatique, elle ne garde pas de place en bas de l'écran.
 pub fn hide_taskbar() { set_state(ABS_AUTOHIDE); hide_again(); }
 /// Explorer la remontre parfois (notification, redémarrage).
@@ -68,19 +69,11 @@ pub fn guard_main(pid: u32, state: u32) {
 /// passer par `release` d'abord fait recalculer Windows deux fois, et la place se perd.
 pub fn reserve(h: isize, screen: RECT, top: bool, px: i32) {
     let mut d = data(super::windows::hw(h));
-    unsafe {
-        SHAppBarMessage(ABM_NEW, &mut d);
-        d.uEdge = if top { ABE_TOP } else { ABE_BOTTOM };
-        d.rc = if top { RECT { bottom: screen.top + px, ..screen } } else { RECT { top: screen.bottom - px, ..screen } };
-        SHAppBarMessage(ABM_SETPOS, &mut d);
-    }
+    d.uEdge = if top { ABE_TOP } else { ABE_BOTTOM };
+    d.rc = if top { RECT { bottom: screen.top + px, ..screen } } else { RECT { top: screen.bottom - px, ..screen } };
+    super::tray::aside(|| unsafe { SHAppBarMessage(ABM_NEW, &mut d); SHAppBarMessage(ABM_SETPOS, &mut d); });
 }
-/// Règle la zone laissée aux fenêtres agrandies, sur l'écran où se trouve `r`. Prévenir toutes les apps peut être long.
-pub fn set_room(r: RECT) {
-    let (l, t, x, b) = (r.left, r.top, r.right, r.bottom);
-    std::thread::spawn(move || { let mut r = RECT { left: l, top: t, right: x, bottom: b }; unsafe { let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as _), SPIF_SENDCHANGE); } });
-}
-pub fn release(h: isize) { unsafe { SHAppBarMessage(ABM_REMOVE, &mut data(super::windows::hw(h))); } }
+pub fn release(h: isize) { ask(ABM_REMOVE, &mut data(super::windows::hw(h))); }
 
 const PERSO: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
 /// Mode du système (barre des tâches), celui que suit « Auto ».

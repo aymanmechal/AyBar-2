@@ -105,7 +105,7 @@ Une fois par jour, entre 5 h et 14 h, quand quelqu'un est devant le PC : rendez-
 
 ## Twitch
 
-`src/core/twitch.rs`, `src/sys/twitch.rs`, `src/control/twitch.rs`, `src/panels/twitch.rs`. Connexion par code (« device code »), client public : aucun code secret dans AyBar. Seule autorisation demandée : `user:read:follows`. Relu chaque minute, seulement si la tuile est sur une barre visible. L'alerte ne concerne que les chaînes à cloche.
+`src/core/twitch.rs`, `src/sys/twitch.rs`, `src/control/twitch.rs`, `src/panels/twitch.rs`. Connexion par code (« device code »), client public : aucun code secret dans AyBar. Seule autorisation demandée : `user:read:follows`. Relu chaque minute, seulement si la tuile est sur une barre visible. L'alerte ne concerne que les chaînes à cloche. `twitch_top` : les chaînes choisies (étoile), montrées même hors ligne grâce à la liste des abonnements (`channels/followed`, relue toutes les six heures). Leur ordre compte : la première en direct est celle de la tuile. Les autres chaînes n'y apparaissent jamais, ni pastille ni alerte.
 
 ## Panneaux épinglés
 

@@ -302,7 +302,7 @@ impl Core {
             let s = m.score.filter(|_| !a.secret(m)).map_or("score caché".into(), |s| format!("{} – {}", s.0, s.1));
             l.push(it(ic::SOCCER_BALL, format!("{} · {} : {s}", f.team.name, m.opp), Act::Open(Panel::Foot)));
         }
-        for x in a.twitch.live.iter().filter(|x| x.since > w.unix && a.cfg.twitch.contains(&x.id)).take(3) { l.push(it(ic::TWITCH_LOGO, format!("{} est en direct", x.name), Act::OpenUrl(format!("https://www.twitch.tv/{}", x.login)))); }
+        for x in a.my_live().iter().filter(|x| x.since > w.unix && a.cfg.twitch.contains(&x.id)).take(3) { l.push(it(ic::TWITCH_LOGO, format!("{} est en direct", x.name), Act::OpenUrl(format!("https://www.twitch.tv/{}", x.login)))); }
         for (n, end) in &w.sessions { if *end <= unix() { l.push(it(ic::CLAUDE_LOGO, format!("{n} : session repartie à zéro"), Act::Open(Panel::Ai))); } }
         if let Some((n, m)) = a.soon() { l.push(it(ic::CALENDAR_CHECK, if m > 0 { format!("{n} dans {m} min") } else { format!("{n}, c'est maintenant") }, Act::Open(Panel::Agenda))); }
         l

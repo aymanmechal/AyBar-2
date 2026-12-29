@@ -68,7 +68,15 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], at: (i32, i32), w: f32, full
         if b.tight == 4 { b.cell = (b.cell - over / a.slots.len().max(1) as f32).max(22.); }
     };
     // une tuile qui change de taille pousse les autres en douceur
-    let tiles: Vec<(&str, f32)> = tiles.into_iter().map(|(t, w)| (t, b.ui.spring(key(t, 78), w, 24., 0.))).collect();
+    // la souris va cliquer : rien ne change de largeur avant, sinon le bouton visé glisse. Un contenu trop large attend en icône
+    let still = a.still.is_some();
+    let mut wait: Vec<&str> = vec![];
+    let tiles: Vec<(&str, f32)> = tiles.into_iter().filter_map(|(t, w)| {
+        let k = key(t, 78);
+        let to = if still && t != "apps" { *b.ui.m.held.get(&k)? } else { b.ui.m.held.insert(k, w); w };
+        if to < w - 1. { wait.push(t); }
+        Some((t, b.ui.spring(k, to, 24., 0.)))
+    }).collect();
     let mut gw = [0f32; 3];
     for (t, w) in &tiles { gw[group(t)] += w + gap(t); }
     let total = gw.iter().sum::<f32>() + sep * gw.iter().filter(|g| **g > 0.).count().saturating_sub(1) as f32 + PAD;
@@ -95,7 +103,7 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], at: (i32, i32), w: f32, full
         let g = group(id);
         let x = b.ui.spring(key(id, 77), xs[g], 26., 0.) ;
         let (old, own) = (b.tight, b.tight_of(id));
-        b.tight = own;
+        b.tight = if wait.contains(id) { 4 } else { own };
         b.tile(id, r(x, b.y, *tw, b.it));
         b.tight = old;
         xs[g] += tw + gap(id);
@@ -141,7 +149,7 @@ impl Bar<'_, '_> {
             "foot" | "discord" | "time" | "twitch" | "series" if tight > 1 => it,
             "series" => if a.cfg.series.iter().any(|s| s.fresh(a.unix).is_some()) { it + 100. } else { it },
             "evening" => it,
-            "twitch" => if a.twitch.live.is_empty() { it } else { it + 100. },
+            "twitch" => if a.my_live().is_empty() { it } else { it + 100. },
             "discord" => if a.voice.channel.is_some() || !a.waiting().is_empty() { it + 116. } else { it },
             "time" => 74.,
             "lueur" => it,
@@ -334,8 +342,9 @@ impl Bar<'_, '_> {
                 self.ui.c.text(&crate::panels::when(a, m), r(tx, b.cy() + 0.5, w, 16.), if live { Font::Strong } else { Font::Text }, 11., if live { t.accent_ink } else { t.muted }, Al::L);
             }
             "twitch" => {
-                let l = &a.twitch.live;
-                let tip = match l.len() { 0 => "Twitch".into(), 1 => format!("{} est en direct", l[0].name), n => format!("Twitch : {n} chaînes en direct") };
+                // seules les chaînes choisies se montrent ; la première de la liste d'abord
+                let l = a.my_live();
+                let tip = match l.len() { 0 => "Twitch".into(), 1 => format!("{} est en direct", l[0].name), n => format!("Twitch : {n} de tes chaînes en direct") };
                 let Some(x) = l.first().filter(|_| self.tight < 2) else {
                     let p = self.base(id, b, Act::Open(Panel::Twitch), &tip, false);
                     self.ui.c.icon(ic::TWITCH_LOGO, b.cx(), b.cy(), 21. * p, if l.is_empty() { t.muted } else { t.ink });
