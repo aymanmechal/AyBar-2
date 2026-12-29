@@ -251,7 +251,7 @@ pub fn time(ui: &mut Ui, a: &App, c: R) -> f32 {
         let k = r(b.x + 2., y0 + i as f32 * 40., b.w - 8., 40.);
         if k.bottom() < b.y || k.y > b.bottom() { continue; }
         let im = a.icon(p);
-        let name = crate::sys::stats::nice(p);
+        let name = a.title(p);
         app_icon(ui.c, &t, im.as_deref(), &name, r(k.x + 11., k.cy() - 11., 22., 22.));
         ui.text(&name, r(k.x + 44., k.y, 128., k.h), Font::Text, 13.5, t.ink);
         ui.bar(r(k.x + 180., k.cy() - 3., k.w - 262., 6.), *s as f32 / max, t.accent);

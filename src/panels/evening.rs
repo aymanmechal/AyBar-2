@@ -109,7 +109,7 @@ pub fn card(ui: &mut Ui, a: &App, b: R, w: &Week) {
     let mut y = b.y + 198.;
     for (p, s) in w.top.iter().take(5) {
         let im = a.icon(p);
-        let name = crate::sys::stats::nice(p);
+        let name = a.title(p);
         app_icon(ui.c, &t, im.as_deref(), &name, r(x, y + 5., 24., 24.));
         ui.text(&name, r(x + 36., y, iw - 126., 34.), Font::Strong, 14., t.ink);
         ui.c.text(&dur(*s), r(b.right() - S4 - 90., y, 90., 34.), Font::Strong, 13.5, t.ink, Al::R);

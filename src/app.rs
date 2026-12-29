@@ -322,6 +322,12 @@ impl App {
     }
     /// Nom choisi pour une app, sinon le sien.
     pub fn named(&self, key: &str, own: &str) -> String { self.cfg.names.get(key).cloned().unwrap_or_else(|| own.into()) }
+    /// Nom lisible d'un programme, app du Microsoft Store comprise : celle-là n'a qu'un identifiant technique.
+    pub fn title(&self, path: &str) -> String {
+        let Some(id) = path.to_lowercase().strip_prefix("shell:appsfolder\\").map(String::from) else { return self.named(&crate::sys::apps::key_of(path), &crate::sys::stats::nice(path)) };
+        let own = self.index.iter().find(|x| x.1.eq_ignore_ascii_case(path)).map(|x| x.0.clone()).unwrap_or_else(|| { let s = id.split(['_', '!']).next().unwrap_or(&id); crate::core::time::cap(s.rsplit('.').next().unwrap_or(s)) });
+        self.named(&crate::sys::apps::key_of(path), &own)
+    }
     /// Programmes d'un dossier, sous-dossiers compris.
     pub fn keys_in(f: &Folder) -> Vec<String> { let mut l = vec![]; crate::bar::flat(&f.apps, &mut l); l.iter().map(|x| crate::sys::apps::key_of(&x.path)).collect() }
     /// Rangée d'apps : épingles et dossiers, puis apps ouvertes qui ne sont rangées nulle part.

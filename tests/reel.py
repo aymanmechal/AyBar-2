@@ -642,7 +642,7 @@ go('Stick'); check('désépinglé', until(lambda: not mine()['stuck'], 4)); clic
 go('Open(System)', 'barre'); go('Evening("go")'); check('soirée : notifications de Windows coupées', until(lambda: mine()['evening']['on'] and mine()['evening']['profile'], 8), mine()['evening']); check('soirée : dans la barre', until(lambda: zone('Open(Evening)', 'barre'), 4)); shot('124-soiree'); go('Evening("go")')
 check('soirée : tout est rendu', until(lambda: not mine()['evening']['on'] and mine()['evening']['profile'] is None and not zone('Open(Evening)', 'barre'), 6), mine()['evening']); close()
 # bilan de la semaine : l'image arrive dans le presse-papiers
-go('Open(Time)', 'barre'); go('Open(Week)'); time.sleep(0.6); go('WeekGo(1)') if zone('WeekGo(1)') and not zone('WeekCopy') else None; go('WeekCopy'); im = until(ImageGrab.grabclipboard, 5); check('bilan : image copiée', im and im.size[0] == 864, im); im and im.save(OUT / '125-bilan-image.png'); shot('125-bilan'); close()
+go('Open(Time)', 'barre'); go('Open(Week)'); time.sleep(0.6); go('WeekGo(1)') if zone('WeekGo(1)') and not zone('WeekCopy') else None; go('WeekCopy'); im = until(ImageGrab.grabclipboard, 5); check('bilan : image copiée', im and im.size[0] == 864, im); im and im.save(OUT / '125-bilan-image.png'); shot('125-bilan'); close()  # le nom des apps du Store se lit sur l'image
 # direct : la barre reste à l'image ; les panneaux perso n'y sont plus, si on l'a demandé
 import shutil
 obs = OUT / 'faux' / 'obs64.exe'; shutil.copy(W + r'\System32\PING.EXE', obs); at = zone('Open(Start)', 'barre')
