@@ -28,7 +28,7 @@ pub enum Msg {
 /// Demandes au fil « système ».
 pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), /// Volume de ce qui joue : lecteur, et de combien.
     MediaTurn(String, f32), /// Rien que Discord ; avec une liste : rend le son à ces apps.
-    Solo(Option<Vec<String>>), Device(String), Media(i32), Seek(f32), Watch(Watch), ClipPut(String), ClipClear }
+    Solo(Option<Vec<String>>), Device(String), Media(i32), Seek(f32), Watch(Watch), ClipPut(String), ClipDel(usize), ClipClear }
 /// Ce que le panneau ouvert a besoin de lire en plus.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Watch { pub mix: bool, pub net: bool, pub procs: bool, pub gpu: bool, pub clips: bool, pub calm: bool }
@@ -210,6 +210,7 @@ fn system(rx: Receiver<Ask>, o: Out) {
                     Ask::Seek(s) => { if let Some(p) = &player { p.seek(s); } next = Instant::now() + Duration::from_millis(250); }
                     Ask::Watch(x) => { if x.clips && !w.clips { ids = clips(&o); } w = x; n = 0; next = Instant::now(); }
                     Ask::ClipPut(i) => { if let Some(i) = i.parse::<usize>().ok().and_then(|i| ids.get(i)) { clip::restore(i); } }
+                    Ask::ClipDel(i) => { if let Some(i) = ids.get(i) { clip::delete(i); } ids = clips(&o); }
                     Ask::ClipClear => { clip::clear(); ids = clips(&o); }
                 }
                 if let (false, Some(s)) = (w.calm, &snd) { if let Some(a) = diff(&mut la, s.read(w.mix)) { o.send(Msg::Audio(a)); } }

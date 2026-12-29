@@ -77,7 +77,7 @@ pub fn demo(real: bool) -> App {
     a.alarms = vec![crate::core::alarm::Alarm { dawn: 20, ..crate::core::alarm::Alarm::new(410, crate::core::alarm::Repeat::Week) }, crate::core::alarm::Alarm { on: false, ..crate::core::alarm::Alarm::new(1140, crate::core::alarm::Repeat::Once) }];
     a.media = Some(Media { title: "Nuit blanche".into(), artist: "Les Idoles".into(), app: "Spotify".into(), playing: true, pos: 83., dur: 214., prev: true, next: true, seek: true, shuffle: Some(true), repeat: Some(0) });
     let d = a.now.day;
-    let td = |id, text: &str, due, min| Todo { id, text: text.into(), due, min, done: false, rung: false, on: None, every: String::new() };
+    let td = |id, text: &str, due, min| Todo { id, text: text.into(), due, min, done: false, rung: false, on: None, prio: (id == 2) as u8 + 2 * (id == 3) as u8, every: String::new() };
     a.todos = vec![td(1, "Rendre le livre à la bibliothèque", Some(d.add(-1)), None), td(2, "Dentiste", Some(d.add(1)), Some(900)), td(3, "Appeler mamie", Some(d), Some(1080)), td(4, "Trier les photos", None, None)];
     a.weather = Some(Weather { temp: 7., feels: 4., code: 2, day: true, hours: (15..21).map(|h| (h, 8. - (h as f32 - 15.) * 0.7, [2, 3, 61, 61, 3, 1][h as usize - 15])).collect(), days: vec![] });
     a.cfg.city = Some(City { name: "Lyon".into(), lat: 45.7, lon: 4.8 });
@@ -105,7 +105,7 @@ pub fn demo(real: bool) -> App {
     a.voice = Voice { status: Status::Ready, user: "Ayman".into(), channel: Some(("Général".into(), "Les potes".into())), members: ["Ayman", "Léa", "Karim", "Tom"].iter().enumerate().map(|(i, n)| Member { id: i.to_string(), name: n.to_string(), me: i == 0, talks: i == 1, mute: i == 2, volume: 100. - 30. * (i == 3) as i32 as f32, ..Default::default() }).collect(), ..Default::default() };
     let d = |id: &str, label: &str, icon: &str, color: &str, kind: &str, value: &str| deck::Button { id: id.into(), label: label.into(), icon: icon.into(), color: color.into(), steps: vec![deck::Step { kind: kind.into(), value: value.into(), wait: 0 }] };
     a.cfg.deck = vec![d("a", "Mode Partage", "lib:bolt", "#ffcc00", "app", "C:\\x.vbs"), d("b", "Ménage", "lib:note", "#f2f0ea", "app", "C:\\x.vbs"), d("c", "Clip", "lib:dkRec", "#141414", "app", "C:\\x.vbs"), d("d", "Ranger", "lib:folder", "#30d158", "app", "C:\\x.vbs"), d("e", "Jeu Flash", "lib:dkPad", "#0a84ff", "url", "https://absoluflash.co"), d("f", "Muet", "micro", "#9b5de5", "keys", "Ctrl+Maj+Truc")];
-    a.todos.push(Todo { id: 9, text: "Sortir les poubelles".into(), due: Some(a.now.day), min: None, done: true, rung: false, on: Some(a.now.day), every: String::new() });
+    a.todos.push(Todo { id: 9, text: "Sortir les poubelles".into(), due: Some(a.now.day), min: None, done: true, rung: false, on: Some(a.now.day), prio: 0, every: String::new() });
     let px: Vec<u8> = (0..256 * 256).flat_map(|i| { let (x, y) = ((i % 256) as f32 / 256., (i / 256) as f32 / 256.); let (s, b, t) = (hsl(0.12, 0.9, 0.7), hsl(0.72 + y * 0.12, 0.6, 0.35 + y * 0.2), ((0.24 - (x - 0.5).hypot(y - 0.45)) * 256.).clamp(0., 1.)); let m = |s: f32, b: f32| ((b + (s - b) * t) * 255.) as u8; [m(s.2, b.2), m(s.1, b.1), m(s.0, b.0), 255] }).collect();
     a.tint = crate::sys::wall::dominant(&px);
     a.art = Some(Img::new(256, 256, px));
@@ -259,7 +259,9 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             a.cut_now.clear();
         }
         s.panel(&format!("{mode}-ia"), &mut a, Panel::Ai, None);
+        a.cfg.clips = Some(vec!["12 rue des Lilas, 69003 Lyon".into(), "FR76 1234 5678 9012".into()]);
         s.panel(&format!("{mode}-copies"), &mut a, Panel::Clip, None);
+        a.cfg.clips = None;
         s.panel(&format!("{mode}-calendriers"), &mut a, Panel::Calendars, None);
         a.cal.user = "ayman@icloud.com".into();
         s.panel(&format!("{mode}-calendriers-relies"), &mut a, Panel::Calendars, None);

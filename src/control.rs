@@ -56,8 +56,13 @@ impl Core {
             config::write(&config::dir().join("reglages.json"), &a.cfg);
         }
         a.todos = config::read(&todos_file()).unwrap_or_else(|| {
-            crate::core::v1::stored("todos").map(|v| crate::core::v1::todos(&v)).unwrap_or_default().into_iter().enumerate().map(|(i, (text, due, min))| Todo { id: i as u64 + 1, text, due, min, done: false, rung: false, on: None, every: String::new() }).collect()
+            crate::core::v1::stored("todos").map(|v| crate::core::v1::todos(&v)).unwrap_or_default().into_iter().enumerate().map(|(i, (text, due, min))| Todo { id: i as u64 + 1, text, due, min, done: false, rung: false, on: None, prio: 0, every: String::new() }).collect()
         });
+        // textes épinglés d'AyBar 1
+        if a.cfg.clips.is_none() {
+            let l = if a.cfg.from_v1 { crate::core::v1::stored("snippets") } else { None };
+            a.cfg.clips = Some(l.as_ref().and_then(|v| v.as_array()).into_iter().flatten().filter_map(|x| x.as_str().or(x["text"].as_str()).filter(|s| !s.trim().is_empty()).map(String::from)).collect());
+        }
         a.postit.set(&config::read::<String>(&more::postit_file()).unwrap_or_default());
         a.alarms = config::read(&more::alarms_file()).unwrap_or_else(|| crate::core::v1::stored("reveils").map(|v| crate::core::alarm::from_v1(&v)).unwrap_or_default());
         a.speeds = config::read(&more::speeds_file()).or_else(|| crate::core::v1::stored("speedtests").and_then(|v| serde_json::from_value(v).ok())).unwrap_or_default();
@@ -593,7 +598,7 @@ impl Core {
             Panel::Chat => self.a.focus = Some(Field::Chat),
             Panel::Places => { self.a.place_sel = None; self.a.script = crate::sys::places::script(); }
             Panel::Timer => self.timer_open(),
-            Panel::Todos => self.a.focus = Some(Field::Todo),
+            Panel::Todos => { if self.a.todo_edit.take().is_some() { self.a.todo.clear(); } self.a.focus = Some(Field::Todo); }
             Panel::Postit => { self.a.note_info = ""; self.a.note_error.clear(); self.a.postit.end(true, false); self.a.focus = Some(Field::Postit); }
             _ => {}
         }
@@ -668,6 +673,11 @@ impl Core {
                 if e.repeats { l.push(bad(ic::TRASH, "Supprimer ce jour", Act::CalSkip(e.href.clone(), e.day))); }
                 l.push(bad(ic::TRASH, if e.repeats { "Supprimer toute la série" } else { "Supprimer" }, Act::CalDelete(e.href.clone())));
                 Some(l)
+            }
+            Act::TodoEdit(id) => {
+                let t = self.a.todos.iter().find(|t| t.id == *id)?;
+                let p = |n: u8, l: &str| it(if t.prio == n { ic::CHECK } else { ' ' }, l, Act::TodoPrio(*id, n));
+                Some(vec![it(' ', &t.text, Act::None), it(ic::PENCIL_SIMPLE, "Modifier", act.clone()), line(), p(0, "Normale"), p(1, "Importante"), p(2, "Urgente"), line(), bad(ic::TRASH, "Supprimer", Act::TodoDel(*id))])
             }
             Act::Alarm(i) | Act::AlarmEdit(i) => {
                 let a = self.a.alarms.get(*i)?;
@@ -850,9 +860,17 @@ impl Core {
         }
         self.dirty();
     }
-    fn add(&mut self, (q, every): (crate::core::quick::Quick, String)) {
+    fn add(&mut self, (mut q, every): (crate::core::quick::Quick, String)) {
+        let (text, prio) = crate::core::quick::prio(&q.text);
+        q.text = text;
+        if let Some(t) = self.a.todo_edit.take().and_then(|id| self.a.todos.iter_mut().find(|t| t.id == id)) {
+            (t.text, t.due, t.min, t.prio, t.rung) = (q.text, q.due, q.min, prio, false);
+            if !every.is_empty() { t.every = every; }
+            self.save();
+            return;
+        }
         let id = self.a.todos.iter().map(|t| t.id).max().unwrap_or(0) + 1;
-        self.a.todos.push(Todo { id, text: q.text, due: q.due, min: q.min, done: false, rung: false, on: None, every });
+        self.a.todos.push(Todo { id, text: q.text, due: q.due, min: q.min, done: false, rung: false, on: None, prio, every });
         self.save();
     }
     /// Une tâche qui se répète, une fois faite, laisse la suivante.
@@ -893,7 +911,7 @@ impl Core {
     // ---------- actions ----------
     pub fn act(&mut self, act: Act, x: i32, bar: usize) {
         let ask = |s: &Core, a| { let _ = s.work.ask.send(a); };
-        let gone = match &act { Act::Unpin(_) => "App retirée", Act::Arrange => "Barre refaite", Act::DeleteFolder(_) => "Dossier supprimé", Act::TodoDel(_) => "Tâche supprimée", Act::AlarmDel(_) => "Réveil supprimé", Act::FeedDel(_) => "Calendrier retiré", Act::TeamDel(_) => "Équipe retirée", Act::DeckDel(_) => "Raccourci supprimé", Act::PostitClear => "Pense-bête effacé", _ => "" };
+        let gone = match &act { Act::Unpin(_) => "App retirée", Act::Arrange => "Barre refaite", Act::DeleteFolder(_) => "Dossier supprimé", Act::TodoDel(_) => "Tâche supprimée", Act::TodoSweep => "Tâches effacées", Act::AlarmDel(_) => "Réveil supprimé", Act::FeedDel(_) => "Calendrier retiré", Act::TeamDel(_) => "Équipe retirée", Act::DeckDel(_) => "Raccourci supprimé", Act::PostitClear => "Pense-bête effacé", _ => "" };
         if !gone.is_empty() { let a = &mut self.a; a.undo = Some(Removed { what: gone, until: a.clock + 8., pins: a.cfg.pins.clone(), bars: (a.cfg.tiles.clone(), a.cfg.second.clone(), a.cfg.bars.clone()), deck: a.cfg.deck.clone(), teams: a.cfg.teams.clone(), feeds: a.cfg.feeds.clone(), todos: a.todos.clone(), alarms: a.alarms.clone(), postit: a.postit.text.clone() }); }
         match act {
             Act::None | Act::Scroll(_) | Act::Slide(_) => {}
@@ -1037,7 +1055,29 @@ impl Core {
             Act::Notifs => { self.close(); shell::keys(&[VK_LWIN.0, VK_N.0]); }
             Act::ThemeWin => { let d = !self.a.dark(); shell::set_dark(d); self.a.dark_win = d; if self.a.cfg.mode != "auto" { self.a.cfg.mode = "auto".into(); self.save(); } }
             Act::Tray(k) => { self.close(); crate::sys::tray::click(&k, false); }
-            Act::Awake => { self.a.awake = !self.a.awake; shell::awake(self.a.awake, self.more.stay); }
+            Act::Awake => { (self.a.awake, self.a.awake_until) = (!self.a.awake, 0); shell::awake(self.a.awake, self.more.stay); }
+            Act::AwakeFor(m) => { (self.a.awake, self.a.awake_until) = (m > 0, if m == 0 || m == u32::MAX { 0 } else { crate::sys::ai::unix() + m as i64 * 60 }); shell::awake(self.a.awake, self.more.stay); self.close(); }
+            Act::AwakeAsk => {
+                let it = |icon, label: &str, m| Item { icon, label: label.into(), act: Act::AwakeFor(m), danger: false };
+                let mut l = vec![Item { icon: ' ', label: "Garder l'écran allumé".into(), act: Act::None, danger: false }, it(ic::TIMER, "30 minutes", 30), it(ic::TIMER, "1 heure", 60), it(ic::TIMER, "2 heures", 120), it(ic::COFFEE, "Sans limite", u32::MAX)];
+                if self.a.awake { l.push(it(ic::MOON, "Revenir à la veille normale", 0)); }
+                let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x);
+                self.open(Panel::Menu(l), from, bar);
+            }
+            Act::TodoEdit(id) => {
+                let Some(t) = self.a.todos.iter().find(|t| t.id == id).cloned() else { return };
+                if self.pop.as_ref().is_none_or(|p| p.p != Panel::Todos) { let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x); self.open(Panel::Todos, from, bar); }
+                let day = t.due.map(|d| format!(" {}/{:02}", d.d, d.m)).unwrap_or_default();
+                let hour = t.min.map(|m| format!(" {}h{:02}", m / 60, m % 60)).unwrap_or_default();
+                self.a.todo.set(&format!("{}{day}{hour}{}", t.text, ["", " !", " !!"][t.prio.min(2) as usize]));
+                (self.a.todo_edit, self.a.focus) = (Some(id), Some(Field::Todo));
+            }
+            Act::TodoPrio(id, n) => { if let Some(t) = self.a.todos.iter_mut().find(|t| t.id == id) { t.prio = n; } self.save(); let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x); self.open(Panel::Todos, from, bar); }
+            Act::TodoSweep => { self.a.todos.retain(|t| !t.done); self.save(); }
+            Act::ClipPin(i) => { if let Some(Clip::Text(s)) = self.a.clips.as_ref().and_then(|l| l.get(i)) { let l = self.a.cfg.clips.get_or_insert_default(); if !l.contains(s) { l.insert(0, s.clone()); l.truncate(30); } } self.save(); }
+            Act::ClipUnpin(i) => { if let Some(l) = self.a.cfg.clips.as_mut().filter(|l| i < l.len()) { l.remove(i); } self.save(); }
+            Act::ClipKept(i) => { if let Some(s) = self.a.cfg.clips.as_ref().and_then(|l| l.get(i)) { shell::copy(s); } self.close(); }
+            Act::ClipDel(i) => { if let Some(l) = self.a.clips.as_mut().filter(|l| i < l.len()) { l.remove(i); } ask(self, Ask::ClipDel(i)); }
             Act::Lock => { self.close(); shell::lock(); }
             Act::Sleep => { self.close(); shell::sleep(); }
             Act::Restart | Act::Shutdown => {

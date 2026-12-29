@@ -169,6 +169,8 @@ key(91, 66); check('Win+B : Système', until(lambda: zone('Open(Screens)', 'pann
 click(zone('Open(Todos)', 'barre')); text('Dentiste demain 15h'); time.sleep(0.4); shot('11-tache'); key(13); time.sleep(0.9); close()
 todo = json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
 check('tâche datée enregistrée', len(todo) == 1 and todo[0]['text'] == 'Dentiste' and todo[0]['min'] == 900, todo)
+# modifiée : texte et priorité
+go('Open(Todos)', 'barre'); go('TodoEdit(1)'); key(17, 65); text('Dentiste Paul demain 15h !!'); shot('97-modifier-tache'); key(13); check('tâche modifiée', until(lambda: (lambda t: len(t) == 1 and t[0]['text'] == 'Dentiste Paul' and t[0]['prio'] == 2 and t[0]['min'] == 900)(json.loads((DIR / 'taches.json').read_text(encoding='utf8'))), 5), (DIR / 'taches.json').read_text(encoding='utf8')); close()
 # cochée puis décochée depuis la barre, sans ouvrir de panneau
 todos = lambda: json.loads((DIR / 'taches.json').read_text(encoding='utf8'))
 click(zone('Todo(1)', 'barre')); check('tâche cochée dans la barre', until(lambda: todos()[0]['done'] and not panel(), 4), todos()); click(zone('Open(Todos)', 'barre')); click(zone('Todo(1)', 'panneau')); check('tâche décochée', until(lambda: not todos()[0]['done'], 4)); close()

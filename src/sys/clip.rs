@@ -20,4 +20,5 @@ pub fn list() -> Vec<(String, Raw)> {
     }).take(25).collect()
 }
 pub fn restore(id: &str) -> bool { items().unwrap_or_default().iter().find(|i| i.Id().is_ok_and(|x| x == id)).is_some_and(|i| Clipboard::SetHistoryItemAsContent(i).is_ok_and(|s| s == SetHistoryItemAsContentStatus::Success)) }
+pub fn delete(id: &str) { if let Some(i) = items().unwrap_or_default().iter().find(|i| i.Id().is_ok_and(|x| x == id)) { let _ = Clipboard::DeleteItemFromHistory(i); } }
 pub fn clear() { let _ = Clipboard::ClearHistory(); }

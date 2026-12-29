@@ -1,5 +1,11 @@
 # AyBar 2
 
+## 2.0.0-alpha.12 · 29 décembre 2026
+
+- Tâches : clique sur une tâche pour la modifier. Clic droit pour sa priorité, ou écris « ! » ou « !! » en l'ajoutant. Un bouton efface les terminées.
+- Presse-papiers : épingle un texte pour le garder en haut, ou efface un seul élément.
+- Rester éveillé : 30 min, 1 h, 2 h ou sans limite.
+
 ## 2.0.0-alpha.11 · 29 décembre 2026
 
 - Chaque app s'ouvre à sa place, sur le bon écran et à la bonne taille. Clic droit sur une app ouverte : « Toujours l'ouvrir ici ». « Où s'ouvrent les apps » montre une carte de tes écrans où tout se glisse à la souris, et « Tout remettre en place » range d'un clic.

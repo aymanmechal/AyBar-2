@@ -49,7 +49,9 @@ pub enum Act {
     Media(i32), Mute, MicMute, MixMute(usize),
     Timer(u32), Chrono, TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), AlarmSure(usize), AlarmWake(usize), Focus25, FocusSkip, TimerAdd(u32), Lap, ClockTab(usize), /// Valeur réglable : à la molette, ou par pas.
     Dial(Dial), Step(Dial, i32), AlarmEdit(usize), AlarmSave, AlarmCancel, AlarmRepeat(usize), Bt(String, bool), Ai(PathBuf), AiFirst(PathBuf), AiHide(PathBuf), AiShow, AiLogin(PathBuf), AiAdd, ChatStop, ChatNew, ChatCopy(usize), Score(String), Export, Import, Install, Update, Relaunch, Restore, NoticeOff, Playlist(usize), PlaylistAdd, SpeedTest, PlaylistDel(usize),
-    Todo(u64), TodoDel(u64),
+    Todo(u64), TodoDel(u64), TodoEdit(u64), TodoPrio(u64, u8), TodoSweep, /// Rester éveillé : choisir, puis minutes (0 : veille normale, `u32::MAX` : sans limite).
+    AwakeAsk, AwakeFor(u32), /// Presse-papiers : garder ce texte, retirer un gardé, recopier un gardé, effacer un élément.
+    ClipPin(usize), ClipUnpin(usize), ClipKept(usize), ClipDel(usize),
     Month(i32), Day(Day),
     Clip(usize), ClipClear, Kill(u32),
     Set(&'static str, String), Tile(usize), TileMove(usize, i32), TileScreen(usize), TileSame, NameApp(String, String), NameReset,
@@ -82,7 +84,8 @@ pub enum Slot { App { key: String, path: String, name: String, pinned: bool }, F
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Todo { pub id: u64, pub text: String, pub due: Option<Day>, pub min: Option<u32>, pub done: bool, #[serde(default)] pub rung: bool, /// Règle de répétition (iCal) ; vide : une seule fois.
     #[serde(default)] pub every: String, /// Jour où elle a été cochée.
-    #[serde(default)] pub on: Option<Day> }
+    #[serde(default)] pub on: Option<Day>, /// 0 normale, 1 importante, 2 urgente.
+    #[serde(default)] pub prio: u8 }
 impl Todo {
     /// « Demain 15:00 », « Lun 4 », ou rien.
     pub fn when(&self, today: Day) -> String {
@@ -191,7 +194,9 @@ pub struct App {
     pub relaying: bool, /// Tuile glissée dans la liste des réglages.
     pub tile_drag: Option<usize>, /// Place choisie sur la carte ; ancien script trouvé : ses règles, son raccourci, combien d'apps.
     pub place_sel: Option<usize>, pub script: Option<(PathBuf, String, usize)>, pub pop_at: (i32, i32), /// Volume de ce qui joue, réglé à la molette sur sa tuile, et jusqu'à quand le montrer.
-    pub media_vol: (f32, f32), pub clock_tab: usize, pub laps: Vec<f32>, pub form: Form, /// Dossier ouvert en modification : nom et couleur.
+    pub media_vol: (f32, f32), /// Tâche en cours de modification.
+    pub todo_edit: Option<u64>, /// Fin de « Rester éveillé », en secondes Unix ; 0 : sans limite.
+    pub awake_until: i64, pub clock_tab: usize, pub laps: Vec<f32>, pub form: Form, /// Dossier ouvert en modification : nom et couleur.
     pub editing: bool, /// Everything s'installe ou se lance.
     pub every_busy: bool,
     /// Dernières fenêtres actives, la plus récente à la fin.
@@ -228,7 +233,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, tint: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, indexing: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            relaying: false, tile_drag: None, place_sel: None, script: None, pop_at: (0, 0), media_vol: (0., -1.), clock_tab: 0, laps: vec![], form: Form { min: 480, repeat: crate::core::alarm::Repeat::Once, edit: None }, unread: HashMap::new(), held: None, lift: None, editing: false, every_busy: false, light: None, cut_now: vec![], focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, arranging: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
+            relaying: false, tile_drag: None, place_sel: None, script: None, pop_at: (0, 0), media_vol: (0., -1.), todo_edit: None, awake_until: 0, clock_tab: 0, laps: vec![], form: Form { min: 480, repeat: crate::core::alarm::Repeat::Once, edit: None }, unread: HashMap::new(), held: None, lift: None, editing: false, every_busy: false, light: None, cut_now: vec![], focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, arranging: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }
@@ -286,7 +291,8 @@ impl App {
     pub fn late(&self, t: &Todo) -> bool { !t.done && t.due.is_some_and(|d| d < self.now.day || (d == self.now.day && t.min.is_some_and(|m| m < self.now.min))) }
     pub fn open_todos(&self) -> Vec<&Todo> {
         let mut l: Vec<&Todo> = self.todos.iter().filter(|t| !t.done).collect();
-        l.sort_by_key(|t| (t.due.is_none(), t.due, t.min.unwrap_or(1440), t.id));
+        // une urgente sans date passe avant ce qui est prévu plus tard
+        l.sort_by_key(|t| { let due = t.due.or((t.prio > 1).then_some(self.now.day)); (due.is_none(), due, std::cmp::Reverse(t.prio), t.min.unwrap_or(1440), t.id) });
         l
     }
     /// Message qui prend la place d'une tuile, le temps qu'il faut : le plus important.

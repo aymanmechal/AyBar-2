@@ -76,6 +76,7 @@ impl Core {
         let at = first.filter(|s| *s > 90).map(|s| (unix() + s - 60) / 30 * 30);
         if at.is_none_or(|t| self.more.waker.as_ref().is_none_or(|w| (w.0 - t).abs() > 60)) { self.more.waker = at.and_then(|t| Some((t, shell::Waker::set(t)?))); }
         let stay = first.is_some_and(|s| s <= 90) || (self.a.ring.is_some() && self.more.awake.is_some());
+        if self.a.awake && self.a.awake_until > 0 && unix() >= self.a.awake_until { (self.a.awake, self.a.awake_until) = (false, 0); shell::awake(false, stay); }
         if stay != self.more.stay { self.more.stay = stay; shell::awake(self.a.awake, stay); }
         // l'aube change doucement : un envoi toutes les cinq secondes suffit
         if n.sec % 5 != 0 { return; }

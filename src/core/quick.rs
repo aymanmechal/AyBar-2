@@ -4,6 +4,12 @@ use super::time::{Day, Now, DAYS};
 #[derive(Debug, PartialEq, Clone)]
 pub struct Quick { pub text: String, pub due: Option<Day>, pub min: Option<u32> }
 
+/// « ! » : importante, « !! » : urgente. Rend le texte sans ces marques.
+pub fn prio(s: &str) -> (String, u8) {
+    let mark = |w: &&str| w.chars().all(|c| c == '!');
+    let n = s.split_whitespace().filter(mark).map(str::len).max().unwrap_or(0).min(2) as u8;
+    (s.split_whitespace().filter(|w| !mark(w)).collect::<Vec<_>>().join(" "), n)
+}
 fn hour(w: &str) -> Option<u32> {
     if w == "midi" { return Some(720); }
     if w == "minuit" { return Some(0); }
@@ -94,6 +100,8 @@ pub fn every(src: &str, now: Now) -> (Quick, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn priorities() { assert_eq!((prio("Loyer !! demain"), prio("Pain !"), prio("Super!")), (("Loyer demain".into(), 2), ("Pain".into(), 1), ("Super!".into(), 0))); }
     #[test]
     fn phrases() {
         let now = Now { day: Day { y: 2026, m: 12, d: 28 }, min: 14 * 60 + 30, sec: 0 };

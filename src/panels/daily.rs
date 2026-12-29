@@ -81,7 +81,8 @@ pub fn todos(ui: &mut Ui, a: &App, c: R) -> f32 {
     let l = a.open_todos();
     let done = a.done_today();
     let mut y = ui.head(c, "Tâches", &if done.is_empty() { cap(&a.now.day.long()) } else { format!("{} faite{} aujourd'hui", done.len(), if done.len() > 1 { "s" } else { "" }) });
-    ui.field(r(c.x, y, c.w, 40.), Some(ic::PLUS), &a.todo, a.focus == Some(Field::Todo), "Dentiste demain 15h, réveil 7h en semaine", Field::Todo);
+    ui.field(r(c.x, y, c.w, 40.), Some(ic::PLUS), &a.todo, a.focus == Some(Field::Todo), if a.todo_edit.is_some() { "Modifier la tâche" } else { "Dentiste demain 15h ; ! si important" }, Field::Todo);
+    if !done.is_empty() { ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::BROOM, "Effacer les tâches terminées", Act::TodoSweep); }
     y += 40.;
     if !a.todo.text.trim().is_empty() {
         let (q, rule) = crate::core::quick::every(&a.todo.text, a.now);
@@ -105,7 +106,12 @@ pub fn todos(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.check(b.x + 13., b.cy(), d.done, key("tdc", d.id as usize), Act::Todo(d.id));
         let when = if d.done { String::new() } else { d.when(a.now.day) };
         let ww = if hot { 38. } else { ui.c.g.measure(&when, Font::Text, 12.) + 14. };
-        ui.text(&d.text, r(b.x + 44., b.y, b.w - 48. - ww, b.h), Font::Text, 14., if d.done { t.muted } else { t.ink });
+        let up = !d.done && d.prio > 0;
+        if up { ui.c.text(["", "!", "!!"][d.prio.min(2) as usize], r(b.x + 38., b.y, 16., b.h), Font::Title, 15., if d.prio > 1 { t.danger } else { t.accent_ink }, Al::M); }
+        let tx = b.x + if up { 58. } else { 44. };
+        if a.todo_edit == Some(d.id) { ui.c.rect(b.pad(3., 3.), R_CTL, t.accent_soft); }
+        ui.text(&d.text, r(tx, b.y, b.right() - ww - 4. - tx, b.h), if up { Font::Strong } else { Font::Text }, 14., if d.done { t.muted } else { t.ink });
+        ui.hit_tip(r(b.x + 40., b.y, b.w - 80., b.h), if d.done { Act::None } else { Act::TodoEdit(d.id) }, if d.done { "" } else { "Modifier ; clic droit : priorité" });
         if hot { ui.icon_btn(r(b.right() - 36., b.y + 5., 30., 30.), ic::TRASH, "Supprimer la tâche", Act::TodoDel(d.id)); }
         else { ui.c.text(&when, r(b.right() - ww - 2., b.y, ww - 10., b.h), if a.late(d) { Font::Strong } else { Font::Text }, 12., if a.late(d) { t.danger } else { t.muted }, Al::R); }
     });
@@ -397,6 +403,21 @@ pub fn clip(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.button(r(c.cx() - 80., y + 134., 160., 36.), "Ouvrir le réglage", None, Kind::Main, Act::OpenUrl("ms-settings:clipboard".into()));
         return y + 170. + P;
     };
+    let kept = a.cfg.clips.as_deref().unwrap_or(&[]);
+    if !kept.is_empty() {
+        let h = kept.len().min(4) as f32 * 40.;
+        ui.card(r(c.x, y, c.w, h));
+        ui.scroll("kept", r(c.x, y, c.w, h), kept.len() as f32 * 40., |ui, y0| for (i, s) in kept.iter().enumerate() {
+            let b = r(c.x, y0 + i as f32 * 40., c.w - 6., 40.);
+            if i > 0 { ui.filet(b.x + 40., b.y, b.w - 52.); }
+            ui.row_bg(key("kept", i), b.pad(3., 2.), false);
+            ui.c.glyph(ic::PUSH_PIN, b.x + 22., b.cy(), 16., t.accent_ink, Font::Fill);
+            ui.text(s.trim().lines().next().unwrap_or(""), r(b.x + 42., b.y, b.w - 84., b.h), Font::Text, 13.5, t.ink);
+            ui.hit_tip(b, Act::ClipKept(i), "Clic : recopier");
+            ui.icon_btn(r(b.right() - 38., b.y + 4., 32., 32.), ic::PUSH_PIN_SLASH, "Ne plus garder", Act::ClipUnpin(i));
+        });
+        y += h + S2;
+    }
     if l.is_empty() { ui.empty(r(c.x, y, c.w, 130.), ic::CLIPBOARD_TEXT, "Rien de copié", "Ce que tu copies apparaît ici"); return y + 130. + P; }
     ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::TRASH, "Vider l'historique", Act::ClipClear);
     let hs: Vec<f32> = l.iter().map(|x| match x { Clip::Text(s) => if ui.c.g.measure(s.lines().next().unwrap_or(""), Font::Text, 13.) > c.w - 30. || s.lines().count() > 1 { 58. } else { 42. }, Clip::Image(_) => 96. }).collect();
@@ -413,6 +434,12 @@ pub fn clip(ui: &mut Ui, a: &App, c: R) -> f32 {
                 Clip::Image(im) => { let k = ((b.h - 16.) / im.h as f32).min((b.w - 16.) / im.w as f32); let im = im.clone(); ui.c.image(&im, r(b.x + 8., b.y + 8., im.w as f32 * k, im.h as f32 * k), R_XS, 1.); }
             }
             ui.hit_tip(b, Act::Clip(i), "Clic : recopier");
+            if ui.hot(b) {
+                let k = r(b.right() - 36., b.y + 5., 32., 32.);
+                ui.c.rect(r(k.x - 38., k.y, 74., 32.), R_CTL, t.surface);
+                ui.icon_btn(k, ic::TRASH, "Effacer celui-ci", Act::ClipDel(i));
+                if matches!(x, Clip::Text(_)) { ui.icon_btn(r(k.x - 36., k.y, 32., 32.), ic::PUSH_PIN, "Garder en haut", Act::ClipPin(i)); }
+            }
             yy += hs[i] + S2;
         }
     });

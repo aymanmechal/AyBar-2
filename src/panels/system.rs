@@ -19,7 +19,7 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
         (ic::MONITOR, "Écrans".into(), match a.screens.iter().filter(|s| s.veil > 0).count() { 0 => if a.cfg.cinema { "Cinéma automatique".into() } else { "Luminosité, cinéma".into() }, n => format!("{n} écran{} au repos", if n > 1 { "s" } else { "" }) }, a.screens.iter().any(|s| s.veil > 0), Act::Open(Panel::Screens)),
         (ic::KEYBOARD, if a.lang.0.is_empty() { "Clavier".into() } else { a.lang.0.clone() }, if a.lang.1 > 1 { "Changer de langue" } else { "Une seule langue" }.into(), false, if a.lang.1 > 1 { Act::Lang } else { Act::OpenUrl("ms-settings:regionlanguage".into()) }),
         (ic::BELL, "Notifications".into(), "Voir le centre".into(), false, Act::Notifs),
-        (ic::COFFEE, "Rester éveillé".into(), if a.awake { "Pas de veille" } else { "Veille normale" }.into(), a.awake, Act::Awake),
+        (ic::COFFEE, "Rester éveillé".into(), if a.awake && a.awake_until > 0 { format!("Encore {} min", (a.awake_until - a.unix).max(0) / 60 + 1) } else if a.awake { "Sans limite".into() } else { "Veille normale".into() }, a.awake, Act::AwakeAsk),
         (ic::CAMERA, "Capture".into(), "Une zone de l'écran".into(), false, Act::OpenUrl("ms-screenclip:".into())),
     ];
     for (i, (icon, title, sub, on, act)) in cells.into_iter().enumerate() {
