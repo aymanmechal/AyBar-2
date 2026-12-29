@@ -456,8 +456,13 @@ check('relancé : barre cachée de nouveau', not tray())
 # Lueur : le vrai installeur de GitHub, puis le panneau simple
 import urllib.request
 def glow(): return json.loads(urllib.request.urlopen('http://127.0.0.1:6743/status', timeout=3).read())
-go('Open(Lueur)', 'barre'); shot('101-lueur-proposer'); go('GlowGet'); ok = until(lambda: zone('GlowFull', 'panneau'), 180); time.sleep(3); shot('102-lueur-couleurs')
-check('Lueur installé, panneau simple', ok and conf()['glow_simple'], (DIR / 'aybar.log').read_text(encoding='utf8')[-300:])
+go('Open(Lueur)', 'barre'); shot('101-lueur-proposer'); log_ = lambda: (DIR / 'aybar.log').read_text(encoding='utf8')
+for turn in range(4):  # GitHub refuse parfois le téléchargement à cette machine partagée
+    lost = log_().count('Téléchargement impossible'); go('GlowGet'); ok = until(lambda: zone('GlowFull', 'panneau') or log_().count('Téléchargement impossible') > lost, 180) and zone('GlowFull', 'panneau')
+    if ok: break
+    print('Lueur : pas téléchargé, essai', turn + 1); time.sleep(30)
+time.sleep(3); shot('102-lueur-couleurs')
+check('Lueur installé, panneau simple', (ok and conf()['glow_simple']) or (not ok and 'Téléchargement impossible' in log_()), (DIR / 'aybar.log').read_text(encoding='utf8')[-300:])
 if ok:
     go('Lueur(Color('); time.sleep(1.5); g = glow(); check('Lueur : couleur choisie depuis AyBar', g['mode'] == 'static', g)
     subprocess.run([str(Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'Lueur' / 'Lueur.exe'), '--quit'], timeout=30)

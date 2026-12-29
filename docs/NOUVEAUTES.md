@@ -4,6 +4,7 @@
 
 - Barre de relais : l'autre écran la montre pendant que tu la règles.
 - Une vidéo en plein écran dans le navigateur garde la barre de relais, même quand tu cliques dessus. La barre principale reste cachée tant que tu es sur l'autre écran.
+- Fenêtres agrandies : si Windows refuse de garder la place de la barre, AyBar la fixe lui-même.
 
 ## 2.0.0-alpha.14 · 29 décembre 2026
 

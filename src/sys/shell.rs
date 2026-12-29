@@ -63,6 +63,11 @@ pub fn reserve(h: isize, screen: RECT, top: bool, px: i32) {
         SHAppBarMessage(ABM_SETPOS, &mut d);
     }
 }
+/// Fixe la zone laissée aux fenêtres, quand Windows ignore `reserve`. Prévenir toutes les apps peut être long.
+pub fn set_room(screen: RECT, top: bool, px: i32) {
+    let mut r = if top { RECT { top: screen.top + px, ..screen } } else { RECT { bottom: screen.bottom - px, ..screen } };
+    unsafe { let _ = SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as _), SPIF_SENDCHANGE); }
+}
 pub fn release(h: isize) { unsafe { SHAppBarMessage(ABM_REMOVE, &mut data(super::windows::hw(h))); } }
 
 const PERSO: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");

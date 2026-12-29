@@ -120,7 +120,8 @@ impl Drop for View { fn drop(&mut self) { unsafe { let _ = DestroyWindow(self.h)
 
 pub struct Bar { pub v: View, pub mon: isize, pub screen: RECT, pub work: RECT, pub full: bool, /// Montrée par-dessus un plein écran.
     pub peek: bool, pub hidden: bool, pub away: bool, /// Place réservée au bord, en pixels (0 : aucune), et essais pour la reprendre.
-    pub reserved: i32, pub tries: u32, pub r: R }
+    pub reserved: i32, pub tries: u32, /// Windows a ignoré la demande : la place est fixée par AyBar.
+    pub forced: bool, pub r: R }
 /// Panneau ouvert. `x` : centre de la tuile, en pixels de l'écran.
 pub struct Pop { pub v: View, pub p: Panel, pub x: i32, pub bar: usize, pub height: f32, pub closing: bool, pub since: Instant }
 /// Bulle au-dessus d'une tuile : son nom, ou les aperçus des fenêtres d'une app.
