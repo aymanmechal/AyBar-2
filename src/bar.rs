@@ -53,6 +53,7 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], at: (i32, i32), w: f32, full
     let group = |t: &str| sides.iter().position(|b| b.iter().any(|x| x == t)).unwrap_or_else(|| crate::core::config::block_of(t));
     let mut names: Vec<&str> = tiles.iter().map(String::as_str).collect();
     if let Some((_, "now")) = b.host { names.push("now"); }
+    if !a.cfg.shelf.is_empty() { names.push("shelf"); }
     let tiles = loop {
         let tiles: Vec<(&str, f32)> = names.iter().map(|t| (*t, b.width(t))).filter(|t| t.1 > 0.).collect();
         let mut gw = [0f32; 3];
@@ -135,7 +136,7 @@ impl Bar<'_, '_> {
             "ai" => { let (n, d) = (a.bar_accounts().len() as f32, it - 14.); if self.ai_big(tight) && n > 0. { n * (AI_HEAD[(n > 1.) as usize] + AI_ROWS) + (n - 1.) * 12. + 16. } else if tight == 4 || n == 0. { it } else if self.ai_long(tight) { n * (d + 7. + AI_TEXT) + (n - 1.) * 8. + 16. } else { n * d + (n - 1.) * 6. + 20. } }
             "monitor" => { let l = self.gauges(); if l.is_empty() { it } else { let text: f32 = if self.wide_gauges(tight) { l.iter().map(|g| g.text + 5.).sum() } else { 0. }; l.len() as f32 * (it - 14. + 6.) - 6. + 16. + text } }
             "deck" => it + if tight > 2 { 0. } else { self.decks.len() as f32 * (it - 4.) },
-            "clip" | "notes" => it,
+            "clip" | "notes" | "tidy" | "shelf" => it,
             "foot" | "discord" | "time" if tight > 1 => it,
             "discord" => if a.voice.channel.is_some() { it + 116. } else { it },
             "time" => 74.,
@@ -236,6 +237,15 @@ impl Bar<'_, '_> {
                 }
             }
             "clip" => { let p = self.base(id, b, Act::Open(Panel::Clip), "Presse-papiers", false); self.ui.c.icon(ic::CLIPBOARD_TEXT, b.cx(), b.cy(), 21. * p, t.ink); }
+            "tidy" => { let p = self.base(id, b, Act::Open(Panel::Tidy), "Ménage ; clic droit : ranger ou nettoyer tout de suite", false); self.ui.c.icon(ic::BROOM, b.cx(), b.cy(), 21. * p, t.ink); }
+            // là seulement quand un fichier y est posé
+            "shelf" => {
+                let n = a.cfg.shelf.len();
+                let p = self.base(id, b, Act::Open(Panel::Shelf), &format!("Étagère : {n} fichier{}", if n > 1 { "s" } else { "" }), false);
+                self.ui.c.icon(ic::PAPERCLIP, b.cx(), b.cy(), 21. * p, t.ink);
+                self.ui.c.circle(b.cx() + 10., b.cy() - 9., 7.5, t.accent);
+                self.ui.c.text(&n.to_string(), r(b.cx() + 2., b.cy() - 17., 16., 16.), Font::Strong, 10., t.on_accent, Al::M);
+            }
             "notes" => {
                 // coloriée quand quelque chose y est écrit
                 let s = a.postit.text.trim();

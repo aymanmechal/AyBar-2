@@ -1,6 +1,6 @@
 //! `aybar --lire` : ce que lit chaque module, dans la console. Aucune fenêtre, aucun réglage changé.
 use crate::core::{config, deck};
-use crate::sys::{self, *};
+use crate::sys::{tidy, self, *};
 use ::windows::Win32::System::Com::*;
 fn p2(o: &mut String, k: &str, v: String) { *o += &format!("{k:<12} {v}\n"); }
 pub fn run() -> String {
@@ -81,5 +81,12 @@ pub fn run() -> String {
     p2(&mut o, "noms", format!("{:?}", c.names.keys().map(|k| apps::norm(k)).collect::<Vec<_>>()));
     let l = lueur::load();
     o += &format!("lueur : {} {} {} LED, {} appareils\n", l.up, l.mode, l.leds.len(), l.devices.len());
+    // ménage : lecture seule, rien n'est déplacé ni effacé
+    if let Some(p) = tidy::Places::here() {
+        let l = tidy::scan(&p, &tidy::used(&p));
+        o += &format!("ménage       {:?}\n", p.to);
+        for (k, f) in &l { o += &format!("ménage       [{k}] {} -> {}\n", f.display(), crate::core::tidy::dest(k, &f.file_name().unwrap_or_default().to_string_lossy(), &p.to).display()); }
+    }
+    for j in tidy::junk() { o += &format!("nettoyer     {} : {}{}\n", j.name, crate::app::size(j.size), if j.open { " (ouverte : laissée)" } else { "" }); }
     o
 }

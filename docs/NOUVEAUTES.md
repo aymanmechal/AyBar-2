@@ -1,5 +1,15 @@
 # AyBar 2
 
+## 2.0.0-alpha.18 · 29 décembre 2026
+
+- Ménage : range tes téléchargements, les fichiers du bureau et tes captures en un clic. Rien n'est supprimé ni remplacé, et tout se remet en place d'un clic. Les dossiers du bureau et les raccourcis ne bougent jamais.
+- Ménage libère aussi de la place : fichiers temporaires, rapports d'erreur, caches des navigateurs et de Discord. La corbeille n'est vidée que si tu la coches.
+- Étagère : pose un fichier sur la barre, puis fais-le glisser plus tard dans une autre app. L'original reste à sa place.
+- Espaces de travail, dans Raccourcis : retient tes fenêtres ouvertes, et les rouvre d'un clic, chacune à sa place.
+- Limites de Claude : te dit à quelle heure tu seras à court, et quel compte a encore de la marge.
+- Après une partie en plein écran : messages, tâches, score et session Claude, dans un petit résumé qui part tout seul.
+- Agenda : les matchs de tes équipes.
+
 ## 2.0.0-alpha.17 · 29 décembre 2026
 
 - Limites de Claude en trois tailles : clic droit sur la tuile. La grande montre la session et la semaine en barres.

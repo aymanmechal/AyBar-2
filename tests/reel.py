@@ -29,7 +29,7 @@ if 'stream-json' in sys.argv:
     say({'type': 'result', 'is_error': False, 'result': 'x'})
 else: say({'is_error': False, 'result': '# Au clair'})
 """, encoding='utf8')
-ENV = {**os.environ, 'PATH': str(OUT / 'faux') + ';' + os.environ['PATH'], 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)}
+ENV = {**os.environ, 'AYBAR_PARTIE': '3', 'PATH': str(OUT / 'faux') + ';' + os.environ['PATH'], 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)}
 bad = []
 
 def check(name, ok, info=''):
@@ -281,6 +281,8 @@ deck = json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['deck']
 check('raccourci créé et gardé', len(deck) == 2 and deck[1]['label'] == 'Essai' and deck[1]['steps'][0] == {'type': 'keys', 'value': 'ctrl+truc', 'wait': 0}, deck)
 # couleur de dossier
 pins = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['pins']; inside = lambda: [x['name'] for x in next(p for p in pins() if p.get('id') == 'outils')['apps']]
+import ctypes.wintypes
+def title(h): t = ctypes.create_unicode_buffer(200); u.GetWindowTextW(h, t, 200); return t.value
 def drag(a, b):
     move(*a); u.mouse_event(2, 0, 0, 0, 0); time.sleep(0.1)
     for i in range(1, 13): move(a[0] + (b[0] - a[0]) * i // 12, a[1] + (b[1] - a[1]) * i // 12)
@@ -423,6 +425,7 @@ class Eco(ctypes.Structure): _fields_ = [('v', ctypes.c_ulong), ('mask', ctypes.
 def eco(pid):
     k = ctypes.WinDLL('kernel32'); k.OpenProcess.restype = ctypes.c_void_p; h = k.OpenProcess(0x1000, False, pid); s = Eco(1); k.GetProcessInformation(ctypes.c_void_p(h), 4, ctypes.byref(s), 12); k.CloseHandle(ctypes.c_void_p(h)); return s.state & 1
 GAME = r'System\GameConfigStore\Children\aybar-essai'; winreg.SetValueEx(winreg.CreateKey(winreg.HKEY_CURRENT_USER, GAME), 'MatchedExeFullPath', 0, winreg.REG_SZ, sys.executable)
+click(zone('Open(Agenda)', 'barre')); go('Focus(Plan)'); text('Kine dans 28 min'); key(13); time.sleep(1.5); close()  # de quoi remplir le résumé après la partie
 was = plan(); move(600, 300); film = subprocess.Popen([sys.executable, '-c', "import tkinter; r = tkinter.Tk(); r.configure(bg='#132'); r.attributes('-fullscreen', True); r.after(200, r.focus_force); r.mainloop()"])
 check('jeu : performances élevées', until(lambda: '8c5e7fda' in plan(), 15), plan()); check('jeu : le fond passe après', until(lambda: eco(fonds[1].pid)) and not eco(fonds[0].pid), [eco(f.pid) for f in fonds])
 film.kill(); check('jeu fini : tout est rendu', until(lambda: plan() == was and not eco(fonds[1].pid), 10), [plan(), eco(fonds[1].pid)])
@@ -430,6 +433,9 @@ winreg.DeleteKey(winreg.HKEY_CURRENT_USER, GAME)
 for n in ('Steam', 'Avast'): winreg.DeleteValue(RUN, n)
 for f in fonds: f.kill()
 check('barre revenue après le jeu', until(shown, 5))
+check('après la partie : résumé tout seul', until(lambda: zone('Open(Agenda)', 'panneau'), 20), zones()[-6:]); front = exe(u.GetForegroundWindow()); shot('110-apres-partie')
+check('résumé : ne prend pas le clavier', front != str(EXE).lower(), front); check('résumé : part tout seul', until(lambda: not panel(), 25))
+click(zone('Open(Agenda)', 'barre')); p_ = until(lambda: next(((int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and 'CalEdit(Some' in a and 'Kine' in a), None), 6); click(p_ or (0, 0), right=True); go('CalDelete('); time.sleep(0.6); close()  # sinon il prend la place des tâches
 # nouveautés : AyBar 2, le passage, puis AyBar 1 replié
 options(); go('Open(News)'); time.sleep(0.6); shot('56-nouveautes'); go('News(0)')
 def bottom(): move(*zone('News(', 'panneau')); [(u.mouse_event(0x800, 0, 0, -120 & 0xffffffff, 0), time.sleep(0.03)) for _ in range(40)]; time.sleep(0.8)
@@ -456,8 +462,45 @@ print('MESURE fils au repos (s, en 45 s) : interface', used.pop(face, '?'), ', a
 check('toujours en marche', p.poll() is None)
 # arrêt brutal : le gardien rend la barre de Windows
 p.kill(); check('tué : la barre de Windows revient', until(tray, 6)); shot('16-apres-arret')
+# étagère : deux fichiers posés, repris au démarrage
+SH = OUT / 'etagere'; (SH / 'arrivee').mkdir(parents=True, exist_ok=True); shelf = [str(SH / 'affiche.txt'), str(SH / 'devis.txt')]
+for f in shelf: Path(f).write_text(Path(f).stem, encoding='utf8')
+c = conf(); c['shelf'] = shelf; (DIR / 'reglages.json').write_text(json.dumps(c), encoding='utf8')
 p = start(); until(lambda: not tray(), 12); time.sleep(2)
 check('relancé : barre cachée de nouveau', not tray())
+import ctypes.wintypes
+def title(h): t = ctypes.create_unicode_buffer(200); u.GetWindowTextW(h, t, 200); return t.value
+def drag(a, b):
+    move(*a); u.mouse_event(2, 0, 0, 0, 0); time.sleep(0.2)
+    for i in range(1, 25): u.SetCursorPos(a[0] + (b[0] - a[0]) * i // 24, a[1] + (b[1] - a[1]) * i // 24); u.mouse_event(1, 1, 0, 0, 0); u.mouse_event(1, -1 & 0xffffffff, 0, 0, 0); time.sleep(0.03)
+    time.sleep(0.6); u.mouse_event(4, 0, 0, 0, 0); time.sleep(1.2)
+go('Open(Shelf)', 'barre'); check('étagère : reprise', zone('ShelfItem(1)', 'panneau')); shot('111-etagere')
+drag(zone('ShelfItem(0)', 'panneau'), zone('Open(Shelf)', 'barre')); check('étagère : lâché sur la barre', until(lambda: conf()['shelf'] == shelf[::-1], 5), conf()['shelf']); close()
+subprocess.Popen(['explorer.exe', str(SH / 'arrivee')]); dest = until(lambda: next((h for h in tops() if title(h).startswith('arrivee')), 0), 15); time.sleep(2)
+u.ShowWindow(dest, 9); u.SetWindowPos(dest, 0, 80, 60, 900, 600, 4); time.sleep(1); go('Open(Shelf)', 'barre'); drag(zone('ShelfItem(1)', 'panneau'), (700, 400))
+check('étagère : copié ailleurs, original gardé', until(lambda: (SH / 'arrivee' / 'affiche.txt').exists(), 8) and Path(shelf[0]).exists(), list((SH / 'arrivee').iterdir())); shot('112-etagere-lache'); close()
+u.PostMessageW(dest, 16, 0, 0); time.sleep(0.6); go('Open(Shelf)', 'barre'); go('ShelfClear'); check('étagère vidée, fichiers intacts', until(lambda: not conf()['shelf'] and not zone('Open(Shelf)', 'barre')) and all(Path(f).exists() for f in shelf))
+# espace de travail : retient les fenêtres, les rouvre à leur place
+box = lambda h: (lambda r: (u.GetWindowRect(h, ctypes.byref(r)), (r.left, r.top, r.right - r.left, r.bottom - r.top))[1])(ctypes.wintypes.RECT())
+paint = lambda: next((h for h in tops() if exe(h).endswith('mspaint.exe') and box(h)[2] > 400), 0)
+subprocess.Popen(['mspaint.exe']); h = until(paint, 15); time.sleep(1.5); u.ShowWindow(h, 9); u.SetWindowPos(h, 0, 220, 90, 840, 560, 4); time.sleep(1.5); at = box(h)
+click(zone('Open(Deck)', 'barre')); go('SpaceNew'); time.sleep(0.6); shot('113-espace'); space = lambda: next((b for b in conf()['deck'] if b.get('wins')), None)
+check('espace : fenêtres retenues', until(lambda: space() and any(w['app'] == 'mspaint.exe' for w in space()['wins'])), space()); close()
+u.PostMessageW(h, 16, 0, 0); check('espace : Paint fermé', until(lambda: not paint(), 8)); time.sleep(1)
+click(zone('Open(Deck)', 'barre')); go(f'Deck("{space()["id"]}")'); check('espace : Paint rouvert à sa place', until(lambda: paint() and all(abs(a - b) < 12 for a, b in zip(box(paint()), at)), 20), (box(paint()) if paint() else 0, at)); shot('114-espace-ouvert'); subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], capture_output=True); time.sleep(1)
+# ménage : range sans écraser, annule, nettoie ce qui dort
+import tempfile
+def old(f, t='x', days=5):
+    f.parent.mkdir(parents=True, exist_ok=True); f.write_text(t, encoding='utf8'); k = ctypes.WinDLL('kernel32'); k.CreateFileW.restype = ctypes.c_void_p
+    h = ctypes.c_void_p(k.CreateFileW(str(f), 0x100, 7, None, 3, 0x02000000, None)); n = int((time.time() - days * 86400 + 11644473600) * 1e7); ft = (ctypes.c_uint32 * 2)(n & 0xffffffff, n >> 32); k.SetFileTime(h, ctypes.byref(ft), None, ctypes.byref(ft)); k.CloseHandle(h)
+HOME_ = Path.home(); TRI = HOME_ / 'Documents' / 'À trier' / 'Documents'; TMP = Path(tempfile.gettempdir()).resolve()
+old(HOME_ / 'Downloads' / 'aybar-devis.pdf', 'neuf'); old(TRI / 'aybar-devis.pdf', 'ancien'); old(HOME_ / 'Desktop' / 'aybar-photo.png'); (HOME_ / 'Desktop' / 'aybar-projets').mkdir(exist_ok=True); (HOME_ / 'Downloads' / 'aybar-recent.pdf').write_text('x'); old(TMP / 'aybar-dort.log', 'z' * 300000); (TMP / 'aybar-recent.log').write_text('x')
+click(zone('Open(Monitor)', 'barre')); go('Open(Tidy)'); check('ménage : lu', until(lambda: zone('TidyGo', 'panneau'), 40)); time.sleep(0.6); shot('115-menage')
+go('TidyGo'); check('ménage : rangé sans écraser', until(lambda: (TRI / 'aybar-devis (2).pdf').exists(), 20) and (TRI / 'aybar-devis.pdf').read_text() == 'ancien', list(TRI.iterdir()))
+check('ménage : le reste ne bouge pas', (HOME_ / 'Desktop' / 'aybar-projets').is_dir() and (HOME_ / 'Downloads' / 'aybar-recent.pdf').exists() and not (HOME_ / 'Desktop' / 'aybar-photo.png').exists()); until(lambda: zone('TidyBack', 'panneau'), 15); time.sleep(1); shot('116-menage-range')
+go('TidyBack'); check('ménage : tout remis', until(lambda: (HOME_ / 'Downloads' / 'aybar-devis.pdf').exists() and (HOME_ / 'Desktop' / 'aybar-photo.png').exists(), 15) and (HOME_ / 'Downloads' / 'aybar-devis.pdf').read_text() == 'neuf'); time.sleep(3)
+go('TidyClean'); check('ménage : nettoyé, le récent reste', until(lambda: not (TMP / 'aybar-dort.log').exists(), 60) and (TMP / 'aybar-recent.log').exists()); time.sleep(3); shot('117-menage-nettoye')
+go('Side("tidy"'); check('ménage : sur la barre', until(lambda: zone('Open(Tidy)', 'barre'), 5)); click(zone('Open(Tidy)', 'barre'), right=True); check('ménage : clic droit', zone('TidyGo', 'panneau') and zone('TidyClean', 'panneau')); shot('118-menage-menu'); close()
 # Lueur : le vrai installeur de GitHub, puis le panneau simple
 import urllib.request
 def glow(): return json.loads(urllib.request.urlopen('http://127.0.0.1:6743/status', timeout=3).read())

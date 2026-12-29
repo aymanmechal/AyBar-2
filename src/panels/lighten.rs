@@ -26,7 +26,7 @@ pub fn lighten(ui: &mut Ui, a: &App, c: R) -> f32 {
     if s.items.is_empty() { let b = r(c.x, y, c.w, 48.); ui.card(b); ui.text("Aucune app à toi", r(b.x + S4, b.y, b.w, b.h), Font::Text, 13.5, t.muted); y = b.bottom(); }
     else {
         let total = s.items.len() as f32 * ROW + 4.;
-        let b = r(c.x, y, c.w, total.min(5.5 * ROW));
+        let b = r(c.x, y, c.w, total.min(4.5 * ROW));
         ui.card(b);
         ui.scroll("lighten", b, total, |ui, y0| for (i, x) in s.items.iter().enumerate() {
             let k = r(b.x + 2., y0 + 2. + i as f32 * ROW, b.w - 4., ROW);
@@ -51,20 +51,23 @@ pub fn lighten(ui: &mut Ui, a: &App, c: R) -> f32 {
     y += 30. + S3;
 
     y = ui.section(c.x, y, c.w, "Tout seul");
-    let b = r(c.x, y, c.w, 58.);
+    let b = r(c.x, y, c.w, 96.);
     ui.card(b);
-    let k = ui.setting(b, "Priorité au jeu", "Plus de puissance, le fond au ralenti", 40.);
-    ui.toggle(k.right(), k.cy(), a.cfg.game, "game", Act::Set("game", if a.cfg.game { "non" } else { "oui" }.into()));
+    for (i, (id, name, help, on)) in [("game", "Priorité au jeu", "Plus de puissance, le fond au ralenti", a.cfg.game), ("recap", "Résumé après une partie", "Messages, tâches, score : ce que tu as raté", a.cfg.recap)].into_iter().enumerate() {
+        let k = ui.setting(r(b.x, b.y + i as f32 * 48., b.w, 48.), name, help, 40.);
+        ui.toggle(k.right(), k.cy(), on, id, Act::Set(id, if on { "non" } else { "oui" }.into()));
+    }
+    ui.filet(b.x + S4, b.y + 48., b.w - 2. * S4);
     y = b.bottom() + S4;
 
     y = ui.section(c.x, y, c.w, "Effets de Windows");
-    let b = r(c.x, y, c.w, 96.);
+    let b = r(c.x, y, c.w, 84.);
     ui.card(b);
     for (i, (l, on, act)) in [("Transparence", s.clear, Act::Clear(!s.clear)), ("Animations", s.moves, Act::Moves(!s.moves))].into_iter().enumerate() {
-        let k = ui.setting(r(b.x, b.y + i as f32 * 48., b.w, 48.), l, "", 40.);
+        let k = ui.setting(r(b.x, b.y + i as f32 * 42., b.w, 42.), l, "", 40.);
         ui.toggle(k.right(), k.cy(), on, l, act);
     }
-    ui.filet(b.x + S4, b.y + 48., b.w - 2. * S4);
+    ui.filet(b.x + S4, b.y + 42., b.w - 2. * S4);
     y = b.bottom() + S3;
     ui.c.para("Rien n'est supprimé et tout se rallume ici. Couper les effets aide surtout un vieux PC.", r(c.x + 2., y, c.w - 4., 36.), Font::Text, 12.5, t.muted);
     y + 36. + P

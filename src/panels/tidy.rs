@@ -1,0 +1,97 @@
+//! Ménage et étagère.
+use super::P;
+use crate::app::*;
+use crate::bar::app_icon;
+use crate::core::tidy::{BIN, KINDS};
+use crate::ui::{icons as ic, *};
+
+pub fn tidy(ui: &mut Ui, a: &App, c: R) -> f32 {
+    const ROW: f32 = 38.;
+    let t = ui.t;
+    let mut y = ui.head(c, "Ménage", "");
+    if !a.cfg.uses("tidy") { let w = ui.button_w("Mettre sur la barre", true); ui.button(r(c.right() - w, c.y, w, 32.), "Mettre sur la barre", Some(ic::PUSH_PIN), Kind::Ghost, Act::Side("tidy".into(), 2)); }
+    let Some(s) = &a.tidy else { ui.text("Lecture…", r(c.x + 2., y, c.w, 40.), Font::Text, 13.5, t.muted); return y + 44. + P };
+    let n = s.count(&a.cfg.tidy_off);
+    // ce qu'il y a à faire, et le bouton
+    let top = |ui: &mut Ui, y: f32, big: &str, sub: &str, btn: Option<(&str, Kind, Act)>| {
+        let b = r(c.x, y, c.w, 72.);
+        ui.card(b);
+        let w = btn.as_ref().map_or(0., |x| ui.button_w(x.0, false));
+        ui.text(big, r(b.x + S4, b.y + 12., b.w - w - 3. * S4, 28.), Font::Title, 18., t.ink);
+        ui.text(sub, r(b.x + S4, b.y + 41., b.w - w - 3. * S4, 18.), Font::Text, 12.5, t.muted);
+        if let Some((l, k, act)) = btn { ui.button(r(b.right() - S4 - w, b.cy() - 18., w, 36.), l, None, k, if a.tidy_busy { Act::None } else { act }); }
+        b.bottom() + S2
+    };
+    let plural = |n: usize| if n > 1 { "s" } else { "" };
+    y = ui.section(c.x, y, c.w, "Ranger");
+    let said = !a.tidy_said.is_empty();
+    y = if n > 0 { top(ui, y, &format!("{n} fichier{} à ranger", plural(n)), if a.tidy_busy { "En cours…" } else { "Déplacés, jamais supprimés" }, Some(("Ranger", Kind::Main, Act::TidyGo))) }
+        else { top(ui, y, "Tout est rangé", if s.last > 0 { "Le dernier rangement peut s'annuler" } else { "Téléchargements, bureau et captures" }, None) };
+    if !s.found.is_empty() {
+        let b = r(c.x, y, c.w, s.found.len().min(5) as f32 * ROW);
+        ui.card(b);
+        ui.scroll("tidyk", b, s.found.len() as f32 * ROW, |ui, y0| for (i, (id, n)) in s.found.iter().enumerate() {
+            let k = r(b.x, y0 + i as f32 * ROW, b.w, ROW);
+            if i > 0 { ui.filet(k.x + S4, k.y, k.w - 2. * S4); }
+            let on = !a.cfg.tidy_off.contains(id);
+            ui.text(KINDS.iter().find(|x| x.0 == id).map_or("", |x| x.1), r(k.x + S4, k.y, 200., k.h), Font::Text, 13.5, if on { t.ink } else { t.muted });
+            ui.c.text(&n.to_string(), r(k.right() - 120., k.y, 56., k.h), Font::Strong, 13., t.muted, Al::R);
+            ui.toggle(k.right() - S4, k.cy(), on, id, Act::TidyKind(id.clone()));
+        });
+        y = b.bottom() + S2;
+    }
+    if s.last > 0 { let l = format!("Remettre les {} fichiers du dernier rangement", s.last); let l = if s.last == 1 { "Remettre le dernier fichier rangé" } else { &l }; ui.button(r(c.x, y, c.w, 34.), l, Some(ic::ARROW_U_UP_LEFT), Kind::Ghost, if a.tidy_busy { Act::None } else { Act::TidyBack }); y += 34. + S1; }
+    y += S2;
+
+    y = ui.section(c.x, y, c.w, "Libérer de la place");
+    let (ids, sum) = s.picked(&a.cfg.clean_off, a.tidy_bin);
+    let bin = ids.iter().any(|i| i == BIN);
+    y = if ids.is_empty() { top(ui, y, "Rien à nettoyer", "Coche une ligne, ou reviens plus tard", None) }
+        else { top(ui, y, &size(sum), if bin { "Avec la corbeille, pour de bon" } else { "Les apps recréent ces fichiers" }, Some(("Nettoyer", Kind::Main, Act::TidyClean))) };
+    if !s.junk.is_empty() {
+        let b = r(c.x, y, c.w, s.junk.len().min(5) as f32 * ROW);
+        ui.card(b);
+        ui.scroll("tidyj", b, s.junk.len() as f32 * ROW, |ui, y0| for (i, j) in s.junk.iter().enumerate() {
+            let k = r(b.x, y0 + i as f32 * ROW, b.w, ROW);
+            if i > 0 { ui.filet(k.x + S4, k.y, k.w - 2. * S4); }
+            let on = if j.id == BIN { a.tidy_bin } else { !a.cfg.clean_off.contains(&j.id) };
+            ui.text(&j.name, r(k.x + S4, k.y, 180., k.h), Font::Text, 13.5, if j.open { t.muted } else { t.ink });
+            if j.open { ui.c.text("Ferme l'app d'abord", r(k.right() - 180., k.y, 180. - S4, k.h), Font::Text, 12.5, t.muted, Al::R); continue; }
+            ui.c.text(&size(j.size), r(k.right() - 140., k.y, 76., k.h), Font::Strong, 13., t.muted, Al::R);
+            ui.toggle(k.right() - S4, k.cy(), on, &j.id, if j.id == BIN { Act::TidyBin } else { Act::TidyLine(j.id.clone()) });
+        });
+        y = b.bottom() + S2;
+    }
+    ui.text(if said { &a.tidy_said } else { "Dossiers du bureau et raccourcis : jamais touchés." }, r(c.x + 2., y, c.w - 4., 20.), if said { Font::Strong } else { Font::Text }, 12.5, if said { t.mint } else { t.muted });
+    y + 20. + P - 4.
+}
+
+pub fn shelf(ui: &mut Ui, a: &App, c: R) -> f32 {
+    const ROW: f32 = 46.;
+    let t = ui.t;
+    let mut y = ui.head(c, "Étagère", "");
+    let l = &a.cfg.shelf;
+    if l.is_empty() { ui.empty(r(c.x, y, c.w, 130.), ic::PAPERCLIP, "Rien sur l'étagère", "Fais glisser un fichier sur la barre"); return y + 130. + P; }
+    ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::BROOM, "Vider l'étagère, sans toucher aux fichiers", Act::ShelfClear);
+    let b = r(c.x, y, c.w, l.len().min(6) as f32 * ROW);
+    ui.card(b);
+    ui.scroll("shelf", b, l.len() as f32 * ROW, |ui, y0| for (i, f) in l.iter().enumerate() {
+        let k = r(b.x, y0 + i as f32 * ROW, b.w, ROW);
+        ui.row_bg(key("shelf", i), k.pad(3., 3.), false);
+        let (dir, name) = f.rsplit_once('\\').unwrap_or(("", f));
+        let im = a.icon(f);
+        app_icon(ui.c, &t, im.as_deref(), name, r(k.x + 12., k.cy() - 13., 26., 26.));
+        ui.text(name, r(k.x + 50., k.y + 5., k.w - 96., 19.), Font::Strong, 13.5, t.ink);
+        ui.text(&crate::core::config::short(std::path::Path::new(dir)), r(k.x + 50., k.y + 24., k.w - 96., 16.), Font::Text, 12., t.muted);
+        ui.hit_tip(k, Act::ShelfItem(i), "Fais-le glisser où tu veux ; clic : ouvrir");
+        ui.icon_btn(r(k.right() - 38., k.cy() - 15., 30., 30.), ic::X, "Retirer de l'étagère", Act::ShelfDel(i));
+    });
+    y = b.bottom() + S2;
+    if l.len() > 1 {
+        let k = r(c.x, y, c.w, 36.);
+        ui.button(k, &format!("Glisse d'ici pour prendre les {}", l.len()), Some(ic::STACK), Kind::Soft, Act::ShelfAll);
+        y += 36. + S2;
+    }
+    ui.text("Tes fichiers restent à leur place : c'est une copie qui part.", r(c.x + 2., y, c.w - 4., 20.), Font::Text, 12.5, t.muted);
+    y + 20. + P - 4.
+}

@@ -16,6 +16,8 @@ pub enum Msg {
     Solo(Option<Vec<String>>),
     /// Nouveau volume de ce qui joue ; `None` : lecteur introuvable, et le changement demandé.
     MediaVol(Option<f32>, f32),
+    /// Ménage relu, et ce qui vient d'être fait.
+    Tidy(crate::core::tidy::State, String),
     Light(crate::core::light::State), /// Jeu en plein écran reconnu : sa fenêtre.
     Game(isize),
     Arranged(Vec<crate::core::config::Pin>, crate::core::setup::Has),
@@ -89,11 +91,13 @@ pub fn everything(w: &Work, install: bool) { let o = w.out.clone(); thread(move 
 pub fn glow_look(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::GlowSeen(super::glow::found(), super::glow::rival()))); }
 pub fn glow_get(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::GlowGot(super::glow::install()))); }
 /// Met des fenêtres à leur place. Hors du fil de l'interface : une app bloquée ne bloque pas la barre.
-pub fn place(l: Vec<(isize, crate::core::places::Place)>, new: bool) { thread(move || for (h, p) in l { super::places::apply(h, &p, new); }); }
+pub fn place(l: Vec<(isize, crate::core::places::Place, bool)>) { thread(move || for (h, p, new) in l { super::places::apply(h, &p, new); }); }
 /// Alléger ce PC : fait un changement s'il y en a un, puis relit tout.
 pub fn light(w: &Work, f: impl FnOnce() + Send + 'static) { let o = w.out.clone(); thread(move || { f(); o.send(Msg::Light(super::light::read())); }); }
-/// Fenêtre en plein écran : si c'est un jeu, les apps de fond connues passent après lui.
-pub fn game(w: &Work, h: isize) { let o = w.out.clone(); thread(move || if super::setup::game(&super::windows::exe_of(super::windows::pid(h))) { let n = super::light::slow(); super::log(&format!("jeu en plein écran : {n} programme(s) de fond en mode économe")); o.send(Msg::Game(h)); }); }
+/// Ménage : fait ce qui est demandé, puis relit tout.
+pub fn tidy(w: &Work, keep: Vec<String>, f: impl FnOnce(&[String]) -> String + Send + 'static) { let o = w.out.clone(); thread(move || { let s = f(&keep); if !s.is_empty() { super::log(&format!("ménage : {s}")); } o.send(Msg::Tidy(super::tidy::read(&keep), s)); }); }
+/// Fenêtre en plein écran : si c'est un jeu, les apps de fond connues passent après lui (`slow`).
+pub fn game(w: &Work, h: isize, slow: bool) { let o = w.out.clone(); thread(move || if super::setup::game(&super::windows::exe_of(super::windows::pid(h))) { if !slow { o.send(Msg::Game(h)); return; } let n = super::light::slow(); super::log(&format!("jeu en plein écran : {n} programme(s) de fond en mode économe")); o.send(Msg::Game(h)); }); }
 pub fn rest() { thread(super::light::rest); }
 /// Range les apps du PC pour la barre toute prête.
 pub fn arrange(w: &Work) { let o = w.out.clone(); thread(move || { let (l, has) = super::setup::ready(); o.send(Msg::Arranged(l, has)); }); }

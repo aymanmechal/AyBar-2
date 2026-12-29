@@ -320,11 +320,13 @@ pub fn monitor(ui: &mut Ui, a: &App, c: R) -> f32 {
     let k = ui.setting(r(b.x, b.y, b.w, 56.), "Performances élevées", "Tout seul pendant un jeu", 40.);
     ui.toggle(k.right(), k.cy(), on, "boost", Act::Boost);
     ui.filet(b.x + S4, b.y + 56., b.w - 2. * S4);
-    let k = r(b.x + 2., b.y + 58., b.w - 4., 44.);
-    ui.row_bg(key("startup", 0), k, false);
-    ui.text("Alléger ce PC", r(b.x + S4, k.y, 240., k.h), Font::Strong, 14., t.ink);
-    ui.c.icon(ic::CARET_RIGHT, k.right() - 24., k.cy(), 15., t.muted);
-    ui.hit(k, Act::Open(Panel::Lighten));
+    for (i, (name, p)) in [("Alléger ce PC", Panel::Lighten), ("Ménage", Panel::Tidy)].into_iter().enumerate() {
+        let k = r(b.x + 2. + i as f32 * (b.w / 2. - 2.), b.y + 58., b.w / 2. - 2., 44.);
+        ui.row_bg(key("startup", i), k, false);
+        ui.text(name, r(k.x + S4 - 2., k.y, k.w - 40., k.h), Font::Strong, 14., t.ink);
+        ui.c.icon(ic::CARET_RIGHT, k.right() - 24., k.cy(), 15., t.muted);
+        ui.hit(k, Act::Open(p));
+    }
     b.bottom() + P
 }
 

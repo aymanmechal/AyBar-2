@@ -143,6 +143,14 @@ fn flag(ui: &mut Ui, b: R, n: u8, tip: &str, act: Act) {
     ui.icon_btn_c(b, ic::FLAG, tip, col, f, act);
 }
 
+/// Matchs de tes équipes ce jour-là, et leur heure d'ici.
+fn matches(a: &App, d: Day) -> Vec<(&crate::core::foot::Follow, &crate::core::foot::Match, u32)> {
+    let near = |s: i64| (s / 86400 - d.num()).abs() < 2; // l'heure d'ici n'est calculée que pour les jours voisins
+    let mut l: Vec<_> = a.foot.iter().flat_map(|f| f.next.iter().chain(&f.past).map(move |m| (f, m))).filter(|x| near(x.1.start) && x.1.state != crate::core::foot::State::Off).filter_map(|(f, m)| { let (on, at) = crate::sys::shell::local(m.start); (on == d).then_some((f, m, at)) }).collect();
+    l.sort_by_key(|x| x.1.start);
+    l.dedup_by_key(|x| x.1.id.clone());
+    l
+}
 pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let mut y = c.y;
@@ -191,6 +199,7 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
         // un point par calendrier qui a quelque chose ce jour-là, trois au plus
         let mut dots: Vec<C> = if a.todos.iter().any(|x| !x.done && x.due == Some(d)) { vec![t.accent] } else { vec![] };
         for e in a.cal.events.iter().filter(|e| e.on(d)) { let k = parse(&e.color).unwrap_or(t.accent); if !dots.contains(&k) && dots.len() < 3 { dots.push(k); } }
+        if dots.len() < 3 && !matches(a, d).is_empty() { dots.push(t.mint); }
         for (n, k) in dots.iter().enumerate() { ui.c.circle(cx + (n as f32 - (dots.len() - 1) as f32 / 2.) * 5.5, cy + 11.5, 1.9, if today { t.on_accent } else { *k }); }
         ui.hit(b, Act::Day(d));
     }
@@ -202,7 +211,8 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
     ui.c.text(&format!("Semaine {}", a.day.week()), r(c.right() - 90., y, 88., 22.), Font::Text, 12., t.muted, Al::R);
     y += 26.;
     let ev: Vec<_> = a.cal.events.iter().filter(|e| e.on(a.day)).collect();
-    let n = l.len() + ev.len();
+    let games = matches(a, a.day);
+    let n = l.len() + ev.len() + games.len();
     if n == 0 { ui.text("Rien de prévu ce jour-là.", r(c.x + 2., y, c.w, 24.), Font::Text, 13., t.muted); y += 28.; }
     else {
         let h = n.min(4) as f32 * 34.;
@@ -216,6 +226,17 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
                 if !e.href.is_empty() { ui.hit_tip(b, Act::CalEdit(Some(Box::new((*e).clone()))), "Modifier ; clic droit : supprimer"); }
                 if hot && !e.href.is_empty() && !e.repeats { ui.icon_btn(r(c.right() - 38., y + 2., 30., 30.), ic::TRASH, "Supprimer de l'agenda", Act::CalDelete(e.href.clone())); }
                 else { ui.c.text(&when, r(c.right() - 66., y, 58., 34.), Font::Text, 12., t.muted, Al::R); }
+                y += 34.;
+            }
+            for (f, m, at) in &games {
+                let b = r(c.x, y, c.w, 34.);
+                ui.row_bg(key(&m.id, 0), b, false);
+                match a.crests.get(&f.team.id) { Some(i) => ui.c.image(i, r(c.x + 3., y + 8., 18., 18.), 0., 1.), None => ui.c.icon(ic::SOCCER_BALL, c.x + 12., y + 17., 17., t.mint) }
+                let (x, z) = if m.home { (&f.team.name, &m.opp) } else { (&m.opp, &f.team.name) };
+                ui.text(&format!("{x} – {z}"), r(c.x + 32., y, c.w - 100., 34.), Font::Text, 13.5, t.ink);
+                let s = match m.score.filter(|_| !a.secret(m)) { Some((u, v)) => if m.home { format!("{u} – {v}") } else { format!("{v} – {u}") }, None if !m.timed => "à fixer".into(), None => format!("{:02}:{:02}", at / 60, at % 60) };
+                ui.c.text(&s, r(c.right() - 66., y, 58., 34.), Font::Text, 12., t.muted, Al::R);
+                ui.hit_tip(b, Act::Open(Panel::Foot), &m.comp);
                 y += 34.;
             }
             for d in &l {

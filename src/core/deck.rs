@@ -6,11 +6,12 @@ pub struct Step { #[serde(rename = "type")] pub kind: String, #[serde(default)] 
     #[serde(default)] pub wait: u64 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
-pub struct Button { pub id: String, pub label: String, pub icon: String, pub color: String, pub steps: Vec<Step> }
+pub struct Button { pub id: String, pub label: String, pub icon: String, pub color: String, pub steps: Vec<Step>, /// Espace de travail : ces fenêtres, chacune à sa place. Vide : un raccourci à étapes.
+    #[serde(skip_serializing_if = "Vec::is_empty")] pub wins: Vec<super::places::Place> }
 
 pub const KINDS: [(&str, &str, &str); 7] = [
     ("app", "App", "Chemin d'une app, d'un fichier ou d'un dossier"), ("url", "Lien", "https://…"), ("keys", "Touches", "Ctrl+Maj+M"), ("text", "Texte", "Texte à taper"),
-    ("cmd", "Commande", "Commande Windows, sans fenêtre"), ("media", "Musique", "play, next, prev, volUp, volDown ou mute"), ("aybar", "AyBar", "mic, sound, desktop, awake ou autohide"),
+    ("cmd", "Commande", "Commande Windows, sans fenêtre"), ("media", "Musique", "play, next, prev, volUp, volDown ou mute"), ("aybar", "AyBar", "mic, sound, desktop, awake, autohide, ranger ou nettoyer"),
 ];
 const NAMED: [(&str, u16); 44] = [
     ("ctrl", 0x11), ("control", 0x11), ("maj", 0x10), ("shift", 0x10), ("alt", 0x12), ("altgr", 0xa5), ("win", 0x5b), ("super", 0x5b), ("espace", 0x20), ("space", 0x20), ("entrée", 0x0d), ("entree", 0x0d), ("enter", 0x0d), ("tab", 9),
@@ -41,7 +42,7 @@ pub fn problem(s: &Step) -> Option<String> {
         "url" => { let ok = v.split_once(':').is_some_and(|(p, _)| p.len() > 1 && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"+.-".contains(&b)) && !["file", "javascript"].contains(&p.to_lowercase().as_str())); (!ok).then(|| "Adresse invalide".into()) }
         "keys" => keys(v).err().map(|k| format!("Touche inconnue : {k}")),
         "media" => media(v).is_none().then(|| "Action inconnue".into()),
-        "aybar" => (!["mic", "sound", "desktop", "awake", "autohide"].contains(&v)).then(|| "Pas encore dans AyBar 2".into()),
+        "aybar" => (!["mic", "sound", "desktop", "awake", "autohide", "ranger", "nettoyer"].contains(&v)).then(|| "Pas encore dans AyBar 2".into()),
         _ => None,
     }
 }

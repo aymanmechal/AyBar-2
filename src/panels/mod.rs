@@ -8,6 +8,7 @@ mod places;
 mod settings;
 mod start;
 mod system;
+mod tidy;
 mod timer;
 pub use places::{map_order, map_rect, map_scale};
 pub use start::{cell_at, cell_in};
@@ -52,6 +53,8 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::System => system::system(ui, a, c),
         Panel::Monitor => system::monitor(ui, a, c),
         Panel::Places => places::places(ui, a, c),
+        Panel::Tidy => tidy::tidy(ui, a, c),
+        Panel::Shelf => tidy::shelf(ui, a, c),
         Panel::Lighten => lighten::lighten(ui, a, c),
         Panel::Ai => ai::ai(ui, a, c),
         Panel::Lueur => more::lueur(ui, a, c),

@@ -7,6 +7,7 @@ pub fn ai(ui: &mut Ui, a: &App, c: R) -> f32 {
     ui.button(r(c.right() - 110., c.y - 1., 110., 34.), "Discuter", Some(ic::CHAT_CIRCLE), Kind::Main, Act::Open(Panel::Chat));
     if a.accounts.is_empty() { ui.empty(r(c.x, y, c.w, 130.), ic::SPARKLE, "Aucun compte trouvé", "Connecte le tien dans ton navigateur"); ui.button(r(c.cx() - 90., y + 134., 180., 36.), if a.ai_login.is_some() { "Navigateur…" } else { "Ajouter un compte" }, None, Kind::Main, if a.ai_login.is_some() { Act::None } else { Act::AiAdd }); return y + 170. + P; }
     let left = |s: i64| if s <= 0 { "bientôt".into() } else if s < 3600 { format!("{} min", s / 60 + 1) } else if s < 86400 { format!("{} h {:02}", s / 3600, s / 60 % 60) } else { format!("{} j {} h", s / 86400, s / 3600 % 24) };
+    if let Some((x, f)) = a.spare().filter(|_| a.accounts.len() > 1) { ui.text(&format!("Prends {} : il lui reste {:.0} %", x.name, f * 100.), r(c.x + 2., y, c.w, 20.), Font::Strong, 13., t.mint); y += 20. + S2; }
     for (i, x) in a.accounts.iter().enumerate() {
         let b = r(c.x, y, c.w, 46. + if x.error.is_empty() { x.limits.len() as f32 * 52. } else { 30. });
         ui.card(b);
@@ -31,7 +32,7 @@ pub fn ai(ui: &mut Ui, a: &App, c: R) -> f32 {
                 let at = 1. - (l.reset as f32 / l.span.max(1) as f32).clamp(0., 1.);
                 ui.c.rect(r(k.x + (k.w - 2.) * at, k.y - 3., 2., 12.), 1., t.ink.a(0.55));
                 ui.text(&format!("Repart dans {}", left(l.reset)), r(b.x + 14., yy + 31., 130., 16.), Font::Text, 11.5, t.muted);
-                if let Some((_, d)) = l.pace().filter(|_| l.used < 1.) { ui.c.text(&crate::core::time::cap(&crate::app::pace_words(d)), r(b.right() - 212., yy + 31., 200., 16.), Font::Strong, 11.5, if d >= 5 { t.danger } else if d <= -5 { t.mint } else { t.muted }, Al::R); }
+                if let Some((_, d)) = l.pace().filter(|_| l.used < 1.) { ui.c.text(&match l.dry() { Some(s) => format!("{d:+} pts, fini {}", a.around(s)), None => crate::core::time::cap(&crate::app::pace_words(d)) }, r(b.right() - 212., yy + 31., 200., 16.), Font::Strong, 11.5, if d >= 5 { t.danger } else if d <= -5 { t.mint } else { t.muted }, Al::R); }
             }
         }
         y = b.bottom() + S2;

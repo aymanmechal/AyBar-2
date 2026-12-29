@@ -131,13 +131,21 @@ impl Core {
         self.chain();
         let max = self.a.cfg.ai_alert as f32 / 100.;
         if max == 0. { return; }
+        let spare = self.a.spare().map(|(x, f)| format!("{} a encore {:.0} %", x.name, f * 100.));
         for x in &self.a.accounts {
             for l in x.limits.iter().filter(|l| l.used >= max) {
                 let end = unix() + l.reset;
                 // l'heure annoncée bouge de quelques secondes d'une lecture à l'autre
                 if self.more.warned.iter().any(|w| w.0 == x.name && w.1 == l.label && (w.2 - end).abs() < 1800) { continue; }
                 self.more.warned.push((x.name.clone(), l.label.clone(), end));
-                self.a.notice = Some((format!("{} : {:.0} % utilisés", x.name, l.used * 100.), l.label.clone(), self.a.clock + 60.));
+                self.a.notice = Some((format!("{} : {:.0} % utilisés", x.name, l.used * 100.), spare.clone().unwrap_or(l.label.clone()), self.a.clock + 60.));
+            }
+            // la session ne tiendra pas : dit une fois, quand il reste moins de trois quarts d'heure
+            if let Some((l, s)) = x.limits.first().filter(|l| l.label == "Session" && l.used >= 0.5 && l.used < max).and_then(|l| Some((l, l.dry()?))).filter(|x| x.1 < 2700) {
+                let end = unix() + l.reset;
+                if self.more.warned.iter().any(|w| w.0 == x.name && w.1 == "à sec" && (w.2 - end).abs() < 1800) { continue; }
+                self.more.warned.push((x.name.clone(), "à sec".into(), end));
+                self.a.notice = Some((format!("{} : session finie {}", x.name, self.a.around(s)), spare.clone().unwrap_or("À ce rythme".into()), self.a.clock + 60.));
             }
         }
         let now = unix();
@@ -166,6 +174,7 @@ impl Core {
         }
         if let Some(p) = &mut self.pop { p.v.dirty = true; }
     }
+    pub(super) fn score_soon(&mut self) { if self.has("foot") && !self.a.cfg.teams.is_empty() { self.foot_soon(60); } }
     fn foot_soon(&mut self, next: u64) { self.more.foot_at = Instant::now() + Duration::from_secs(next); let _ = self.work.foot.send(Match::Follow(self.a.cfg.teams.clone())); }
     pub(super) fn cal_soon(&mut self, next: u64) { self.more.cal_at = Instant::now() + Duration::from_secs(next); self.cal(cal::Ask::Read(self.a.cfg.feeds.clone())); }
     fn cal(&self, a: cal::Ask) { let _ = self.work.cal.send(a); }
@@ -206,6 +215,7 @@ impl Core {
     pub(super) fn opened(&mut self, p: &Panel) {
         match p {
             Panel::Notes => self.all_my_notes(),
+            Panel::Tidy => self.tidy_look(),
             Panel::Bluetooth => crate::sys::worker::bluetooth(&self.work, None),
             Panel::Welcome => self.note(self.all_notes()),
             Panel::Lueur => { self.a.glow = None; self.more.glow_at = Instant::now(); if !self.a.lueur.installed { crate::sys::worker::glow_look(&self.work); } }
@@ -392,7 +402,7 @@ impl Core {
             "text" => { shell::type_text(&s.value); true }
             "cmd" => shell::command(v),
             "media" => { shell::keys(&[deck::media(v)?]); true }
-            _ => { match v { "mic" => self.act(Act::MicMute, 0, 0), "sound" => self.act(Act::Mute, 0, 0), "desktop" => self.act(Act::Desktop, 0, 0), "awake" => self.act(Act::Awake, 0, 0), _ => { let on = if self.a.cfg.autohide { "non" } else { "oui" }; self.set("autohide", on.into()) } } true }
+            _ => { match v { "mic" => self.act(Act::MicMute, 0, 0), "sound" => self.act(Act::Mute, 0, 0), "desktop" => self.act(Act::Desktop, 0, 0), "awake" => self.act(Act::Awake, 0, 0), "ranger" => self.tidy_act(Act::TidyGo), "nettoyer" => self.tidy_act(Act::TidyClean), _ => { let on = if self.a.cfg.autohide { "non" } else { "oui" }; self.set("autohide", on.into()) } } true }
         };
         (!ok).then(|| if s.kind == "app" { "Introuvable : corrige le chemin".into() } else { "Windows a refusé".into() })
     }
@@ -509,6 +519,9 @@ impl Core {
                 }
                 let _ = self.work.lueur.send(Some(c));
             }
+            a @ (Act::TidyGo | Act::TidyBack | Act::TidyClean | Act::TidyKind(_) | Act::TidyLine(_) | Act::TidyBin) => self.tidy_act(a),
+            a @ (Act::ShelfItem(_) | Act::ShelfDel(_) | Act::ShelfAll | Act::ShelfClear) => self.shelf_act(a),
+            a @ (Act::SpaceNew | Act::SpaceAgain | Act::SpaceDel(_)) => self.space_act(a, from, bar),
             a @ (Act::GlowGet | Act::GlowNo | Act::GlowFull) => self.glow_act(a),
             Act::LueurOpen => { self.close(); if let Some(e) = lueur::exe() { apps::run(&e.to_string_lossy(), false); } self.more.glow_at = Instant::now() + Duration::from_secs(3); }
             Act::TeamAdd(i) => { if let Some(t) = self.a.teams.take().and_then(|l| l.into_iter().nth(i)) { if !self.a.cfg.teams.iter().any(|x| x.id == t.id) { self.a.cfg.teams.push(t); } } self.a.team.clear(); self.a.focus = None; self.save(); self.foot_soon(60); }
@@ -516,6 +529,7 @@ impl Core {
             Act::TeamRemind(id, m) => { for t in self.a.cfg.teams.iter_mut().chain(self.a.foot.iter_mut().map(|f| &mut f.team)) { if t.id == id { t.remind = m; } } self.save(); }
             Act::Deck(id) => {
                 self.a.deck_error = None;
+                if let Some(b) = self.a.cfg.deck.iter().find(|b| b.id == id && !b.wins.is_empty()).cloned() { self.close(); self.space(&b); return; }
                 // les touches et le texte vont à la fenêtre d'avant : le panneau se ferme d'abord
                 self.close();
                 self.more.run = Some(Run { id, step: 0, at: Instant::now() + Duration::from_millis(200) });
@@ -523,7 +537,7 @@ impl Core {
             Act::DeckNew => {
                 let id = format!("r{}", unix());
                 let n = self.a.cfg.deck.len();
-                self.a.cfg.deck.push(deck::Button { id: id.clone(), label: String::new(), icon: "eclair".into(), color: hex(FOLDERS[(n * 7) % FOLDERS.len()].0).to_hex(), steps: vec![deck::Step { kind: "app".into(), ..Default::default() }] });
+                self.a.cfg.deck.push(deck::Button { id: id.clone(), label: String::new(), icon: "eclair".into(), color: hex(FOLDERS[(n * 7) % FOLDERS.len()].0).to_hex(), steps: vec![deck::Step { kind: "app".into(), ..Default::default() }], wins: vec![] });
                 self.save();
                 self.open(Panel::DeckEdit(id), from, bar);
                 self.a.focus = Some(Field::DeckName);

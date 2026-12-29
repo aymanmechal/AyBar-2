@@ -14,7 +14,7 @@ pub enum Pin { App(PinApp), Folder(Folder) }
 pub struct Folder { pub id: String, pub name: String, #[serde(default)] pub color: String, #[serde(default)] pub apps: Vec<Pin> }
 
 /// Tuiles de la barre, dans l'ordre. Les autres fonctions vivent dans un panneau (voir docs/WIDGETS.md).
-pub const TILES: [(&str, &str, &str); 18] = [
+pub const TILES: [(&str, &str, &str); 19] = [
     ("start", "Démarrer", "Apps, recherche, calculs, fichiers"),
     ("apps", "Apps", "Tes apps, tes dossiers et les fenêtres ouvertes"),
     ("media", "Musique", "Ce qui joue, tes playlists Spotify"),
@@ -32,6 +32,7 @@ pub const TILES: [(&str, &str, &str); 18] = [
     ("sound", "Son", "Volume, mélangeur des apps, sortie, micro"),
     ("system", "Réglages rapides", "Réseau, Bluetooth, thème, écrans, icônes cachées"),
     ("clock", "Horloge", "Heure, météo, calendrier"),
+    ("tidy", "Ménage", "Ranger tes fichiers, libérer de la place"),
     ("desktop", "Bureau", "Un clic au bord pour voir le bureau"),
 ];
 
@@ -41,7 +42,7 @@ pub fn place_key(at: (i32, i32)) -> String { if at == (0, 0) { String::new() } e
 /// Sépare les trois blocs d'une barre dans sa liste de tuiles : gauche, milieu, droite.
 pub const CUT: &str = "|";
 /// Bloc d'une tuile tant que personne n'a choisi.
-pub fn block_of(t: &str) -> usize { match t { "start" | "apps" => 0, "lueur" | "sound" | "system" | "clock" | "desktop" => 2, _ => 1 } }
+pub fn block_of(t: &str) -> usize { match t { "start" | "apps" => 0, "lueur" | "sound" | "system" | "clock" | "tidy" | "desktop" => 2, _ => 1 } }
 pub fn blocks(l: &[String]) -> [Vec<String>; 3] {
     let mut b: [Vec<String>; 3] = Default::default();
     let cut = l.iter().any(|t| t == CUT);
@@ -69,7 +70,7 @@ pub fn place(l: &mut Vec<String>, id: &str, block: usize, at: usize) {
 pub const SIZED: [&str; 8] = ["media", "timer", "todos", "foot", "ai", "monitor", "discord", "time"];
 
 /// Absentes d'une barre neuve : utiles seulement à certains.
-pub const OPTIONAL: [&str; 7] = ["clip", "notes", "time", "foot", "deck", "discord", "lueur"];
+pub const OPTIONAL: [&str; 8] = ["tidy", "clip", "notes", "time", "foot", "deck", "discord", "lueur"];
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -166,6 +167,13 @@ pub struct Config {
     pub everything_asked: bool,
     /// Apps du démarrage coupées par AyBar, pour tout rendre d'un clic.
     pub cut: Vec<String>,
+    /// Étagère : fichiers posés sur la barre. Ils restent à leur place sur le disque.
+    pub shelf: Vec<String>,
+    /// Ménage : genres à ne pas ranger, lignes à ne pas nettoyer.
+    pub tidy_off: Vec<String>,
+    pub clean_off: Vec<String>,
+    /// Résumé en quittant un jeu.
+    pub recap: bool,
     pub from_v1: bool,
     /// Épingles de la barre de Windows reprises : AyBar 1 les montrait sans les noter dans ses réglages.
     pub bar_pins: bool,
@@ -187,7 +195,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
@@ -554,7 +562,7 @@ mod tests {
     #[test]
     fn decks_per_bar() {
         let v = serde_json::json!({ "deckButtons": [{ "id": "a" }, { "id": "b" }], "deckBar": 0, "deckBarScreens": { "-1920,0": 1 } });
-        let mut c = Config { bar_decks: Some(bar_decks(&v)), deck: ["a", "b"].map(|i| Button { id: i.into(), label: String::new(), icon: String::new(), color: String::new(), steps: vec![] }).to_vec(), ..Default::default() };
+        let mut c = Config { bar_decks: Some(bar_decks(&v)), deck: ["a", "b"].map(|i| Button { id: i.into(), label: String::new(), icon: String::new(), color: String::new(), steps: vec![], wins: vec![] }).to_vec(), ..Default::default() };
         let ids = |c: &Config, at| c.decks_at(at).iter().map(|b| b.id.clone()).collect::<String>();
         assert_eq!((ids(&c, (0, 0)), ids(&c, (-1920, 0))), (String::new(), "a".into()));
         c.flip_deck((-1920, 0), "b");

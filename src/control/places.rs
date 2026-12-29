@@ -19,14 +19,15 @@ impl Core {
         let now = Instant::now();
         let new: Vec<(isize, usize)> = self.a.wins.iter().filter(|w| !was.iter().any(|o| o.hwnd == w.hwnd)).filter_map(|w| Some((w.hwnd, self.rule(w)?))).collect();
         for (h, i) in new {
+            if self.a.wins.iter().any(|w| w.hwnd == h && self.expected(w)) { continue; } // un espace de travail s'en occupe
             if self.a.cfg.places[i].path.is_empty() { if let Some(w) = self.a.wins.iter().find(|w| w.hwnd == h) { self.a.cfg.places[i].path = w.exe.clone(); self.save(); } }
-            for ms in [200, 900] { self.placing.push((now + Duration::from_millis(ms), h, self.a.cfg.places[i].clone())); }
+            for ms in [200, 900] { self.placing.push((now + Duration::from_millis(ms), h, self.a.cfg.places[i].clone(), true)); }
         }
     }
     pub(super) fn place_due(&mut self, now: Instant) {
         if self.placing.is_empty() { return; }
-        let l: Vec<_> = self.placing.extract_if(.., |p| p.0 <= now).map(|p| (p.1, p.2)).collect();
-        if !l.is_empty() { worker::place(l, true); }
+        let l: Vec<_> = self.placing.extract_if(.., |p| p.0 <= now).map(|p| (p.1, p.2, p.3)).collect();
+        if !l.is_empty() { worker::place(l); }
     }
     /// Retient la place actuelle de cette fenêtre pour son app.
     pub(super) fn keep_place(&mut self, h: isize) {
@@ -49,16 +50,16 @@ impl Core {
         self.dirty();
     }
     fn all_places(&mut self) {
-        let l: Vec<_> = self.a.wins.iter().filter(|w| !w.min).filter_map(|w| Some((w.hwnd, self.a.cfg.places[self.rule(w)?].clone()))).collect();
+        let l: Vec<_> = self.a.wins.iter().filter(|w| !w.min).filter_map(|w| Some((w.hwnd, self.a.cfg.places[self.rule(w)?].clone(), false))).collect();
         self.a.notice = Some((match l.len() { 0 => "Aucune fenêtre à ranger".into(), 1 => "1 fenêtre remise en place".into(), n => format!("{n} fenêtres remises en place") }, String::new(), self.a.clock + 4.));
-        worker::place(l, false);
+        worker::place(l);
         self.dirty();
     }
     /// La place `i` a changé sur la carte : ses fenêtres ouvertes suivent.
     fn place_moved(&mut self, i: usize) {
         self.save();
         let Some(p) = self.a.cfg.places.get(i).cloned() else { return };
-        worker::place(self.a.wins.iter().filter(|w| !w.min && p.fits(&w.app, &w.title)).map(|w| (w.hwnd, p.clone())).collect(), false);
+        worker::place(self.a.wins.iter().filter(|w| !w.min && p.fits(&w.app, &w.title)).map(|w| (w.hwnd, p.clone(), false)).collect());
     }
     fn screen_size(&self, at: (i32, i32)) -> Option<(i32, i32)> { self.a.screens.iter().find(|s| s.at.0.abs_diff(at.0) < 9 && s.at.1.abs_diff(at.1) < 9).map(|s| s.size) }
     /// Appui sur la carte : la fenêtre dessous, ou son coin pour l'agrandir.
