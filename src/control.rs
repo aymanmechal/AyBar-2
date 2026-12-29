@@ -404,6 +404,9 @@ impl Core {
             Ev::Leave(h) => {
                 if let Some(v) = self.view(h) { v.mouse = None; v.dirty = true; }
                 self.left = Some(Instant::now());
+                // la souris est déjà sur l'autre (barre ou panneau) : sa bulle reste
+                let bar = self.bars.iter().any(|b| b.v.h.0 as isize == h);
+                if self.hover.as_ref().is_some_and(|x| x.y.is_some() == bar) { return true; }
                 self.tip_out = soon(180);
                 if self.tip.is_none() { self.hover = None; }
             }
