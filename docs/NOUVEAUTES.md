@@ -1,5 +1,10 @@
 # AyBar 2
 
+## 2.0.0-alpha.15 · 29 décembre 2026
+
+- Barre de relais : l'autre écran la montre pendant que tu la règles.
+- Une vidéo en plein écran dans le navigateur garde la barre de relais, même quand tu cliques dessus. La barre principale reste cachée tant que tu es sur l'autre écran.
+
 ## 2.0.0-alpha.14 · 29 décembre 2026
 
 - Tâches : un petit drapeau choisit la priorité, sur chaque tâche et à côté du champ où tu l'écris.

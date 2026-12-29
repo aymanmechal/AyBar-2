@@ -226,7 +226,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
                 y = b.bottom() + S3;
             }
             let own = if relay { g.has_relay() } else { cur.is_some_and(|s| g.own_bar(s)) };
-            ui.text(if relay && !own { "D'office : la barre de cet écran, plus ce qui manque." } else if cur.is_some_and(|s| !relay && g.stretch && g.light_bar(s)) { "Avec une fenêtre agrandie : la barre complète." } else if cur.is_none() || own { "Glisse une ligne pour la changer de place ou de bloc." } else { "La même barre que l'écran principal, tant que tu ne changes rien." }, r(c.x + 2., y, c.w - 180., 20.), Font::Text, 13., t.muted);
+            ui.text(if relay && !own { "D'office : la barre de cet écran, plus ce qui manque." } else if cur.is_some_and(|s| !relay && g.stretch && g.light_bar(s)) { "Avec une fenêtre agrandie : la barre complète." } else if relay && g.relay != Some(false) { "Tu la vois sur l'autre écran pendant que tu la règles." } else if cur.is_none() || own { "Glisse une ligne pour la changer de place ou de bloc." } else { "La même barre que l'écran principal, tant que tu ne changes rien." }, r(c.x + 2., y, c.w - 180., 20.), Font::Text, 13., t.muted);
             if own { ui.button(r(c.right() - 170., y - 6., 170., 30.), if relay { "Remettre d'office" } else { "Comme le principal" }, None, Kind::Ghost, Act::TileSame); }
             y += 28.;
             let relayed;

@@ -70,6 +70,17 @@ sys_exe = sys.executable; film = subprocess.Popen([sys_exe, '-c', f"import tkint
 check('relais : ce que le principal montrait passe ici', until(lambda: has(B, 'Open(Postit)') and has(B, 'Open(Todos)') and has(B, 'Open(Time)'), 14), [z[0] for z in on(B)]); time.sleep(1); shot('11-relais')
 click(has(B, 'Open(Time)')); check('relais : un clic ici ne le quitte pas', until(lambda: has(B, 'Open(Postit)') and on(B, 'panneau'), 4)); u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); time.sleep(4); check('relais : toujours là', has(B, 'Open(Postit)'))
 film.kill(); check('jeu fini : la barre habituelle revient', until(lambda: not has(B, 'Open(Postit)') and has(B, 'Open(Monitor)'), 8), [z[0] for z in on(B)]); time.sleep(0.6)
+# le même avec Chrome, qui retouche sa fenêtre quand on clique ailleurs
+web = subprocess.Popen([r'C:\Program Files\Google\Chrome\Application\chrome.exe', f'--user-data-dir={OUT / "chrome"}', '--no-first-run', '--no-default-browser-check', f'--window-position={A[0]},{A[1]}', '--start-fullscreen', 'data:text/html,<body style=background:purple>'])
+def chrome(): return next((r for r in bars('Chrome_WidgetWin_1') if r[0] <= A[0] + 2 and r[1] <= A[1] + 2 and r[2] >= A[2] - 2 and r[3] >= A[3] - 2), None)
+check('Chrome en plein écran', until(chrome, 25), bars('Chrome_WidgetWin_1')); check('relais avec Chrome', until(lambda: has(B, 'Open(Postit)'), 12), [z[0] for z in on(B)]); print('Chrome avant le clic :', chrome())
+click(has(B, 'Open(Time)')); time.sleep(3); print('Chrome après le clic :', chrome()); check('Chrome : un clic garde le relais', has(B, 'Open(Postit)'), bars('Chrome_WidgetWin_1')); shot('14-relais-chrome')
+u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); time.sleep(3); check('Chrome : toujours le relais, panneau fermé', has(B, 'Open(Postit)') and not [r for r in bars('AyBar2') if (r[0], r[2]) == (A[0], A[2])], bars('AyBar2')); shot('15-relais-chrome-ferme')
+subprocess.run(['taskkill', '/f', '/im', 'chrome.exe'], capture_output=True); check('Chrome fermé : barre habituelle', until(lambda: not has(B, 'Open(Postit)') and has(B, 'Open(Monitor)'), 10), [z[0] for z in on(B)]); time.sleep(1)
+# la barre de relais se voit pendant qu'on la règle
+click(has(A, 'Open(Start)')); click(until(lambda: has(A, 'Open(Settings)', 'panneau'), 5)); click(until(lambda: has(A, 'Tab(1)', 'panneau'), 5)); click(until(lambda: has(A, 'TileScreen(2)', 'panneau'), 5))
+check('relais : visible pendant le réglage', until(lambda: has(B, 'Open(Postit)'), 4), [z[0] for z in on(B)]); shot('16-relais-reglage')
+u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); check('réglages fermés : barre habituelle', until(lambda: not has(B, 'Open(Postit)') and has(B, 'Open(Monitor)'), 5), [z[0] for z in on(B)]); time.sleep(0.6)
 # une app s'ouvre toujours à sa place : retenue sur le second écran, fermée, rouverte
 box = lambda h: (lambda r: (u.GetWindowRect(h, ctypes.byref(r)), (r.left, r.top, r.right - r.left, r.bottom - r.top))[1])(wintypes.RECT())
 def paint(): subprocess.Popen(['mspaint.exe']); time.sleep(5); return u.GetForegroundWindow()

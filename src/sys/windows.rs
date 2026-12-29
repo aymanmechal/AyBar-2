@@ -109,6 +109,8 @@ pub fn cover(m: isize, wins: &[Win]) -> (bool, bool) {
         (max, fills(GetForegroundWindow().0 as isize) == Some(m))
     }
 }
+/// Écran de la fenêtre au premier plan.
+pub fn front_screen() -> isize { unsafe { MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST).0 as isize } }
 /// Écran que la fenêtre `h` remplit en entier (film, jeu).
 pub fn fills(h: isize) -> Option<isize> {
     unsafe {
@@ -119,7 +121,8 @@ pub fn fills(h: isize) -> Option<isize> {
         let _ = GetMonitorInfoW(m, &mut mi);
         let mut r = RECT::default();
         let full = GetWindowRect(f, &mut r).is_ok()
-            && r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom
+            // à deux pixels près : Chrome rétrécit un peu sa fenêtre quand on clique ailleurs
+            && r.left <= mi.rcMonitor.left + 2 && r.top <= mi.rcMonitor.top + 2 && r.right >= mi.rcMonitor.right - 2 && r.bottom >= mi.rcMonitor.bottom - 2
             && !matches!(class(f).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "XamlExplorerHostIslandWindow" | "MultitaskingViewFrame" | "ForegroundStaging" | "Windows.UI.Core.CoreWindow" | "AyBar2")
             && WINDOW_STYLE(GetWindowLongW(f, GWL_STYLE) as u32) & WS_CAPTION != WS_CAPTION;
         full.then_some(m.0 as isize)

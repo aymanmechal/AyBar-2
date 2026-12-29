@@ -146,11 +146,12 @@ impl Core {
     fn dirty(&mut self) { for b in &mut self.bars { b.v.dirty = true; } if let Some(p) = &mut self.pop { p.v.dirty = true; } }
     fn cover(&mut self) {
         let in_pop = self.pop.is_some();
+        let film = self.desk.beside();
         for b in &mut self.bars {
             let (max, full) = wins::cover(b.mon, &self.a.wins);
             let max = max && self.a.cfg.stretch;
             if max != b.full { b.full = max; b.v.dirty = true; }
-            let hide = full && !b.peek;
+            let hide = (full || film == Some(b.mon)) && !b.peek;
             if hide != b.hidden && !in_pop {
                 b.hidden = hide;
                 b.v.dirty = true;
@@ -1175,11 +1176,11 @@ impl Core {
         at
     }
     /// Barre dont suivre les choix sur cet écran, en ce moment.
-    fn look_at(&self, b: &Bar) -> (i32, i32) { self.a.cfg.look((b.screen.left, b.screen.top), false, self.a.relaying).1 }
+    fn look_at(&self, b: &Bar) -> (i32, i32) { self.a.cfg.look((b.screen.left, b.screen.top), false, self.a.relay_seen()).1 }
     fn edit_at(&mut self, bar: usize) -> Option<(i32, i32)> {
         let b = self.bars.get(bar)?;
         let at = (b.screen.left, b.screen.top);
-        if !(self.a.relaying && at != (0, 0) && self.a.cfg.relay != Some(false)) { return Some(at); }
+        if !(self.a.relay_seen() && at != (0, 0) && self.a.cfg.relay != Some(false)) { return Some(at); }
         self.a.cfg.own_relay(at);
         Some(config::RELAY)
     }

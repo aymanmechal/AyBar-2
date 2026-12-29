@@ -173,6 +173,13 @@ impl Core {
     pub fn frame(&mut self) -> bool {
         let mut busy = false;
         let (th, fx) = (self.a.theme(), self.a.fx());
+        // on règle la barre de relais : l'autre écran la montre, et son clic droit la règle aussi
+        let preview = match self.pop.as_ref().filter(|p| !p.closing).map(|p| &p.p) {
+            Some(Panel::Settings) => self.a.tab == 1 && self.a.cfg.all_screens && self.a.screens.len() > 1 && self.a.tile_screen == self.a.screens.len(),
+            Some(Panel::Menu(_)) => self.a.preview,
+            _ => false,
+        };
+        if preview != self.a.preview { self.a.preview = preview; for b in &mut self.bars { b.v.dirty = true; } }
         for b in &mut self.bars {
             if b.hidden || !(b.v.dirty || b.v.busy) { continue; }
             let s = b.v.scale;
@@ -183,7 +190,7 @@ impl Core {
             let Some(c) = v.c.as_mut() else { continue };
             c.begin();
             let mut u = Ui::new(c, th, &mut v.m, v.mouse, v.down, dt, fx);
-            let (tiles, look) = self.a.cfg.look((b.screen.left, b.screen.top), b.full, self.a.relaying);
+            let (tiles, look) = self.a.cfg.look((b.screen.left, b.screen.top), b.full, self.a.relay_seen());
             b.r = bar::draw(&mut u, &self.a, &tiles, look, w, b.full, b.away);
             let (hits, bz) = (std::mem::take(&mut u.hits), u.busy);
             c.end();

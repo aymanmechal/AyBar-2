@@ -11,6 +11,8 @@ pub struct Desk { veils: Vec<Veil>, /// Choix fait à la main, par écran.
     playing: Option<bool>, asked: isize }
 impl Desk { pub fn new() -> Desk { Desk { veils: vec![], hand: vec![], film: None, woken: vec![], count_at: Instant::now(), saved_at: Instant::now(), counted: false, playing: None, asked: 0 } }
     /// Une fenêtre en plein écran est au premier plan.
+    /// Écran d'un film qui continue pendant qu'on se sert d'un autre écran.
+    pub fn beside(&self) -> Option<isize> { self.film.as_ref().filter(|f| wins::fills(f.h) == Some(f.mon) && wins::front_screen() != f.mon).map(|f| f.mon) }
     pub fn in_front(&self) -> bool { self.film.as_ref().is_some_and(|f| f.h == wins::front()) } }
 fn usage_file() -> std::path::PathBuf { config::dir().join("temps.json") }
 
