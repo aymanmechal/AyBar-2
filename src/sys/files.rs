@@ -23,6 +23,8 @@ fn parse(b: &[u8]) -> Vec<File> {
     let s = |o: usize| { let w: Vec<u16> = b.get(o..).unwrap_or(&[]).chunks_exact(2).map(|x| u16::from_le_bytes([x[0], x[1]])).take_while(|c| *c != 0).collect(); text(&w) };
     (0..n(20)).map(|i| 28 + i * 12).filter(|o| o + 12 <= b.len()).map(|o| File { folder: n(o) & 1 == 1, name: s(n(o + 4)), dir: s(n(o + 8)) }).collect()
 }
+/// Sa liste de fichiers est prête. Faux juste après son lancement, le temps qu'il la prépare.
+pub fn ready() -> bool { unsafe { FindWindowW(w!("EVERYTHING_TASKBAR_NOTIFICATION"), None).is_ok_and(|h| { let mut r = 0; SendMessageTimeoutW(h, WM_USER, WPARAM(401), LPARAM(0), SMTO_ABORTIFHUNG, 1000, Some(&mut r)); r != 0 }) } }
 /// `None` : Everything n'est pas lancé. À appeler depuis un fil de fond (attend la réponse, 1 s au plus).
 pub fn search(q: &str, max: u32) -> Option<Vec<File>> {
     unsafe {

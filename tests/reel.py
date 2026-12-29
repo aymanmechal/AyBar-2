@@ -167,6 +167,7 @@ click(zone('Open(Timer)', 'barre')); text('12 min'); time.sleep(0.3); shot('67-m
 # pense-bête : un clic, on écrit, il est encore là ensuite ; puis gardé en note
 pb = lambda: json.loads((DIR / 'pense-bete.json').read_text(encoding='utf8')) if (DIR / 'pense-bete.json').exists() else None
 click(zone('Open(Postit)', 'barre')); text('code 48'); key(13); text('suite'); time.sleep(0.4); shot('69-pense-bete'); close(); check('pense-bête gardé', until(lambda: pb() == 'code 48\nsuite', 4), pb())
+go('Open(Postit)', 'barre'); go('NoteClear'); check('pense-bête mis au clair (faux Claude)', until(lambda: pb() == '# Au clair', 10), pb()); shot('92-pense-bete-clair'); key(17, 90); check('Ctrl+Z le rend', until(lambda: pb() == 'code 48\nsuite', 5), pb()); close()
 click(zone('Open(Postit)', 'barre')); text(' et fin'); click(zone('PostitClear', 'panneau')); close(); check('pense-bête effacé', until(lambda: pb() == '', 4), pb()); click(zone('Restore', 'barre')); check('pense-bête rendu', until(lambda: pb() == 'code 48\nsuite et fin', 4), pb())
 click(zone('Open(Postit)', 'barre')); click(zone('PostitKeep', 'panneau')); check('gardé en note', until(lambda: (OUT / 'notes' / 'code 48.md').exists() and pb() == '', 5), pb()); close()
 # chronomètre : lancé, il compte, puis arrêté
@@ -453,7 +454,7 @@ def wait_ev(s): return until(lambda: move(700 + int(time.time()) % 9, 300) or ev
 check('Everything installé tout seul', wait_ev(150), (NEUF / 'AyBar 2' / 'aybar.log').read_text(encoding='utf8')[-400:]); time.sleep(3); shot('80-everything')
 sv = subprocess.run(['sc', 'query', 'Everything'], capture_output=True, text=True).stdout; check('Everything : service', 'RUNNING' in sv, sv)
 subprocess.run(['taskkill', '/f', '/im', 'Everything.exe'], capture_output=True); time.sleep(1); print('fermé :', not ev()); check('Everything relancé', wait_ev(80)); time.sleep(8)
-go('Open(Start)', 'barre'); text('charmap'); check('fichiers trouvés', until(lambda: sum(a.startswith('Result(') for n, a, x, y in zones()) > 4, 15)); time.sleep(0.5); shot('81-fichiers'); close()
+go('Open(Start)', 'barre'); text('charmap'); check('fichiers trouvés', until(lambda: sum(a.startswith('Result(') for n, a, x, y in zones()) > 4, 90)); time.sleep(0.5); shot('81-fichiers'); close()
 click(zone('Open(Agenda)', 'barre'), right=True); click(zone('Quit', 'panneau')); check('PC neuf : quitter rend la barre de Windows', until(lambda: p.poll() is not None and tray(), 8)); p.kill() if p.poll() is None else None
 # installer, se mettre à jour (fausse version), redémarrer, désinstaller
 import hashlib, winreg

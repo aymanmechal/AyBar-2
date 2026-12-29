@@ -19,7 +19,8 @@ pub enum Msg {
     Arranged(Vec<crate::core::config::Pin>, crate::core::setup::Has),
     Icon(String, Option<Px>), Index(Vec<(String, String)>),
     Audio(Audio), Media(Option<Media>), Art(Option<Px>), Net(Net), Cpu(f32), Ram(f64, f64), Disks(Vec<(String, f64, f64)>), Procs(Vec<Proc>), Battery(Option<(u8, bool)>),
-    City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), Files(String, Option<Vec<files::File>>), Tray(Vec<(String, String, Option<Px>)>), Badge(isize, Option<Px>),
+    City(City), Weather(Weather), Ai(Vec<Account>), Wall(Option<C>), Clips(Option<Vec<(String, clip::Raw)>>), /// Recherche, fichiers trouvés, et si Everything prépare encore sa liste.
+    Files(String, Option<Vec<files::File>>, bool), Tray(Vec<(String, String, Option<Px>)>), Badge(isize, Option<Px>),
     Cal(cal::State), Voice(discord::State), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Playlist(Playlist), Speed(super::speed::Event), Bt(Vec<super::bt::Device>), Ear([bool; 2]), Chat(super::claude::Event), Login(bool), Backup(super::backup::Event), Update(Result<Option<String>, String>), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
 }
 /// Demandes au fil « système ».
@@ -124,7 +125,14 @@ pub fn start(h: isize) -> Work {
     thread(move || {
         while let Ok(mut q) = files_rx.recv() {
             while let Ok(n) = files_rx.recv_timeout(Duration::from_millis(60)) { q = n; } // seulement la dernière frappe
-            o.send(Msg::Files(q.clone(), files::search(&q, 30)));
+            loop {
+                let l = files::search(&q, 30);
+                let wait = l.is_some() && !files::ready();
+                o.send(Msg::Files(q.clone(), l, wait));
+                if !wait { break; }
+                // il prépare sa liste : la même recherche est refaite jusqu'à ce qu'il réponde
+                match files_rx.recv_timeout(Duration::from_millis(700)) { Ok(n) => q = n, Err(RecvTimeoutError::Timeout) => {} Err(_) => return }
+            }
         }
     });
     let (lueur_tx, lueur_rx) = channel::<Option<lueur::Cmd>>();

@@ -9,6 +9,7 @@
 - Un minuteur en cours reprend si AyBar redémarre. Tes LED Lueur respirent quand ça sonne.
 - La tuile « Système » s'appelle « Réglages rapides », avec sa propre icône. Elle ne prend plus le nom ni l'image de la connexion, sauf quand Internet est coupé.
 - Ressources : choisis ce que la barre montre en permanence, écran par écran : processeur, mémoire, carte graphique et chaque disque, avec leurs chiffres. En haut du panneau, ou au clic droit. Ce que montrait AyBar 1 est repris.
+- « Mettre au clair » est aussi dans le pense-bête : Claude corrige et range ce que tu as écrit. Ctrl+Z pour revenir.
 - Discord retrouve ses réglages (tuile Discord, puis la roue) : pastilles des messages et du vocal, nombre ou point, couleurs, taille, et gardées jusqu'à ce que tu ouvres Discord.
 - Discord : son volume dans son panneau, et « Rien que Discord » pour couper le son des autres apps. Micro, casque et salon aussi au clic droit.
 - Notes et dessins : choisis un dossier pour chacun, en bas de la liste (Pense-bête → « Mes notes »).

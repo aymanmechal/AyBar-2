@@ -48,6 +48,7 @@ pub fn start(ui: &mut Ui, a: &App, c: R) -> f32 {
             }
         });
         y += h;
+        if a.indexing { ui.text("Everything prépare la liste de tes fichiers…", r(c.x + 2., y + S2, c.w, 24.), Font::Text, 12.5, t.muted); y += 24. + S2; }
         if a.no_everything {
             y += S2;
             ui.text(if a.every_busy { "Everything se prépare, tes fichiers arrivent…" } else { "Tes fichiers se cherchent avec Everything." }, r(c.x + 2., y, c.w - 160., 34.), Font::Text, 12.5, t.muted);

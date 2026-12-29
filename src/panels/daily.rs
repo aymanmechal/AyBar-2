@@ -259,12 +259,20 @@ fn drawing(ui: &mut Ui, a: &App, p: &Paint, c: R) -> f32 {
 pub fn postit(ui: &mut Ui, a: &App, c: R) -> f32 {
     let c = r(c.x - 4., c.y - 4., c.w + 8., 0.);
     ui.area(r(c.x, c.y, c.w, 190.), &a.postit, a.focus == Some(Field::Postit), "Écris, c'est gardé tout seul.", Field::Postit);
-    let y = c.y + 190. + S2;
+    let mut y = c.y + 190. + S2;
     let empty = a.postit.text.trim().is_empty();
+    if !empty {
+        let t = ui.t;
+        let w = ui.button_w("Mettre au clair", true);
+        let (s, col) = if a.note_busy { ("Claude relit…", t.accent_ink) } else if !a.note_error.is_empty() { (a.note_error.as_str(), t.danger) } else { (a.note_info, t.muted) };
+        ui.text(s, r(c.x + 4., y, c.w - w - 12., 34.), Font::Text, 12.5, col);
+        ui.button(r(c.right() - w, y, w, 34.), "Mettre au clair", Some(ic::SPARKLE), Kind::Soft, if a.note_busy { Act::None } else { Act::NoteClear });
+        y += 34. + 6.;
+    }
     ui.button(r(c.x, y, 96., 32.), "Mes notes", None, Kind::Ghost, Act::Open(Panel::Notes));
     if !empty {
         ui.icon_btn(r(c.right() - 32., y, 32., 32.), ic::TRASH, "Effacer", Act::PostitClear);
-        ui.button(r(c.right() - 38. - 130., y, 130., 32.), "Garder en note", None, Kind::Soft, Act::PostitKeep);
+        ui.button(r(c.right() - 38. - 130., y, 130., 32.), "Garder en note", None, Kind::Ghost, Act::PostitKeep);
     } else { ui.icon_btn(r(c.right() - 32., y, 32., 32.), ic::PAINT_BRUSH, "Nouveau dessin", Act::NoteDraw); }
     y + 32. + S3
 }

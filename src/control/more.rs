@@ -260,6 +260,14 @@ impl Core {
                     Err(e) => a.note_error = e,
                     // écrite ou changée entre-temps : on n'y touche pas
                     Ok(t) if a.note.as_ref().is_some_and(|n| n.path == p) && a.note_text.text == was => { a.note_text.all(); a.note_text.insert(&t); self.note_typed(); self.a.note_info = "Mis au clair. Ctrl+Z pour revenir"; }
+                    // chemin vide : le pense-bête
+                    Ok(t) if p.as_os_str().is_empty() && a.postit.text == was => {
+                        a.postit.all();
+                        a.postit.insert(&t);
+                        a.note_info = "Mis au clair. Ctrl+Z pour revenir";
+                        if self.pop.as_ref().is_none_or(|p| p.p != Panel::Postit) { a.notice = Some(("Pense-bête mis au clair".into(), String::new(), a.clock + 6.)); }
+                        self.save_postit();
+                    }
                     Ok(_) => {}
                 }
             }
@@ -403,6 +411,14 @@ impl Core {
             },
             Act::SpeedTest => if self.a.speed.take().is_some() { crate::sys::speed::stop(); } else { (self.a.speed, self.a.speed_bad) = (Some(Default::default()), false); crate::sys::worker::speed(&self.work); },
             Act::PlaylistDel(i) => { if i < self.a.cfg.playlists.len() { self.a.cfg.playlists.remove(i); } self.save(); self.close(); }
+            Act::NoteClear if self.pop.as_ref().is_some_and(|p| p.p == Panel::Postit) => {
+                let t = self.a.postit.text.clone();
+                if self.a.note_busy || t.trim().is_empty() { return; }
+                (self.a.note_busy, self.a.note_info) = (true, "");
+                self.a.note_error.clear();
+                let who = self.main_account();
+                self.note(notes::Ask::Clear(std::path::PathBuf::new(), t, who));
+            }
             Act::NoteClear => { if let Some(n) = self.a.note.as_ref().filter(|_| !self.a.note_busy && !self.a.note_text.text.trim().is_empty()) { let a = notes::Ask::Clear(n.path.clone(), self.a.note_text.text.clone(), self.main_account()); self.a.note_error.clear(); self.a.note_busy = true; self.flush_note(); self.note(a); } }
             Act::NoteDraw => {
                 if self.pop.as_ref().is_some_and(|p| p.p != Panel::Notes) { self.open(Panel::Notes, from, bar); }

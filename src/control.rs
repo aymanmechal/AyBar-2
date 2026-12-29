@@ -341,9 +341,9 @@ impl Core {
             Msg::Foot(l) => self.foot(l),
             Msg::Crest(id, p) => { if let Some(i) = img(p) { a.crests.insert(id, i); } }
             Msg::Teams(q, l) => { if q == a.team.text.trim() { a.teams = Some(l.unwrap_or_default()); } }
-            Msg::Files(q, l) => {
+            Msg::Files(q, l, wait) => {
                 if q != a.search.text.trim() { return; }
-                a.no_everything = l.is_none();
+                (a.no_everything, a.indexing) = (l.is_none(), wait);
                 self.files = l.unwrap_or_default().into_iter().map(|f| Found::File { name: f.name, dir: f.dir, folder: f.folder }).collect();
                 self.find(false);
             }
@@ -549,7 +549,7 @@ impl Core {
             Panel::Chat => self.a.focus = Some(Field::Chat),
             Panel::Timer => self.timer_open(),
             Panel::Todos => self.a.focus = Some(Field::Todo),
-            Panel::Postit => { self.a.postit.end(true, false); self.a.focus = Some(Field::Postit); }
+            Panel::Postit => { self.a.note_info = ""; self.a.note_error.clear(); self.a.postit.end(true, false); self.a.focus = Some(Field::Postit); }
             _ => {}
         }
         self.opened(&p);
