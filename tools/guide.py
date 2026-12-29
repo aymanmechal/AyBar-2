@@ -3,11 +3,13 @@ Les chiffres sont mesurés sur un vrai PC (mémoire propre à chaque app) : à r
 Avant : les logos dans captures/avatars (kamet0, jltomy, mowraa .png), `aybar.exe --captures captures/guide --guide --net` et `aybar.exe --captures captures/neuf --neuf --net`.
 Puis : uv run --no-project --with playwright python tools/guide.py"""
 import re
+import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 R = Path(__file__).resolve().parent.parent
-V = re.search(r'^version = "(.+)"', (R / 'Cargo.toml').read_text(encoding='utf8'), re.M)[1]
+# version du lien : celle de Cargo.toml, ou celle donnée en argument
+V = sys.argv[1] if len(sys.argv) > 1 else re.search(r'^version = "(.+)"', (R / 'Cargo.toml').read_text(encoding='utf8'), re.M)[1]
 LIEN = f'https://github.com/aymanmechal/AyBar-2/releases/download/v{V}/AyBar-2.exe'
 MEMOIRE = {'Chrome': 1570, 'Discord': 970, 'AyBar': 50}  # Mo, le 29 décembre 2026
 u = lambda p: (R / p).as_uri()

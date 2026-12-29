@@ -167,10 +167,10 @@ fn guide(s: &Shot) {
     a.crests = f.logos.into_iter().filter_map(|(k, v)| v.map(|(w, h, px)| (k, Img::new(w, h, px)))).collect();
     a.foot[0].next[0].score = Some((5, 0));
     for (m, n) in a.voice.members.iter_mut().zip(["Ayman", "Messi", "Iniesta", "Xavi"]) { m.name = n.into(); }
-    let l = [("kamet0", "Kameto", "League of Legends", 24_300, 9_100), ("jltomy", "JLTomy", "EA Sports FC 27", 8_400, 5_400), ("mowraa", "Mowraa", "Just Chatting", 3_100, 1_900)];
+    let l = [("kamet0", "Kameto", "League of Legends", 24_300, 9_100), ("jltomy", "JLTomy", "Grand Theft Auto V", 8_400, 5_400), ("mowraa", "Mowraa", "Just Chatting", 3_100, 1_900)];
     for x in l { if let Some((w, h, px)) = std::fs::read(format!("captures/avatars/{}.png", x.0)).ok().and_then(|b| crate::sys::wall::decode(&b, 96)) { a.crests.insert(face(x.0), Img::new(w, h, px)); } }
     a.twitch = State { status: Status::Ready, read: true, live: l.iter().map(|x| Live { id: x.0.into(), login: x.0.into(), name: x.1.into(), game: x.2.into(), title: String::new(), viewers: x.3, since: a.unix - x.4 }).collect(), ..Default::default() };
-    a.cfg.twitch = vec!["kamet0".into()];
+    a.cfg.twitch = vec!["mowraa".into()];
     s.panel("discord", &mut a, Panel::Discord, None);
     s.panel("twitch", &mut a, Panel::Twitch, None);
     s.panel("foot", &mut a, Panel::Foot, None);
