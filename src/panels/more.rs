@@ -56,6 +56,7 @@ fn colors(ui: &mut Ui, a: &App, c: R, mut y: f32) -> f32 {
     let (t, l) = (ui.t, &a.lueur);
     ui.toggle(c.right() - 4., c.y + 15., l.lit(), "glow", Act::Lueur(Cmd::Toggle));
     if !l.linked { ui.text("Il cherche encore tes appareils…", r(c.x + 2., y, c.w, 20.), Font::Text, 12.5, t.muted); y += 24.; }
+    else if l.devices.is_empty() { ui.text("Aucun appareil à LED trouvé pour l'instant.", r(c.x + 2., y, c.w, 20.), Font::Text, 12.5, t.muted); y += 24.; }
     y = swatches(ui, r(c.x, y, c.w, 0.), &format!("#{}", l.color), |h| Act::Lueur(Cmd::Color(u32::from_str_radix(&h[1..], 16).unwrap_or(0))), None) + S2;
     if l.lit() { y = strength(ui, a, c, y); }
     y = devices(ui, a, c, y);
