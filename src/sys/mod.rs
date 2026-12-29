@@ -37,6 +37,7 @@ pub mod spotify;
 pub mod stats;
 pub mod tidy;
 pub mod tray;
+pub mod obs;
 pub mod quiet;
 pub mod series;
 pub mod twitch;

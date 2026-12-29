@@ -29,6 +29,7 @@ impl Core {
         for t in crate::panels::WAITING { if !self.has(t) { self.a.cfg.used.remove(t); } else if !self.a.cfg.used.contains_key(t) { self.a.cfg.used.insert(t.into(), self.a.unix); self.save(); } }
         self.hear();
         self.series_second(now);
+        self.play_second(now);
         if self.has("lueur") && self.more.glow_at <= now {
             let open = self.pop.iter().chain(&self.parked).any(|p| p.p == Panel::Lueur);
             self.more.glow_at = now + Duration::from_secs(if open { 1 } else if self.a.lueur.lit() { 3 } else if self.a.lueur.up { 6 } else { 30 });
@@ -182,7 +183,7 @@ impl Core {
     fn foot_soon(&mut self, next: u64) { self.more.foot_at = Instant::now() + Duration::from_secs(next); let _ = self.work.foot.send(Match::Follow(self.a.cfg.teams.clone())); }
     pub(super) fn cal_soon(&mut self, next: u64) { self.more.cal_at = Instant::now() + Duration::from_secs(next); self.cal(cal::Ask::Read(self.a.cfg.feeds.clone())); }
     fn cal(&self, a: cal::Ask) { let _ = self.work.cal.send(a); }
-    fn in_menu(&self) -> bool { self.pop.as_ref().is_some_and(|p| matches!(p.p, Panel::Menu(_))) }
+    pub(super) fn in_menu(&self) -> bool { self.pop.as_ref().is_some_and(|p| matches!(p.p, Panel::Menu(_))) }
     /// Entrée dans l'agenda : iCloud si le compte est relié, sinon l'agenda de ce PC. Ou un lien .ics.
     pub(super) fn planned(&mut self, f: Field) {
         if f == Field::Plan {
@@ -221,6 +222,8 @@ impl Core {
             Panel::Notes => self.all_my_notes(),
             // la recherche y regarde aussi
             Panel::Start => self.note(self.all_notes()),
+            Panel::Bug => { self.a.bug.clear(); self.a.copied = false; }
+            Panel::Obs => crate::sys::worker::obs(&self.work),
             Panel::Series => { self.a.serie.clear(); self.a.series = None; }
             // en début de semaine, c'est celle d'avant qu'on veut voir
             Panel::Week => { self.a.week = 0; self.a.week = if self.a.monday().add(2) > crate::core::usage::today(self.a.now.day, self.a.now.min, self.a.cfg.day_end) { -1 } else { 0 }; self.a.copied = false; }
@@ -489,6 +492,7 @@ impl Core {
             }
             Act::DiscordJoin => { self.a.voice.status = discord::Status::Connecting; let _ = self.work.voice.send(discord::Ask::Login(self.a.ids.0.clone(), String::new())); }
             Act::DiscordOwn(on) => self.a.own_app = on,
+            a @ (Act::Mini(_) | Act::ObsSave | Act::ObsStart | Act::StopIn(_) | Act::StopLater | Act::GameOpen(_) | Act::GameSet(..) | Act::Report) => self.play_act(a),
             a @ (Act::SeriesAdd(_) | Act::SeriesDel(_) | Act::SeriesSeen(_) | Act::RoomBell | Act::Evening(_) | Act::WeekGo(_) | Act::WeekCopy) => self.evening_act(a),
             a @ (Act::TwitchLogin | Act::TwitchLogout | Act::TwitchPage | Act::TwitchBell(_) | Act::TwitchTop(_)) => self.twitch_act(a),
             Act::DiscordShow => {

@@ -28,7 +28,7 @@ pub enum Msg {
     Files(String, Option<Vec<files::File>>, bool), Tray(Vec<(String, String, Option<Px>)>), Badge(isize, Option<Px>),
     Cal(cal::State), Voice(discord::State), Twitch(twitch::State), /// Un logiciel de direct est lancé.
     Streaming(bool), /// Séries relues ; trouvées pour cette recherche ; suivie, avec ses dates. Profil de notifications d'avant la soirée.
-    Series(Vec<Show>), SeriesFound(String, Vec<Show>), Followed(Show), Hushed(Option<String>), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Playlist(Playlist), Speed(super::speed::Event), Bt(Vec<super::bt::Device>), Ear([bool; 2]), Chat(super::claude::Event), Login(bool), Backup(super::backup::Event), Update(Result<Option<String>, String>), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
+    Obs(crate::core::obs::State), ObsSaved(Option<String>), Series(Vec<Show>), SeriesFound(String, Vec<Show>), Followed(Show), Hushed(Option<String>), Notes(notes::Out), Key(super::keys::Key), Recents(Vec<super::recent::Recent>), Playlist(Playlist), Speed(super::speed::Event), Bt(Vec<super::bt::Device>), Ear([bool; 2]), Chat(super::claude::Event), Login(bool), Backup(super::backup::Event), Update(Result<Option<String>, String>), Gpu(devices::Gpu), Lights(Vec<(isize, f32)>), Pods(Option<Pods>), Lueur(lueur::Lueur), Foot(Vec<Follow>), Crest(String, Option<Px>), Teams(String, Option<Vec<Team>>),
 }
 /// Demandes au fil « système ».
 pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), /// Volume de ce qui joue : lecteur, et de combien.
@@ -133,6 +133,9 @@ pub fn series(w: &Work, l: Vec<(i64, bool)>) {
 }
 pub fn series_find(w: &Work, q: String) { let o = w.out.clone(); thread(move || { let l = super::series::search(&q).unwrap_or_default(); o.send(Msg::SeriesFound(q, l)); }); }
 pub fn series_follow(w: &Work, id: i64) { let o = w.out.clone(); thread(move || if let Some(s) = super::series::read(id) { o.send(Msg::Crest(super::series::poster(id), super::series::image(&s.image))); o.send(Msg::Followed(s)); }); }
+pub fn obs(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Obs(super::obs::read()))); }
+pub fn obs_save(w: &Work, keys: Vec<u16>) { let o = w.out.clone(); thread(move || o.send(Msg::ObsSaved(super::obs::save(&keys)))); }
+pub fn obs_start(w: &Work, profile: String) { let o = w.out.clone(); thread(move || { if !super::obs::start(&profile) { super::log("OBS : introuvable"); } std::thread::sleep(Duration::from_secs(6)); o.send(Msg::Obs(super::obs::read())); }); }
 /// Notifications de Windows : coupées, puis rendues.
 pub fn hush(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Hushed(super::quiet::hush()))); }
 pub fn unhush(p: String) { thread(move || super::quiet::back(&p)); }

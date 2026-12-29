@@ -9,7 +9,7 @@ use windows::Win32::System::Registry::*;
 
 fn env(k: &str) -> PathBuf { PathBuf::from(std::env::var_os(k).unwrap_or_default()) }
 fn found(name: String, path: String, game: bool) -> Found { Found { key: apps::key_of(&path), name, path, game } }
-fn text(root: HKEY, key: &str, name: &str) -> Option<String> {
+pub fn text(root: HKEY, key: &str, name: &str) -> Option<String> {
     let (key, name) = (wide(key), wide(name));
     let mut b = [0u16; 1024];
     let mut n = 2048u32;

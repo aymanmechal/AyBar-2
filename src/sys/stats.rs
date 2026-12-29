@@ -63,13 +63,15 @@ impl Meter {
     }
 }
 /// Noms de tous les programmes lancés.
-pub fn names() -> Vec<String> {
+pub fn names() -> Vec<String> { running().into_iter().map(|p| p.1).collect() }
+pub fn pids(names: &[&str]) -> Vec<u32> { running().into_iter().filter(|p| names.contains(&p.1.to_lowercase().as_str())).map(|p| p.0).collect() }
+fn running() -> Vec<(u32, String)> {
     let mut l = vec![];
     unsafe {
         let Ok(s) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return l };
         let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
         let mut more = Process32FirstW(s, &mut e).is_ok();
-        while more { l.push(super::text(&e.szExeFile)); more = Process32NextW(s, &mut e).is_ok(); }
+        while more { l.push((e.th32ProcessID, super::text(&e.szExeFile))); more = Process32NextW(s, &mut e).is_ok(); }
         let _ = CloseHandle(s);
     }
     l

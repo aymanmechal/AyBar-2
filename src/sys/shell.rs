@@ -107,6 +107,14 @@ pub fn keys(k: &[u16]) {
     let l: Vec<INPUT> = k.iter().map(|v| ev(*v, false)).chain(k.iter().rev().map(|v| ev(*v, true))).collect();
     unsafe { SendInput(&l, size_of::<INPUT>() as i32); }
 }
+/// Les mêmes touches, tenues un instant.
+pub fn keys_held(k: &[u16], t: std::time::Duration) {
+    let ev = |v: u16, up: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(v), dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() }, ..Default::default() } } };
+    let send = |l: Vec<INPUT>| unsafe { SendInput(&l, size_of::<INPUT>() as i32); };
+    send(k.iter().map(|v| ev(*v, false)).collect());
+    std::thread::sleep(t);
+    send(k.iter().rev().map(|v| ev(*v, true)).collect());
+}
 /// Tape un texte dans la fenêtre active.
 pub fn type_text(s: &str) {
     let ev = |u: u16, up: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wScan: u, dwFlags: KEYEVENTF_UNICODE | if up { KEYEVENTF_KEYUP } else { Default::default() }, ..Default::default() } } };
@@ -151,6 +159,8 @@ pub fn v1_running() -> bool {
     unsafe { let _ = EnumWindows(Some(each), LPARAM(&mut on as *mut _ as isize)); }
     on
 }
+/// Version de Windows, pour un rapport : « 26100 ».
+pub fn build() -> String { super::setup::text(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "CurrentBuild").unwrap_or("?".into()) }
 /// Met un texte dans le presse-papiers.
 pub fn copy(s: &str) {
     use windows::Win32::System::{DataExchange::*, Memory::*};

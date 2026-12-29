@@ -60,17 +60,22 @@ impl Core {
     }
     /// Retient les panneaux épinglés : ils reviennent au prochain lancement.
     pub(super) fn stuck_save(&mut self) {
-        self.a.cfg.stuck = self.pop.iter().filter(|p| p.stuck).chain(&self.parked).filter_map(|p| Some((crate::app::tile_of(&p.p)?.to_string(), p.at.0, p.at.1))).collect();
+        self.a.cfg.stuck = self.pop.iter().filter(|p| p.stuck).chain(&self.parked).filter(|p| p.p != Panel::Voice || !self.play.mini).filter_map(|p| Some((crate::app::tile_of(&p.p)?.to_string(), p.at.0, p.at.1))).collect();
         self.save();
+    }
+    /// Ouvre un panneau déjà épinglé, sans lui donner le clavier.
+    pub(super) fn park_new(&mut self, p: Panel, at: (i32, i32)) -> bool {
+        let Some(h) = create(w!("AyBar2"), WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) else { return false };
+        self.opened(&p);
+        self.desk_opened(&p);
+        self.parked.push(Pop { v: View::new(h, self.bars.first().map_or(1., |b| b.v.scale)), p, x: at.0, bar: 0, height: 60., closing: false, since: Instant::now(), tab: None, stuck: true, at });
+        unsafe { let _ = ShowWindow(h, SW_SHOWNOACTIVATE); }
+        true
     }
     pub(super) fn stuck_back(&mut self) {
         for (t, x, y) in self.a.cfg.stuck.clone() {
-            let Some(p) = panel_of(&t).filter(|_| self.a.cfg.uses(&t) && !self.bars.is_empty()) else { continue };
-            let Some(h) = create(w!("AyBar2"), WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) else { continue };
-            self.opened(&p);
-            self.desk_opened(&p);
-            self.parked.push(Pop { v: View::new(h, self.bars[0].v.scale), p, x, bar: 0, height: 320., closing: false, since: Instant::now(), tab: None, stuck: true, at: (x, y) });
-            unsafe { let _ = ShowWindow(h, SW_SHOWNOACTIVATE); }
+            let Some(p) = panel_of(&t).filter(|_| self.a.cfg.uses(t.trim_end_matches("-mini")) && !self.bars.is_empty()) else { continue };
+            self.park_new(p, (x, y));
         }
         self.a.focus = None;
         self.stream_look();

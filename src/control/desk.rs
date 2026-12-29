@@ -47,7 +47,7 @@ impl Core {
         if self.desk.film.as_ref().is_some_and(|f| wins::fills(f.h) != Some(f.mon)) { self.desk.film = None; self.desk.woken.clear(); }
         if self.desk.film.is_none() { let h = wins::front(); if let Some(mon) = wins::fills(h) { self.desk.film = Some(Film { h, mon, at: now }); self.desk.woken.clear(); } }
         let game = self.desk.film.as_ref().filter(|f| f.at.elapsed() > Duration::from_secs(3)).map_or(0, |f| f.h);
-        if game != self.desk.asked { self.desk.asked = game; self.game_off(); self.calm(); if game != 0 && (self.a.cfg.game || self.a.cfg.recap) { crate::sys::worker::game(&self.work, game, self.a.cfg.game); } }
+        if game != self.desk.asked { self.desk.asked = game; self.game_off(); self.rules_off(); self.calm(); if game != 0 { crate::sys::worker::game(&self.work, game, self.a.cfg.game); } }
         // l'écran principal est pris depuis trois secondes : les autres prennent le relais
         let main = self.a.screens.iter().find(|s| s.main).map(|s| s.mon);
         let on = self.desk.film.as_ref().is_some_and(|f| Some(f.mon) == main && f.at.elapsed() > Duration::from_secs(3));
@@ -64,7 +64,7 @@ impl Core {
     }
     /// Un jeu vient de prendre l'écran : le PC passe pour lui en performances élevées, sauf sur batterie.
     pub(super) fn gaming(&mut self, h: isize) {
-        if self.desk.asked == h { self.game_on(); }
+        if self.desk.asked == h { self.game_on(); self.rules_on(h); }
         if self.desk.asked != h || !self.a.cfg.game { crate::sys::worker::rest(); return; }
         let plug = self.a.battery.is_none_or(|b| b.1);
         let own = plug && self.a.cfg.plan.is_none();

@@ -12,6 +12,7 @@ mod sort;
 mod tidy;
 mod timer;
 mod evening;
+mod play;
 mod twitch;
 pub use places::{map_order, map_rect, map_scale};
 pub use start::{cell_at, cell_in};
@@ -26,7 +27,7 @@ use crate::ui::{icons as ic, *};
 pub const P: f32 = S4;
 
 pub fn width(p: &Panel, a: &App) -> f32 {
-    match p { Panel::Start => 580., Panel::Settings => 560., Panel::DiscordSet => 400., Panel::Places => 460., Panel::Welcome | Panel::News | Panel::Chat => 460., Panel::Notes => if a.note.as_ref().is_some_and(|n| n.art.is_some()) { 560. } else { 400. }, Panel::Postit => 320., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
+    match p { Panel::Voice => play::voice_w(a), Panel::Start => 580., Panel::Settings => 560., Panel::DiscordSet => 400., Panel::Places => 460., Panel::Welcome | Panel::News | Panel::Chat => 460., Panel::Notes => if a.note.as_ref().is_some_and(|n| n.art.is_some()) { 560. } else { 400. }, Panel::Postit => 320., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
 }
 /// `h` : hauteur connue (celle de l'image d'avant). Renvoie la vraie.
 pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
@@ -70,6 +71,10 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Twitch => twitch::twitch(ui, a, c),
         Panel::Series => evening::series(ui, a, c),
         Panel::Evening => evening::evening(ui, a, c),
+        Panel::Voice => play::voice(ui, a),
+        Panel::Obs => play::obs(ui, a, c),
+        Panel::Games => play::games(ui, a, c),
+        Panel::Bug => play::bug(ui, a, c),
         Panel::Week => evening::week(ui, a, c),
         Panel::Deck => more::deck(ui, a, c),
         Panel::DeckEdit(id) => more::deck_edit(ui, a, c, id),

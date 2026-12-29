@@ -1,5 +1,13 @@
 # AyBar 2
 
+## 2.0.0-alpha.23 · 30 décembre 2026
+
+- Vocal en tout petit : dans le panneau Discord, l'icône de réduction ne garde que les photos et ton micro, toujours visibles. Celui qui parle est entouré.
+- Clips OBS : une tuile qui sauve un clip en un clic, et te prévient si tes clips s'arrêtent ou si OBS reste bloqué en fond. Rien à régler dans OBS.
+- Réglages par jeu : son, sortie audio et vocal sur l'autre écran, mis quand le jeu démarre et rendus à la fin. Dans Ressources → Jeux.
+- « J'arrête de jouer » : choisis dans combien de temps, AyBar te le rappelle à la fin de ta partie, jamais au milieu.
+- « Ça bug ? » : clic droit sur la barre, et un rapport à coller est prêt, sans rien de personnel.
+
 ## 2.0.0-alpha.22 · 29 décembre 2026
 
 - Épingler un panneau : passe la souris dessus, clique sur la punaise au coin, et il reste ouvert. Glisse son titre pour le déplacer. Un second clic sur la punaise le rend normal.

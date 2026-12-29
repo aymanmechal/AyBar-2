@@ -83,14 +83,14 @@ pub fn arrange(apps: &[Found], bar: &[Found], web: &str) -> Vec<Pin> {
     loose
 }
 /// Les barres conseillées, toutes tuiles comprises. Un seul écran : tout est sur la même.
-const ONE: &str = "start apps | monitor ai media todos foot twitch series timer time discord deck clip | lueur notes system sound clock";
-const MAIN: &str = "start apps | media todos foot twitch series discord deck | lueur notes sound system clock";
-const OTHER: &str = "start apps | monitor ai twitch series timer time discord deck clip | sound system clock";
-const BOTH: &str = "start apps | monitor ai media todos twitch series timer time discord deck clip | lueur notes system sound clock";
+const ONE: &str = "start apps | monitor ai media todos foot twitch series timer time discord obs deck clip | lueur notes system sound clock";
+const MAIN: &str = "start apps | media todos foot twitch series discord obs deck | lueur notes sound system clock";
+const OTHER: &str = "start apps | monitor ai twitch series timer time discord obs deck clip | sound system clock";
+const BOTH: &str = "start apps | monitor ai media todos twitch series timer time discord obs deck clip | lueur notes system sound clock";
 /// Proposées à l'accueil : tout le monde n'en veut pas.
-pub const ASKED: [&str; 5] = ["ai", "foot", "twitch", "series", "lueur"];
+pub const ASKED: [&str; 6] = ["obs", "ai", "foot", "twitch", "series", "lueur"];
 /// « Tu fais quoi sur ton PC ? » : chaque réponse montre ou retire ces tuiles.
-pub fn group(id: &str) -> &[&str] { match id { "jeux" => &["monitor"], "travail" => &["todos", "notes", "timer", "clip"], "ai" => &["ai"], "foot" => &["foot"], "twitch" => &["twitch"], "series" => &["series"], "lueur" => &["lueur"], _ => &[] } }
+pub fn group(id: &str) -> &[&str] { match id { "jeux" => &["monitor"], "travail" => &["todos", "notes", "timer", "clip"], "ai" => &["ai"], "foot" => &["foot"], "twitch" => &["twitch"], "series" => &["series"], "obs" => &["obs"], "lueur" => &["lueur"], _ => &[] } }
 /// `keep` : tuiles de `ASKED` déjà choisies.
 pub fn tiles(c: &mut Config, has: Has, keep: &[&str]) {
     let list = |s: &str| s.split(' ').filter(|t| if *t == "discord" { has.discord } else { !ASKED.contains(t) || keep.contains(t) }).map(String::from).collect::<Vec<_>>();

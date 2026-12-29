@@ -74,6 +74,14 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     }
     CallNextHookEx(None, code, w, l)
 }
+/// Nom d'une touche sur ce clavier : « ² », « F9 », « 4 ».
+pub fn label(k: u16) -> String {
+    match k {
+        0x70..=0x87 => format!("F{}", k - 0x6f), 0x60..=0x69 => format!("Pavé {}", k - 0x60), 0x20 => "Espace".into(), 9 => "Tab".into(), 13 => "Entrée".into(), 0x2d => "Inser".into(), 0x2e => "Suppr".into(), 0x24 => "Début".into(), 0x23 => "Fin".into(), 0x21 => "Page haut".into(), 0x22 => "Page bas".into(), 0x2c => "Impr écran".into(), 0x13 => "Pause".into(),
+        // le bit du haut dit seulement que la touche pose un accent
+        _ => char::from_u32(unsafe { MapVirtualKeyW(k as u32, MAPVK_VK_TO_CHAR) } & 0x7fff_ffff).filter(|c| !c.is_control()).map_or(format!("touche {k}"), |c| c.to_uppercase().collect()),
+    }
+}
 /// Écoute ou n'écoute plus. Pendant un jeu, le crochet est retiré : aucune frappe ne passe par AyBar.
 pub fn listen(on: bool) {
     if ON.swap(on, SeqCst) != on { unsafe { let _ = PostThreadMessageW(THREAD.load(SeqCst), WM_APP, WPARAM(0), LPARAM(0)); } }

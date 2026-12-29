@@ -145,7 +145,7 @@ impl Bar<'_, '_> {
             "ai" => { let (n, d) = (a.bar_accounts().len() as f32, it - 14.); if self.ai_big(tight) && n > 0. { n * (AI_HEAD[(n > 1.) as usize] + AI_ROWS) + (n - 1.) * 12. + 16. } else if tight == 4 || n == 0. { it } else if self.ai_long(tight) { n * (d + 7. + AI_TEXT) + (n - 1.) * 8. + 16. } else { n * d + (n - 1.) * 6. + 20. } }
             "monitor" => { let l = self.gauges(); if l.is_empty() { it } else { let text: f32 = if self.wide_gauges(tight) { l.iter().map(|g| g.text + 5.).sum() } else { 0. }; l.len() as f32 * (it - 14. + 6.) - 6. + 16. + text } }
             "deck" => it + if tight > 2 { 0. } else { self.decks.len() as f32 * (it - 4.) },
-            "clip" | "notes" | "tidy" | "shelf" => it,
+            "clip" | "notes" | "tidy" | "shelf" | "obs" => it,
             "foot" | "discord" | "time" | "twitch" | "series" if tight > 1 => it,
             "series" => if a.cfg.series.iter().any(|s| s.fresh(a.unix).is_some()) { it + 100. } else { it },
             "evening" => it,
@@ -359,6 +359,15 @@ impl Bar<'_, '_> {
                 self.ui.text(&x.name, r(tx, b.cy() - 17., w, 18.), Font::Strong, 13., t.ink);
                 let sub = if l.len() > 1 { format!("et {} en direct", l.len() - 1) } else if x.game.is_empty() { "en direct".into() } else { x.game.clone() };
                 self.ui.text(&sub, r(tx, b.cy() + 0.5, w, 16.), Font::Text, 11., t.muted);
+            }
+            // un clic sauve le clip ; rien ne tourne : il explique
+            "obs" => {
+                let o = &a.obs;
+                let live = o.live && !o.keys.is_empty();
+                let tip = if a.obs_busy { "Clip en cours…".into() } else if live { format!("Sauver les {} dernières secondes", o.secs) } else if o.live { "Clips : il manque un raccourci dans OBS".into() } else if o.stuck() { "OBS est bloqué, tes clips ne tournent pas".into() } else if o.read { "Tes clips ne tournent pas".into() } else { "Clips OBS".to_string() };
+                let p = self.base(id, b, if live { Act::ObsSave } else { Act::Open(Panel::Obs) }, &tip, false);
+                self.ui.c.icon(ic::FILM_STRIP, b.cx(), b.cy(), 21. * p, if o.live { t.ink } else { t.muted });
+                if o.read { self.ui.c.circle(b.cx() + 10., b.cy() - 9., 6., t.bg); self.ui.c.circle(b.cx() + 10., b.cy() - 9., 4., if o.live { t.danger } else { t.muted.a(0.6) }); }
             }
             // là seulement pendant la soirée
             "evening" => { let p = self.base(id, b, Act::Open(Panel::Evening), "Mode soirée en cours", false); self.ui.c.icon(ic::MOON_STARS, b.cx(), b.cy(), 21. * p, t.accent_ink); }

@@ -277,6 +277,10 @@ go('Voice(Leave)'); check('Discord : salon quitté', until(lambda: any(c == 'SEL
 check('vocal : salon retenu', until(lambda: conf()['room'] == {'id': '9', 'name': 'Salon', 'guild': 'Serveur'}, 4), conf()['room']); n = len(heard); until(lambda: any(c == 'GET_CHANNEL' for c, _ in heard[n:]), 15); time.sleep(1); check('vocal : rien à dire d\'un salon vide', not zone('NoticeOff', 'barre'))
 salon[:] = ['Messi', 'Xavi']; check('vocal : prévenu', until(lambda: zone('NoticeOff', 'barre'), 15), heard[-3:]); shot('120-vocal-amis'); go('Open(Discord)', 'barre'); shot('121-vocal-panneau'); n = len(heard); go('Voice(Join(')
 check('vocal : rejoint', until(lambda: any(c == 'SELECT_VOICE_CHANNEL' and a.get('channel_id') == '9' for c, a in heard[n:]) and zone('Slide(Voice(1))', 'panneau'), 6), heard[-4:]); go('Voice(Leave)'); time.sleep(1); close(); salon.clear(); move(700, 300); until(lambda: not zone('NoticeOff', 'barre'), 25); time.sleep(0.8)  # l'avis qui part décale les tuiles
+# vocal en tout petit : épinglé, il sert, il redevient grand
+go('Open(Discord)', 'barre'); go('Voice(Join('); time.sleep(1); go('Mini(true)'); check('vocal mini : épinglé', until(lambda: [s[0] for s in conf()['stuck']] == ['discord-mini'], 4), conf()['stuck']); click((700, 200)); time.sleep(0.8); shot('132-vocal-mini')
+n = len(heard); go('Voice(Mute(true))', 'epingle'); check('vocal mini : micro coupé', until(lambda: ('SET_VOICE_SETTINGS', {'mute': True}) in heard[n:], 4), heard[-3:]); go('Voice(Mute(false))'); go('Mini(false)'); check('vocal mini : en grand', until(lambda: zone('Mini(true)', 'panneau'), 5)); shot('133-vocal-grand')
+go('Voice(Leave)'); time.sleep(0.6); move(*zone('Carry', 'panneau')); go('Stick'); check('vocal mini : désépinglé', until(lambda: not conf()['stuck'], 4)); close(); move(700, 300); time.sleep(1)
 # raccourci à deux étapes, et création d'un autre
 click(zone('Open(Deck)', 'barre')); shot('30-raccourcis'); go('Deck("r1")')
 check('raccourci : les deux étapes sont faites', until(lambda: (OUT / 'commande.txt').exists() and (OUT / 'commande2.txt').exists(), 5))
@@ -436,6 +440,10 @@ click(zone('Open(Agenda)', 'barre')); go('Focus(Plan)'); text('Kine dans 28 min'
 was = plan(); move(600, 300); film = subprocess.Popen([sys.executable, '-c', "import tkinter; r = tkinter.Tk(); r.configure(bg='#132'); r.attributes('-fullscreen', True); r.after(200, r.focus_force); r.mainloop()"])
 check('jeu : performances élevées', until(lambda: '8c5e7fda' in plan(), 15), plan()); check('jeu : le fond passe après', until(lambda: eco(fonds[1].pid)) and not eco(fonds[0].pid), [eco(f.pid) for f in fonds])
 time.sleep(5); film.kill(); check('jeu fini : tout est rendu', until(lambda: plan() == was and not eco(fonds[1].pid), 10), [plan(), eco(fonds[1].pid)])
+# réglages par jeu : celui-ci est retenu, son volume est mis puis rendu
+check('jeu : retenu', len(conf()['games']) == 1 and 'python' in conf()['games'][0]['key'], conf()['games']); until(lambda: zone('Open(Agenda)', 'panneau'), 16); close(); until(lambda: not panel(), 5); time.sleep(1)
+go('Open(Monitor)', 'barre'); go('Open(Games)'); go('GameOpen('); go('GameSet('); check('jeu : volume réglé', until(lambda: conf()['games'][0]['vol'] is not None, 4), conf()['games']); shot('134-jeux'); close()
+film = subprocess.Popen([sys.executable, '-c', "import tkinter; r = tkinter.Tk(); r.configure(bg='#132'); r.attributes('-fullscreen', True); r.after(200, r.focus_force); r.mainloop()"]); check('jeu : volume mis', until(lambda: conf()['before'] and conf()['before']['vol'] is not None, 15), conf()['before']); time.sleep(5); film.kill(); check('jeu fini : volume rendu', until(lambda: conf()['before'] is None, 8), conf()['before'])
 winreg.DeleteKey(winreg.HKEY_CURRENT_USER, GAME)
 for n in ('Steam', 'Avast'): winreg.DeleteValue(RUN, n)
 for f in fonds: f.kill()
@@ -472,9 +480,10 @@ p.kill(); check('tué : la barre de Windows revient', until(tray, 6)); shot('16-
 # étagère : deux fichiers posés, repris au démarrage
 SH = OUT / 'etagere'; (SH / 'arrivee').mkdir(parents=True, exist_ok=True); shelf = [str(SH / 'affiche.txt'), str(SH / 'devis.txt')]
 for f in shelf: Path(f).write_text(Path(f).stem, encoding='utf8')
-c = conf(); c['shelf'] = shelf; c['stuck'] = [['discord', 900, 300]]; (DIR / 'reglages.json').write_text(json.dumps(c), encoding='utf8')
+c = conf(); c['stop_at'] = int(time.time()) - 60; c['shelf'] = shelf; c['stuck'] = [['discord', 900, 300]]; (DIR / 'reglages.json').write_text(json.dumps(c), encoding='utf8')
 p = start(); until(lambda: not tray(), 12); time.sleep(2)
 check('relancé : barre cachée de nouveau', until(lambda: not tray(), 3))  # Explorer la remontre un instant, transparente
+check('arrêt : rappel montré', until(lambda: zone('StopLater', 'panneau'), 10), zones()[-6:]); shot('136-arret'); go('StopIn(0)'); check('arrêt : fini', until(lambda: conf()['stop_at'] == 0, 4), conf()['stop_at']); time.sleep(1)
 check('épinglé : revient au lancement', until(lambda: zone('Stick', 'epingle'), 6), zones()[-6:]); shot('129-epingle-relance'); go('Stick', 'epingle'); check('épinglé puis désépinglé après relance', until(lambda: not conf()['stuck'], 4)); close()
 import ctypes.wintypes
 def title(h): t = ctypes.create_unicode_buffer(200); u.GetWindowTextW(h, t, 200); return t.value
@@ -488,6 +497,9 @@ subprocess.Popen(['explorer.exe', str(SH / 'arrivee')]); dest = until(lambda: ne
 u.ShowWindow(dest, 9); u.SetWindowPos(dest, 0, 80, 60, 900, 600, 4); time.sleep(1); go('Open(Shelf)', 'barre'); drag(zone('ShelfItem(1)', 'panneau'), (700, 400))
 check('étagère : copié ailleurs, original gardé', until(lambda: (SH / 'arrivee' / 'affiche.txt').exists(), 8) and Path(shelf[0]).exists(), list((SH / 'arrivee').iterdir())); shot('112-etagere-lache'); close()
 u.PostMessageW(dest, 16, 0, 0); time.sleep(0.6); go('Open(Shelf)', 'barre'); go('ShelfClear'); check('étagère vidée, fichiers intacts', until(lambda: not conf()['shelf'] and not zone('Open(Shelf)', 'barre')) and all(Path(f).exists() for f in shelf))
+# « ça bug » : le rapport arrive dans le presse-papiers, sans le nom de la personne
+go('Open(Start)', 'barre'); text('signaler'); time.sleep(0.8); key(13); go('Focus(Bug)'); text('essai du rapport'); go('Report'); import tkinter; tk = tkinter.Tk(); tk.withdraw(); rep = until(lambda: (lambda s: 'Journal' in s and s)(tk.clipboard_get()), 5) or ''; tk.destroy()
+check('ça bug : rapport copié', 'essai du rapport' in rep and rep.startswith('AyBar 2.0.0') and 'Windows' in rep, rep[:400]); check('ça bug : rien de personnel', os.environ['USERNAME'].lower() not in rep.lower(), rep[-600:]); (OUT / 'rapport.txt').write_text(rep, encoding='utf8'); shot('135-bug'); close()
 # espace de travail : retient les fenêtres, les rouvre à leur place
 box = lambda h: (lambda r: (u.GetWindowRect(h, ctypes.byref(r)), (r.left, r.top, r.right - r.left, r.bottom - r.top))[1])(ctypes.wintypes.RECT())
 paint = lambda: next((h for h in tops() if exe(h).endswith('mspaint.exe') and box(h)[2] > 400), 0)
@@ -603,8 +615,20 @@ class Tv(BaseHTTPRequestHandler):
         b = json.dumps([{'show': s}] if self.path.startswith('/search') else {**s, '_embedded': {'previousepisode': ep(1, 4, sortie[0] - 9e5), 'nextepisode': ep(2, 5, sortie[0])}}).encode()
         self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
 tv = ThreadingHTTPServer(('127.0.0.1', 0), Tv); threading.Thread(target=tv.serve_forever, daemon=True).start()
+# faux OBS : un journal, un profil, et F9 qui sauve un clip
+OBS = OUT / 'obs'; (OBS / 'logs').mkdir(parents=True, exist_ok=True); (OBS / 'basic' / 'profiles' / 'Clips').mkdir(parents=True, exist_ok=True); OLOG = OBS / 'logs' / '2026-12-29 18-00-00.txt'
+(OBS / 'user.ini').write_text('[Basic]\nProfile=Clips\nProfileDir=Clips\n', encoding='utf8'); (OBS / 'basic' / 'profiles' / 'Clips' / 'basic.ini').write_text('[General]\nName=Clips\n[SimpleOutput]\nRecRB=true\nRecRBTime=60\n[Hotkeys]\nReplayBuffer={"ReplayBuffer.Save": [{"key": "OBS_KEY_F9"}]}\n', encoding='utf8')
+def olog(s):
+    with OLOG.open('a', encoding='utf8') as f: f.write(f'18:00:00.000: {s}\n')
+def clips():  # comme OBS : le clavier est regardé toutes les 25 ms
+    n, was = 0, False
+    while True:
+        on = bool(u.GetAsyncKeyState(0x78) & 0x8000)
+        if on and not was: n += 1; time.sleep(0.4); olog(f"[ffmpeg muxer: 'Replay'] Wrote replay buffer to 'D:/Clips/essai {n}.mp4'")
+        was = on; time.sleep(0.025)
+threading.Thread(target=clips, daemon=True).start(); olog('Profil lu')
 NEUF = OUT / 'pc-neuf'; NEUF.mkdir(exist_ok=True); ZONES.unlink(missing_ok=True); F2 = NEUF / 'AyBar 2' / 'reglages.json'
-p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2'), 'AYBAR_IDS': ',essai', 'AYBAR_SERIES': f'http://127.0.0.1:{tv.server_port}', 'AYBAR_TWITCH': f'http://127.0.0.1:{tw.server_port}'})
+p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2'), 'AYBAR_IDS': ',essai', 'AYBAR_OBS': str(OBS), 'AYBAR_SERIES': f'http://127.0.0.1:{tv.server_port}', 'AYBAR_TWITCH': f'http://127.0.0.1:{tw.server_port}'})
 check('PC neuf : accueil', until(lambda: ZONES.exists() and zone('Install', 'panneau'), 20)); mine = lambda: json.loads(F2.read_text(encoding='utf8'))
 check('PC neuf : apps rangées', until(lambda: any(x['type'] == 'folder' for x in mine()['pins']) and mine()['pins'], 25), mine()); time.sleep(1.5); shot('72-pc-neuf')
 names = [x['name'] for x in mine()['pins']]; print('rangement :', [(x['name'], [y['name'] for y in x.get('apps', [])]) for x in mine()['pins']])
@@ -615,6 +639,7 @@ go('Want("ai")'); check('accueil : Claude ajouté à sa place', until(lambda: (l
 go('Want("travail")'); check('accueil : cours ou travail retiré', until(lambda: not {'todos', 'notes', 'timer', 'clip'} & set(mine()['tiles']), 5), mine()['tiles']); go('Want("travail")'); check('accueil : cours ou travail remis', until(lambda: {'todos', 'notes', 'timer', 'clip'} <= set(mine()['tiles']), 5), mine()['tiles'])
 go('Want("twitch")'); check('accueil : Twitch ajouté', until(lambda: zone('Open(Twitch)', 'barre'), 5), mine()['tiles'])
 go('Want("series")'); check('accueil : séries ajoutées', until(lambda: zone('Open(Series)', 'barre'), 5), mine()['tiles'])
+go('Want("obs")'); check('accueil : clips ajoutés', until(lambda: zone('Open(Obs)', 'barre'), 5), mine()['tiles'])
 check('copie du jour', (lambda l: len(l) == 1 and (l[0] / 'reglages.json').exists())(list((NEUF / 'AyBar 2' / 'copies').iterdir())))
 go('Close'); click(zone('Open(Folder(', 'barre')); shot('73-dossier-neuf'); check('PC neuf : un dossier s\'ouvre', zone('Run(', 'panneau') or zone('App(', 'panneau')); close()
 go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(1)'); n = len(mine()['pins'])
@@ -661,6 +686,12 @@ go('Open(System)', 'barre'); go('Evening("go")'); check('soirée : notifications
 check('soirée : tout est rendu', until(lambda: not mine()['evening']['on'] and mine()['evening']['profile'] is None and not zone('Open(Evening)', 'barre'), 6), mine()['evening']); close()
 # bilan de la semaine : l'image arrive dans le presse-papiers
 go('Open(Time)', 'barre'); go('Open(Week)'); time.sleep(0.6); go('WeekGo(1)') if zone('WeekGo(1)') and not zone('WeekCopy') else None; go('WeekCopy'); im = until(ImageGrab.grabclipboard, 5); check('bilan : image copiée', im and im.size[0] == 864, im); im and im.save(OUT / '125-bilan-image.png'); shot('125-bilan'); close()  # le nom des apps du Store se lit sur l'image
+# clips d'OBS : ils tournent, un clic en sauve un, puis ils s'arrêtent
+import shutil
+fobs = OUT / 'faux' / 'obs64.exe'; shutil.copy(W + r'\System32\PING.EXE', fobs); olog('==== Replay Buffer Start ===='); q = subprocess.Popen([str(fobs), '-n', '300', '127.0.0.1'], stdout=subprocess.DEVNULL)
+check('clips : vus en marche', until(lambda: zone('ObsSave', 'barre'), 15)); go('ObsSave', 'barre'); check('clips : sauvé en un clic', until(lambda: zone('NoticeOff', 'barre'), 8) and 'essai 1.mp4' in OLOG.read_text(encoding='utf8')); shot('137-clip'); move(700, 300)
+until(lambda: not zone('NoticeOff', 'barre'), 25); olog('==== Replay Buffer Stop ===='); check('clips : arrêt signalé', until(lambda: zone('NoticeOff', 'barre') and zone('Open(Obs)', 'barre'), 15)); shot('138-clip-arret'); until(lambda: not zone('NoticeOff', 'barre'), 25)
+olog('==== Shutting down ===='); check('clips : OBS bloqué, signalé', until(lambda: zone('NoticeOff', 'barre'), 30)); shot('139-clip-bloque'); go('Open(Obs)', 'barre'); go('ObsStart'); check('clips : OBS bloqué, arrêté', until(lambda: q.poll() is not None, 6)); close(); move(700, 300); until(lambda: not zone('NoticeOff', 'barre'), 30); time.sleep(1); q.kill() if q.poll() is None else None
 # direct : la barre reste à l'image ; les panneaux perso n'y sont plus, si on l'a demandé
 import shutil
 obs = OUT / 'faux' / 'obs64.exe'; shutil.copy(W + r'\System32\PING.EXE', obs); at = zone('Open(Start)', 'barre')

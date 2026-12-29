@@ -14,7 +14,7 @@ pub enum Pin { App(PinApp), Folder(Folder) }
 pub struct Folder { pub id: String, pub name: String, #[serde(default)] pub color: String, #[serde(default)] pub apps: Vec<Pin> }
 
 /// Tuiles de la barre, dans l'ordre. Les autres fonctions vivent dans un panneau (voir docs/WIDGETS.md).
-pub const TILES: [(&str, &str, &str); 21] = [
+pub const TILES: [(&str, &str, &str); 22] = [
     ("start", "Démarrer", "Apps, recherche, calculs, fichiers"),
     ("apps", "Apps", "Tes apps, tes dossiers et les fenêtres ouvertes"),
     ("media", "Musique", "Ce qui joue, tes playlists Spotify"),
@@ -29,6 +29,7 @@ pub const TILES: [(&str, &str, &str); 21] = [
     ("monitor", "Ressources", "Processeur, mémoire, disques, apps gourmandes"),
     ("clip", "Presse-papiers", "Ce que tu as copié, textes et images"),
     ("discord", "Discord", "Ton salon vocal : micro, casque, personnes"),
+    ("obs", "Clips OBS", "Sauver un clip, et savoir s'ils tournent"),
     ("lueur", "Lueur", "Tes LED : ambiance, couleur, luminosité"),
     ("time", "Temps d'écran", "Tes apps, heure par heure"),
     ("sound", "Son", "Volume, mélangeur des apps, sortie, micro"),
@@ -72,7 +73,7 @@ pub fn place(l: &mut Vec<String>, id: &str, block: usize, at: usize) {
 pub const SIZED: [&str; 10] = ["media", "timer", "todos", "foot", "twitch", "series", "ai", "monitor", "discord", "time"];
 
 /// Absentes d'une barre neuve : utiles seulement à certains.
-pub const OPTIONAL: [&str; 10] = ["tidy", "clip", "notes", "time", "foot", "twitch", "series", "deck", "discord", "lueur"];
+pub const OPTIONAL: [&str; 11] = ["obs", "tidy", "clip", "notes", "time", "foot", "twitch", "series", "deck", "discord", "lueur"];
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -193,6 +194,12 @@ pub struct Config {
     pub room: Option<Room>,
     pub room_bell: bool,
     pub evening: Evening,
+    pub games: Vec<Game>,
+    pub before: Option<Before>,
+    /// « J'arrête à » : heure Unix, 0 : rien de prévu.
+    pub stop_at: i64,
+    /// Prévenir quand les clips d'OBS s'arrêtent.
+    pub obs_alert: bool,
     /// Panneaux épinglés : tuile et place à l'écran.
     pub stuck: Vec<(String, i32, i32)>,
     /// Dernière fois que chaque tuile à ouvrir a servi (secondes Unix). Reste sur ce PC.
@@ -205,6 +212,15 @@ pub struct Config {
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Room { pub id: String, pub name: String, pub guild: String }
+/// Réglages d'un jeu, mis quand il prend l'écran et rendus à la fin. Rien de choisi : le jeu est juste connu.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Game { pub key: String, pub name: String, pub vol: Option<f32>, /// Sortie audio : identifiant et nom.
+    pub out: Option<(String, String)>, /// Vocal Discord en tout petit sur l'autre écran.
+    pub mini: bool }
+/// Ce qu'il y avait avant le jeu.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Before { pub vol: Option<f32>, pub out: Option<String> }
 /// Mode soirée : ce qu'il fait, et ce qu'il faudra rendre.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -226,7 +242,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            tidy_auto: false, tidy_at: 0, playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, morning: true, morning_at: String::new(), stream: false, twitch: vec![], twitch_top: None, series: vec![], room: None, room_bell: true, evening: Default::default(), stuck: vec![], used: Default::default(), pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            tidy_auto: false, tidy_at: 0, playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, morning: true, morning_at: String::new(), stream: false, twitch: vec![], twitch_top: None, series: vec![], room: None, room_bell: true, evening: Default::default(), games: vec![], before: None, stop_at: 0, obs_alert: true, stuck: vec![], used: Default::default(), pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }

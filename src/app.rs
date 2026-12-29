@@ -9,7 +9,8 @@ use std::rc::Rc;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Panel { Start, Folder(String), Media, Timer, Todos, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Twitch, Series, /// Bilan de la semaine, mode soirée.
-    Week, Evening, Deck, DeckEdit(String), Calendars, Discord, /// Réglages de Discord.
+    Week, Evening, /// Vocal en tout petit, clips, jeux, rapport.
+    Voice, Obs, Games, Bug, Deck, DeckEdit(String), Calendars, Discord, /// Réglages de Discord.
     DiscordSet, Notes, Lighten, Tidy, Sort, Big, Shelf, /// Où s'ouvrent les apps.
     Places, /// Pense-bête : on écrit, rien à enregistrer.
     Postit, Sound, Net, Bluetooth, Chat, Screens, Time, Settings, News, Welcome, /// Renommer une app : clé et nom d'origine.
@@ -21,7 +22,8 @@ pub fn tile_of(p: &Panel) -> Option<&'static str> { PANELS.iter().find(|x| x.1 =
 pub fn panel_of(t: &str) -> Option<Panel> { PANELS.iter().find(|x| x.0 == t).map(|x| x.1.clone()) }
 /// Panneaux qui peuvent rester ouverts : ceux d'une tuile, sauf Démarrer.
 pub fn sticks(p: &Panel) -> bool { tile_of(p).is_some_and(|t| t != "start") }
-const PANELS: [(&str, Panel); 20] = [
+const PANELS: [(&str, Panel); 22] = [
+    ("discord-mini", Panel::Voice), ("obs", Panel::Obs),
     ("media", Panel::Media), ("timer", Panel::Timer), ("todos", Panel::Todos), ("foot", Panel::Foot), ("twitch", Panel::Twitch), ("series", Panel::Series), ("ai", Panel::Ai), ("monitor", Panel::Monitor), ("discord", Panel::Discord), ("time", Panel::Time),
     ("start", Panel::Start), ("deck", Panel::Deck), ("notes", Panel::Postit), ("clip", Panel::Clip), ("tidy", Panel::Tidy), ("lueur", Panel::Lueur), ("sound", Panel::Sound), ("system", Panel::System), ("clock", Panel::Agenda), ("shelf", Panel::Shelf),
 ];
@@ -30,12 +32,12 @@ const PANELS: [(&str, Panel); 20] = [
 pub struct Item { pub icon: char, pub label: String, pub act: Act, pub danger: bool }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Sl { Evening, Volume, Mic, Hue, Ink, Seek, Glow, Mixer(usize), Voice(usize), Dim, Light(usize), /// Assombrissement de cet écran.
+pub enum Sl { Game(usize), Evening, Volume, Mic, Hue, Ink, Seek, Glow, Mixer(usize), Voice(usize), Dim, Light(usize), /// Assombrissement de cet écran.
     Shade(usize), /// Volume du réveil, force de l'aube.
     Chime, Dawn }
-impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Evening => 9, Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Ink => 5, Sl::Seek => 6, Sl::Glow => 3, Sl::Mixer(i) => 10 + i, Sl::Voice(i) => 100 + i, Sl::Dim => 4, Sl::Chime => 7, Sl::Dawn => 8, Sl::Light(i) => 200 + i, Sl::Shade(i) => 300 + i } } }
+impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Game(i) => 400 + i, Sl::Evening => 9, Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Ink => 5, Sl::Seek => 6, Sl::Glow => 3, Sl::Mixer(i) => 10 + i, Sl::Voice(i) => 100 + i, Sl::Dim => 4, Sl::Chime => 7, Sl::Dawn => 8, Sl::Light(i) => 200 + i, Sl::Shade(i) => 300 + i } } }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Field { Channel, Serie, Search, Todo, City, Name, Team, DeckName, DeckValue, SortName, Plan, User, Pass, Feed, ClientId, ClientSecret, Note, NoteTitle, Chat, Postit, Time }
+pub enum Field { Bug, Channel, Serie, Search, Todo, City, Name, Team, DeckName, DeckValue, SortName, Plan, User, Pass, Feed, ClientId, ClientSecret, Note, NoteTitle, Chat, Postit, Time }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Act {
@@ -92,7 +94,10 @@ pub enum Act {
     TwitchRow(usize), /// Séries : suivre un résultat, ne plus suivre, épisode vu.
     SeriesAdd(usize), SeriesDel(i64), SeriesSeen(i64), /// Prévenir quand le salon retenu se remplit.
     RoomBell, /// Épingler le panneau ouvert, ou le rendre normal ; le déplacer par son en-tête.
-    Stick, Carry, /// Mode soirée : lancer ou finir (« go »), ou changer un réglage.
+    Stick, Carry, /// Vocal en tout petit et épinglé, ou en grand.
+    Mini(bool), ObsSave, ObsStart, /// Dans combien de minutes on arrête (0 : non) ; encore une partie.
+    StopIn(i64), StopLater, GameOpen(String), GameSet(String, &'static str), /// Copier le rapport.
+    Report, /// Mode soirée : lancer ou finir (« go »), ou changer un réglage.
     Evening(&'static str), /// Bilan : semaine d'avant ou d'après, copier l'image.
     WeekGo(i64), WeekCopy, /// Pastilles : réglage et valeur ; effacer ; rien que Discord.
     Dc(&'static str, String), DcSeen, Solo,
@@ -300,7 +305,8 @@ pub struct App {
     pub note_busy: bool, pub note_info: &'static str,
     /// Apps AyBar chez Discord et Twitch (`core::ids`) ; voie manuelle de Discord montrée.
     pub ids: (String, String), pub own_app: bool, pub twitch: crate::sys::twitch::State, /// Série cherchée, réponses ; semaine montrée (0 : en cours), et si son image vient d'être copiée.
-    pub channel: Edit, pub serie: Edit, pub series: Option<Vec<crate::core::series::Show>>, pub week: i64, pub copied: bool, /// OBS ou un autre logiciel de direct est lancé.
+    pub obs: crate::core::obs::State, pub obs_busy: bool, /// Jeu déplié dans la liste.
+    pub game_open: Option<String>, pub bug: Edit, pub channel: Edit, pub serie: Edit, pub series: Option<Vec<crate::core::series::Show>>, pub week: i64, pub copied: bool, /// OBS ou un autre logiciel de direct est lancé.
     pub streaming: bool,
     pub voice: VoiceState, pub client: Edit, pub client_secret: Edit,
     pub deck_name: Edit, pub deck_value: Edit, pub step: usize,
@@ -315,7 +321,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, still: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, tint: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, indexing: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            relaying: false, preview: false, tile_drag: None, channel_drag: None, place_sel: None, script: None, pop_at: (0, 0), media_vol: (0., -1.), glow: None, glow_busy: false, glow_rival: None, glow_new: false, plan_opt: (0, 10, false), drag_on: None, todo_pick: None, todo_edit: None, awake_until: 0, clock_tab: 0, laps: vec![], form: Form { min: 480, repeat: crate::core::alarm::Repeat::Once, edit: None }, unread: HashMap::new(), held: None, lift: None, editing: false, every_busy: false, light: None, cut_now: vec![], tidy: None, tidy_busy: false, tidy_bin: false, tidy_said: String::new(), sort: None, sort_open: None, sort_edit: None, sort_name: Edit::default(), sort_sel: Default::default(), sort_pick: false, big: None, big_ask: None, big_out: 0., focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, arranging: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", ids: crate::core::ids::ids(), own_app: false, twitch: Default::default(), channel: Default::default(), serie: Default::default(), series: None, week: 0, copied: false, streaming: false, voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
+            relaying: false, preview: false, tile_drag: None, channel_drag: None, place_sel: None, script: None, pop_at: (0, 0), media_vol: (0., -1.), glow: None, glow_busy: false, glow_rival: None, glow_new: false, plan_opt: (0, 10, false), drag_on: None, todo_pick: None, todo_edit: None, awake_until: 0, clock_tab: 0, laps: vec![], form: Form { min: 480, repeat: crate::core::alarm::Repeat::Once, edit: None }, unread: HashMap::new(), held: None, lift: None, editing: false, every_busy: false, light: None, cut_now: vec![], tidy: None, tidy_busy: false, tidy_bin: false, tidy_said: String::new(), sort: None, sort_open: None, sort_edit: None, sort_name: Edit::default(), sort_sel: Default::default(), sort_pick: false, big: None, big_ask: None, big_out: 0., focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, arranging: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", ids: crate::core::ids::ids(), own_app: false, twitch: Default::default(), obs: Default::default(), obs_busy: false, game_open: None, bug: Default::default(), channel: Default::default(), serie: Default::default(), series: None, week: 0, copied: false, streaming: false, voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }

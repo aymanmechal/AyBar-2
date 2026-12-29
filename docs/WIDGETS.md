@@ -1,4 +1,4 @@
-# De 52 widgets à 21 tuiles
+# De 52 widgets à 22 tuiles
 
 Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentiel, son panneau a le reste.
 
@@ -18,6 +18,7 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Horloge** | Horloge, Agenda (sur ce PC, iCloud avec les anniversaires des contacts, liens .ics), Météo |
 | **Foot** | Foot, scores cachés si tu veux |
 | **Twitch** | Nouveau : chaînes suivies en direct, cloche pour être prévenu au début |
+| **Clips OBS** | Nouveau : sauver un clip, savoir s'ils tournent |
 | **Séries et animes** | Nouveau : prochain épisode, alerte à la sortie |
 | **Raccourcis** | Raccourcis (deck) ; clic droit : le poser sur la barre |
 | **Notes** | Pense-bête (s'ouvre d'abord : on écrit, c'est gardé), puis Notes : chaque note est un fichier .md du dossier choisi, chaque dessin un .png du leur |
@@ -106,6 +107,18 @@ Une fois par jour, entre 5 h et 14 h, quand quelqu'un est devant le PC : rendez-
 ## Twitch
 
 `src/core/twitch.rs`, `src/sys/twitch.rs`, `src/control/twitch.rs`, `src/panels/twitch.rs`. Connexion par code (« device code »), client public : aucun code secret dans AyBar. Seule autorisation demandée : `user:read:follows`. Relu chaque minute, seulement si la tuile est sur une barre visible. L'alerte ne concerne que les chaînes à cloche. `twitch_top` : les chaînes choisies (étoile), montrées même hors ligne grâce à la liste des abonnements (`channels/followed`, relue toutes les six heures). Leur ordre compte : la première en direct est celle de la tuile. Les autres chaînes n'y apparaissent jamais, ni pastille ni alerte.
+
+## Clips OBS
+
+`src/core/obs.rs`, `src/sys/obs.rs`, `src/control/play.rs`. Rien à activer dans OBS : son journal dit si le tampon de relecture tourne et confirme chaque clip ; le raccourci est lu dans son profil, puis pressé 120 ms. Lu toutes les dix secondes, seulement si la tuile est dans une barre. Journal terminé mais programme encore là : OBS est bloqué. Il n'est arrêté que dans ce cas, et seulement quand on clique sur « Relancer ».
+
+## Réglages par jeu, heure d'arrêt
+
+Un jeu reconnu en plein écran s'ajoute à `games`. `rules_on` met ses réglages, `rules_off` les rend ; l'état d'avant est dans `before`, donc rendu même après un arrêt brutal. `stop_at` : le rappel attend la fin du plein écran.
+
+## Ça bug ?
+
+`report` dans `src/control/play.rs`, nettoyé par `src/core/report.rs` : dossier et nom de la personne, adresses mail et lignes qui parlent de ses fichiers sont retirés. Copié dans le presse-papiers, jamais envoyé.
 
 ## Panneaux épinglés
 

@@ -33,6 +33,11 @@ pub fn logo(c: &mut Canvas, t: &Theme, g: &Badges, at: (f32, f32), size: f32, co
         if let Some(i) = v { c.icon(i, p.0, p.1, 10.5 * k, ink(col)); }
     }
 }
+/// Photo d'une personne, ou son initiale.
+pub fn who(ui: &mut Ui, a: &App, m: &crate::sys::discord::Member, k: R) {
+    let t = ui.t;
+    match a.crests.get(&m.face) { Some(im) => ui.c.image(im, k, k.w / 2., 1.), None => { ui.c.circle(k.cx(), k.cy(), k.w / 2., t.accent_soft); ui.c.text(&m.name.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), k, Font::Strong, k.w * 0.44, t.ink, Al::M); } }
+}
 /// Pastilles, compte relié, état des serveurs.
 pub fn set(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
@@ -100,6 +105,7 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
     let mut y = ui.head(c, "Discord", "");
     ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::GEAR_SIX, "Pastilles et réglages", Act::Open(Panel::DiscordSet));
     ui.icon_btn(r(c.right() - 66., c.y, 32., 32.), ic::ARROW_SQUARE_OUT, "Afficher Discord", Act::DiscordShow);
+    if v.status == Status::Ready { ui.icon_btn(r(c.right() - 100., c.y, 32., 32.), ic::ARROWS_IN, "En tout petit, toujours visible", Act::Mini(true)); }
     if let Some(n) = a.unread() {
         let b = r(c.x, y, c.w, 48.);
         ui.card(b);
@@ -130,7 +136,7 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
             let k = r(b.x + 12., b.cy() - 14., 28., 28.);
             // contour corail : la personne parle
             if m.talks { ui.c.ring(k.cx(), k.cy(), 16., 2.2, 1., t.accent, t.accent); }
-            match a.crests.get(&m.face) { Some(im) => ui.c.image(im, k, 14., 1.), None => { ui.c.circle(k.cx(), k.cy(), 14., t.accent_soft); ui.c.text(&m.name.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), k, Font::Strong, 13., t.ink, Al::M); } }
+            who(ui, a, m, k);
             ui.text(&if m.me { format!("{} (toi)", m.name) } else { m.name.clone() }, r(k.right() + 10., b.y, 130., b.h), if m.talks { Font::Strong } else { Font::Text }, 13.5, t.ink);
             if m.mute || m.deaf { ui.c.icon(if m.deaf { ic::SPEAKER_SLASH } else { ic::MICROPHONE_SLASH }, b.x + 194., b.cy(), 16., t.muted); }
             if !m.me { ui.slider(r(b.x + 212., b.cy() - 11., b.w - 226., 22.), m.volume / 200., Sl::Voice(i)); }
@@ -181,7 +187,7 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
             for (i, m) in l.iter().take(5).enumerate() {
                 let k = r(b.x + S4 + i as f32 * 24., b.y + 62., 30., 30.);
                 ui.c.circle(k.cx(), k.cy(), 17., t.surface);
-                match a.crests.get(&m.face) { Some(im) => ui.c.image(im, k, 15., 1.), None => { ui.c.circle(k.cx(), k.cy(), 15., t.accent_soft); ui.c.text(&m.name.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), k, Font::Strong, 13., t.ink, Al::M); } }
+                who(ui, a, m, k);
             }
             let x = b.x + S4 + l.len().min(5) as f32 * 24. + 16.;
             ui.text(&crate::sys::discord::names(l), r(x, b.y + 62., b.right() - S3 - x, 30.), Font::Text, 13., t.ink);

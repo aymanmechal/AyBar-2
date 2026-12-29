@@ -25,6 +25,7 @@ pub fn run() -> String {
     p("processeur", format!("{:.2}", st.cpu()));
     p("mémoire", format!("{:?}", stats::ram()));
     p("disques", format!("{:?}", stats::disks()));
+    p("clips", { let o = obs::read(); format!("ouvert {} · tournent {} · fermé {} · touches {:?} · {} s · profil {} · dernier {} · programme {}", o.on, o.live, o.closed, o.keys, o.secs, o.profile, o.last.is_some(), obs::exe().is_some()) });
     p("dérangement", format!("{:?}", quiet::get()));
     p("séries", series::read(1505).map_or("rien".into(), |s| format!("{} · {:?} · {:?} · affiche {:?}", s.name, s.last, s.next, series::image(&s.image).map(|i| (i.0, i.1)))));
     p("batterie", format!("{:?}", stats::battery()));
