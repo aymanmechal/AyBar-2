@@ -21,7 +21,7 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Notes** | Pense-bête (s'ouvre d'abord : on écrit, c'est gardé), puis Notes : chaque note est un fichier .md du dossier choisi, chaque dessin un .png du leur |
 | **Discord** | Discord (vocal ; les messages non lus restent sur l'icône de l'app) |
 | **Lueur** | Lueur. Panneau simple (couleur, luminosité, appareils) quand AyBar l'a installé ; proposé une seule fois à qui a du matériel à LED (`src/sys/glow.rs`) |
-| **Ménage** | Les scripts « Ranger » et « Ménage » d'Ayman. Aussi ouvert depuis Ressources, et en raccourci (AyBar : `ranger`, `nettoyer`) |
+| **Ménage** | Les scripts « Ranger » et « Ménage » d'Ayman. Aussi ouvert depuis Ressources, et en raccourci (AyBar : `menage` pour tout faire, `ranger`, `nettoyer`) |
 | **Bureau** | Afficher le bureau |
 
 Touche Windows (quand AyBar remplace la barre) : seule, ou avec S ou Q, elle ouvre Démarrer ; avec 1 à 9, la case de ce rang ; avec B, Réglages rapides ; avec Alt+D, l'horloge.
@@ -72,6 +72,7 @@ Au premier lancement sans AyBar 1, et par Réglages → Tuiles → « Refaire ma
 - **Laissés sur place** : dossiers du bureau, raccourcis, fichiers cachés, liens, fichiers du nuage, téléchargements en cours, ce qui a moins de cinq minutes, ce qui est ouvert, et tout ce que visent la barre, un raccourci ou un programme lancé. Les dossiers téléchargés ne bougent que si on le demande.
 - **Nettoyer** suit une liste fermée, dans les données d'apps du compte seulement, sans suivre un lien. Temporaires et rapports : ce qui dort depuis deux jours, dossier entier ou rien. Caches : app fermée. Jamais les données des sites, l'historique ni les mots de passe. La corbeille se coche à chaque fois.
 
+- **Tout faire** : ranger, puis nettoyer. Depuis un raccourci ou le clic droit, la corbeille n'est jamais vidée.
 - **Tout seul** (`tidy_auto`, éteint d'office) : une fois par semaine, après un quart d'heure sans souris ni clavier, hors jeu. Ranger seulement, jamais nettoyer. Le résultat s'affiche au retour.
 - **Gros fichiers oubliés** (`src/sys/big.rs`) : 100 Mo ou plus, rien de modifié depuis 90 jours, dans les dossiers du compte. La date d'ouverture ne compte pas : un antivirus les ouvre tous. Les dossiers de code et du nuage sont passés : effacer une photo d'iCloud ici l'effacerait aussi du téléphone. Corbeille en deux clics, un fichier à la fois.
 

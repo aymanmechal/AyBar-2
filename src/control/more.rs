@@ -403,7 +403,7 @@ impl Core {
             "text" => { shell::type_text(&s.value); true }
             "cmd" => shell::command(v),
             "media" => { shell::keys(&[deck::media(v)?]); true }
-            _ => { match v { "mic" => self.act(Act::MicMute, 0, 0), "sound" => self.act(Act::Mute, 0, 0), "desktop" => self.act(Act::Desktop, 0, 0), "awake" => self.act(Act::Awake, 0, 0), "ranger" => self.tidy_act(Act::TidyGo), "nettoyer" => self.tidy_act(Act::TidyClean), "texte" => self.read_text(), _ => { let on = if self.a.cfg.autohide { "non" } else { "oui" }; self.set("autohide", on.into()) } } true }
+            _ => { match v { "mic" => self.act(Act::MicMute, 0, 0), "sound" => self.act(Act::Mute, 0, 0), "desktop" => self.act(Act::Desktop, 0, 0), "awake" => self.act(Act::Awake, 0, 0), "ranger" => self.tidy_act(Act::TidyGo), "nettoyer" => self.tidy_act(Act::TidyClean), "texte" => self.read_text(), "menage" => self.tidy_act(Act::TidyAll), _ => { let on = if self.a.cfg.autohide { "non" } else { "oui" }; self.set("autohide", on.into()) } } true }
         };
         (!ok).then(|| if s.kind == "app" { "Introuvable : corrige le chemin".into() } else { "Windows a refusé".into() })
     }
@@ -521,7 +521,7 @@ impl Core {
                 }
                 let _ = self.work.lueur.send(Some(c));
             }
-            a @ (Act::TidyGo | Act::TidyBack | Act::TidyClean | Act::TidyKind(_) | Act::TidyLine(_) | Act::TidyBin) => self.tidy_act(a),
+            a @ (Act::TidyGo | Act::TidyAll | Act::TidyBack | Act::TidyClean | Act::TidyKind(_) | Act::TidyLine(_) | Act::TidyBin) => self.tidy_act(a),
             a @ (Act::ShelfItem(_) | Act::ShelfDel(_) | Act::ShelfAll | Act::ShelfClear) => self.shelf_act(a),
             a @ (Act::TidyAuto | Act::BigShow(_) | Act::BigAsk(_) | Act::BigBin(_)) => self.big_act(a),
             Act::ReadText => self.read_text(),

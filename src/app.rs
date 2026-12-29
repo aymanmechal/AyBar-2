@@ -46,7 +46,8 @@ pub enum Act {
     /// Places des fenêtres : retenir (clé d'app), oublier, choisir, poser (moitiés, agrandie), tout ranger, carte, reprendre l'ancien script.
     PlaceKeep(String), PlaceForget(usize), PlaceSel(usize), PlaceTo(usize), PlaceAll, PlaceMap, PlaceImport,
     /// Ménage : ranger, annuler, nettoyer ; genre ou ligne à garder ; corbeille.
-    TidyGo, TidyBack, TidyClean, TidyKind(String), TidyLine(String), TidyBin, TidyAuto, /// Gros fichiers : le montrer, demander puis mettre à la corbeille.
+    TidyGo, TidyBack, TidyClean, /// Ranger, puis nettoyer.
+    TidyAll, TidyKind(String), TidyLine(String), TidyBin, TidyAuto, /// Gros fichiers : le montrer, demander puis mettre à la corbeille.
     BigShow(usize), BigAsk(usize), BigBin(usize), /// Lire un texte à l'écran.
     ReadText, ShareBar, /// Étagère : ouvrir, retirer, tout prendre, vider.
     ShelfItem(usize), ShelfDel(usize), ShelfAll, ShelfClear, /// Espace de travail : créer avec les fenêtres ouvertes, les reprendre, en retirer une.

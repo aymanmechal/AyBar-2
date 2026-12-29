@@ -284,7 +284,8 @@ impl<'a> Ui<'a> {
         to.1 = max;
         to.0 = to.0.clamp(0., max);
         let to = to.0;
-        let y = self.spring(id, to, 26., 0.);
+        // clé à part : une ligne survolée peut porter le même nom
+        let y = self.spring(key(k, 1 << 20), to, 26., 0.);
         self.c.clip_push(b);
         let old = self.clip.replace(b);
         f(self, b.y - y);

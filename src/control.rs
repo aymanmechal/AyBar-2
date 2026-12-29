@@ -745,7 +745,7 @@ impl Core {
                     l.push(line());
                     if id == "monitor" { let on = self.a.cfg.gauges_at(at); for (g, name, _) in self.a.gauge_list() { l.push(it(if on.contains(&g) { ic::CHECK } else { ' ' }, &name, Act::Gauge(g))); } l.push(line()); }
                     if id == "discord" { self.discord_menu(&mut l); }
-                    if id == "tidy" { l.extend([it(ic::FOLDER_SIMPLE, "Ranger maintenant", Act::TidyGo), it(ic::BROOM, "Nettoyer maintenant", Act::TidyClean), line()]); }
+                    if id == "tidy" { l.extend([it(ic::SPARKLE, "Tout faire", Act::TidyAll), it(ic::FOLDER_SIMPLE, "Ranger maintenant", Act::TidyGo), it(ic::BROOM, "Nettoyer maintenant", Act::TidyClean), line()]); }
                 }
                 l.extend([it(ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)), it(ic::SQUARES_FOUR, "Choisir les tuiles", Act::Tab(1)), it(ic::CHART_BAR, "Gestionnaire des tâches", Act::Run("taskmgr.exe".into())), it(ic::STACK, "Vue des tâches", Act::TaskView), it(ic::DESKTOP, "Afficher le bureau", Act::Desktop), it(ic::LAYOUT, "Où s'ouvrent les apps", Act::Open(Panel::Places)), line(), it(ic::X, "Quitter AyBar", Act::Quit)]);
                 Some(l)

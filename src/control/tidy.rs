@@ -56,10 +56,17 @@ impl Core {
                 // hors du panneau, la corbeille n'est jamais vidée
                 let ids = self.pop.as_ref().filter(|p| p.p == Panel::Tidy).and(self.a.tidy.as_ref()).map(|s| s.picked(&self.a.cfg.clean_off, self.a.tidy_bin).0);
                 let off = self.a.cfg.clean_off.clone();
-                worker::tidy(&self.work, keep, move |_| {
+                let sort = (act == Act::TidyAll).then(|| self.a.cfg.tidy_off.clone());
+                worker::tidy(&self.work, keep, move |k| {
+                    let moved = sort.map(|off| tidy::sort(&off, k).0);
                     let ids = ids.unwrap_or_else(|| crate::core::tidy::State { junk: tidy::junk(), ..Default::default() }.picked(&off, false).0);
                     let n = tidy::clean(&ids);
-                    if n < 1e5 { "Rien à nettoyer".into() } else { format!("{} libérés", size(n)) }
+                    match (moved, n < 1e5) {
+                        (None | Some(0), true) => if moved.is_some() { "Tout était déjà propre" } else { "Rien à nettoyer" }.into(),
+                        (None | Some(0), false) => format!("{} libérés", size(n)),
+                        (Some(m), true) => some(m, "rangé"),
+                        (Some(m), false) => format!("{}, {} libérés", some(m, "rangé"), size(n)),
+                    }
                 });
             }
         }

@@ -4,6 +4,7 @@
 
 - Ménage : range tes téléchargements, les fichiers du bureau et tes captures en un clic. Rien n'est supprimé ni remplacé, et tout se remet en place d'un clic. Les dossiers du bureau et les raccourcis ne bougent jamais.
 - Ménage libère aussi de la place : fichiers temporaires, rapports d'erreur, caches des navigateurs et de Discord. La corbeille n'est vidée que si tu la coches.
+- Ménage : un seul bouton « Tout faire » range, puis nettoie. La corbeille n'est vidée que si tu l'as cochée. Le bouton existe aussi au clic droit sur la tuile.
 - Ménage peut ranger tout seul, une fois par semaine, quand tu n'es pas devant le PC. À toi de l'allumer.
 - Gros fichiers oubliés, dans Ménage : ceux que rien n'a modifiés depuis trois mois. Les dossiers du nuage, comme iCloud, sont laissés tranquilles. Tu les mets à la corbeille un par un.
 - Texte à l'écran : entoure une zone, le texte est copié. Dans Réglages rapides, à côté de Capture, ou Ctrl+Alt+Maj+T. Rien n'est envoyé.

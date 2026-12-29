@@ -23,12 +23,14 @@ pub fn tidy(ui: &mut Ui, a: &App, c: R) -> f32 {
         b.bottom() + S2
     };
     let plural = |n: usize| if n > 1 { "s" } else { "" };
+    let (ids, sum) = s.picked(&a.cfg.clean_off, a.tidy_bin);
+    if n > 0 && !ids.is_empty() { ui.button(r(c.x, y, c.w, 40.), if a.tidy_busy { "En cours…" } else { "Tout faire" }, Some(ic::BROOM), Kind::Main, if a.tidy_busy { Act::None } else { Act::TidyAll }); y += 40. + S3; }
     y = ui.section(c.x, y, c.w, "Ranger");
     let said = !a.tidy_said.is_empty();
-    y = if n > 0 { top(ui, y, &format!("{n} fichier{} à ranger", plural(n)), if a.tidy_busy { "En cours…" } else { "Déplacés, jamais supprimés" }, Some(("Ranger", Kind::Main, Act::TidyGo))) }
+    y = if n > 0 { top(ui, y, &format!("{n} fichier{} à ranger", plural(n)), if a.tidy_busy { "En cours…" } else { "Déplacés, jamais supprimés" }, Some(("Ranger", Kind::Soft, Act::TidyGo))) }
         else { top(ui, y, "Tout est rangé", if s.last > 0 { "Le dernier rangement peut s'annuler" } else { "Téléchargements, bureau et captures" }, None) };
     if !s.found.is_empty() {
-        let b = r(c.x, y, c.w, (s.found.len() as f32).min(3.5) * ROW);
+        let b = r(c.x, y, c.w, (s.found.len() as f32).min(2.6) * ROW);
         ui.card(b);
         ui.scroll("tidyk", b, s.found.len() as f32 * ROW, |ui, y0| for (i, (id, n)) in s.found.iter().enumerate() {
             let k = r(b.x, y0 + i as f32 * ROW, b.w, ROW);
@@ -44,12 +46,11 @@ pub fn tidy(ui: &mut Ui, a: &App, c: R) -> f32 {
     y += S2;
 
     y = ui.section(c.x, y, c.w, "Libérer de la place");
-    let (ids, sum) = s.picked(&a.cfg.clean_off, a.tidy_bin);
     let bin = ids.iter().any(|i| i == BIN);
     y = if ids.is_empty() { top(ui, y, "Rien à nettoyer", "Coche une ligne, ou reviens plus tard", None) }
-        else { top(ui, y, &size(sum), if bin { "Avec la corbeille, pour de bon" } else { "Les apps recréent ces fichiers" }, Some(("Nettoyer", Kind::Main, Act::TidyClean))) };
+        else { top(ui, y, &size(sum), if bin { "Avec la corbeille, pour de bon" } else { "Les apps recréent ces fichiers" }, Some(("Nettoyer", Kind::Soft, Act::TidyClean))) };
     if !s.junk.is_empty() {
-        let b = r(c.x, y, c.w, (s.junk.len() as f32).min(3.5) * ROW);
+        let b = r(c.x, y, c.w, (s.junk.len() as f32).min(2.6) * ROW);
         ui.card(b);
         ui.scroll("tidyj", b, s.junk.len() as f32 * ROW, |ui, y0| for (i, j) in s.junk.iter().enumerate() {
             let k = r(b.x, y0 + i as f32 * ROW, b.w, ROW);
