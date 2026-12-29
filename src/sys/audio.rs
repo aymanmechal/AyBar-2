@@ -85,6 +85,13 @@ impl Sound {
         for (p, s) in l { unsafe { if !p.is_empty() && !super::badge::ours(&p) && !s.GetMute().is_ok_and(|m| m.as_bool()) && s.SetMute(true, std::ptr::null()).is_ok() && !o.contains(&p) { o.push(p); } } }
         Some(o)
     }
+    /// Volume de ce qui joue, changé de `d`. Rend sa nouvelle valeur ; rien si le lecteur n'est pas dans le mélangeur.
+    pub fn turn(&self, app: &str, d: f32) -> Option<f32> {
+        let l: Vec<_> = self.sessions().into_iter().filter(|(p, _)| crate::app::plays(app, &exe_of(*p))).collect();
+        let v = (unsafe { l.first()?.1.GetMasterVolume().ok()? } + d).clamp(0., 1.);
+        for (_, s) in l { unsafe { let _ = s.SetMasterVolume(v, std::ptr::null()); if d > 0. { let _ = s.SetMute(false, std::ptr::null()); } } }
+        Some(v)
+    }
     pub fn unsolo(&self, l: &[String]) { for (p, s) in self.sessions() { if l.contains(&exe_of(p)) { unsafe { let _ = s.SetMute(false, std::ptr::null()); } } } }
     /// Toutes les sessions du même programme (Chrome en a plusieurs).
     pub fn app(&self, path: &str, v: Option<f32>) {

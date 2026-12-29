@@ -20,7 +20,8 @@ pub fn media(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let mut y = c.y;
     if let Some(m) = &a.media {
-        let b = r(c.x, y, c.w, if m.dur > 1. { 160. } else { 124. });
+        let long = m.dur > 1.;
+        let b = r(c.x, y, c.w, if long { 198. } else { 164. });
         ui.card(b);
         // la carte prend la couleur de la pochette
         if let Some(k) = a.tint { ui.c.rect(b, R_CARD, k.a(if t.dark { 0.16 } else { 0.18 })); }
@@ -48,6 +49,14 @@ pub fn media(ui: &mut Ui, a: &App, c: R) -> f32 {
             let k = r(b.x + 56., ty, b.w - 112., 20.);
             if m.seek { ui.slider(k, (m.pos / m.dur).clamp(0., 1.), Sl::Seek); } else { ui.bar(r(k.x, k.cy() - 2., k.w, 4.), m.pos / m.dur, t.accent); }
         }
+        // son volume à lui ; à défaut, celui du PC
+        let own = a.media_mix().and_then(|i| Some((i, a.audio.mix.get(i)?)));
+        let (v, mute, s, act) = match own { Some((i, x)) => (x.vol, x.mute, Sl::Mixer(i), Act::MixMute(i)), None => (a.audio.vol, a.audio.mute, Sl::Volume, Act::Mute) };
+        let ky = b.bottom() - 40.;
+        let who = if own.is_some() { m.app.as_str() } else { "tout le PC" };
+        ui.icon_btn_c(r(b.x + 10., ky, 32., 32.), if mute { ic::SPEAKER_SLASH } else if v < 0.5 { ic::SPEAKER_LOW } else { ic::SPEAKER_HIGH }, &format!("{} : {who}", if mute { "Remettre le son" } else { "Couper le son" }), if mute { t.warn } else { t.ink }, Font::Icon, act);
+        ui.slider(r(b.x + 56., ky + 5., b.w - 112., 22.), v, s);
+        ui.c.text(&format!("{:.0} %", v * 100.), r(b.right() - 58., ky, 44., 32.), Font::Strong, 12., if mute { t.muted } else { t.ink }, Al::R);
         y += b.h + S2;
     } else { ui.empty(r(c.x, y, c.w, 120.), ic::MUSIC_NOTES, "Rien ne joue", "Lance un morceau, il s'affiche ici"); y += 120. + S2; }
     {

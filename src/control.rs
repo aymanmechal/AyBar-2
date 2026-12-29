@@ -192,7 +192,7 @@ impl Core {
     }
     fn rewatch(&mut self) {
         let p = self.pop.as_ref().filter(|p| !p.closing).map(|p| &p.p);
-        let w = Watch { mix: matches!(p, Some(Panel::Sound | Panel::Discord)), net: matches!(p, Some(Panel::System | Panel::Net)), procs: p == Some(&Panel::Monitor), gpu: self.a.cfg.gpu(), clips: p == Some(&Panel::Clip), calm: !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden) };
+        let w = Watch { mix: matches!(p, Some(Panel::Sound | Panel::Discord | Panel::Media)), net: matches!(p, Some(Panel::System | Panel::Net)), procs: p == Some(&Panel::Monitor), gpu: self.a.cfg.gpu(), clips: p == Some(&Panel::Clip), calm: !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden) };
         if w != self.watch { self.watch = w; let _ = self.work.ask.send(Ask::Watch(w)); }
     }
     fn save(&mut self) { self.save_at = Some(Instant::now() + Duration::from_millis(400)); }
@@ -273,7 +273,7 @@ impl Core {
         // la barre n'est redessinée que si quelque chose de visible a changé
         let a = &self.a;
         let pc = |v: f32| (v * 50.) as i32;
-        let s = format!("{}|{}|{}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}", if a.cfg.seconds { format!("{}{}", a.now.hm(), a.now.sec) } else { a.now.hm() }, pc(a.stats.cpu), pc(a.stats.ram), pc(a.audio.vol) + if a.cfg.gpu() { a.stats.gpu.as_ref().map_or(0, |g| 1000 * (1 + pc(g.load))) } else { 0 } + 100_000 * a.stats.disks.len() as i32, a.banner().map(|b| (b, a.clock < a.vol_until)), a.battery, a.timer.shown(), a.media.as_ref().map(|m| (m.title.clone(), m.playing, if m.dur > 0. { (m.pos / m.dur * 100.) as i32 } else { 0 })), a.soon().map(|n| n.1), a.ring, a.net.on) + &a.foot.iter().filter_map(|f| f.main(a.unix)).map(|m| format!("{:?}{}{}", m.score, m.clock, (m.start - a.unix) / 60)).collect::<String>();
+        let s = format!("{}|{}|{}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}", if a.cfg.seconds { format!("{}{}", a.now.hm(), a.now.sec) } else { a.now.hm() }, pc(a.stats.cpu), pc(a.stats.ram), pc(a.audio.vol) + if a.cfg.gpu() { a.stats.gpu.as_ref().map_or(0, |g| 1000 * (1 + pc(g.load))) } else { 0 } + 100_000 * a.stats.disks.len() as i32, (a.banner().map(|b| (b, a.clock < a.vol_until)), a.clock < a.media_vol.1), a.battery, a.timer.shown(), a.media.as_ref().map(|m| (m.title.clone(), m.playing, if m.dur > 0. { (m.pos / m.dur * 100.) as i32 } else { 0 })), a.soon().map(|n| n.1), a.ring, a.net.on) + &a.foot.iter().filter_map(|f| f.main(a.unix)).map(|m| format!("{:?}{}{}", m.score, m.clock, (m.start - a.unix) / 60)).collect::<String>();
         if s != self.sig { self.sig = s; for b in &mut self.bars { b.v.dirty = true; } }
         if let Some(p) = &mut self.pop { if matches!(p.p, Panel::Media | Panel::Timer | Panel::Monitor | Panel::System | Panel::Net | Panel::Time) { p.v.dirty = true; } }
     }
@@ -292,6 +292,11 @@ impl Core {
             Msg::Everything(r) => { self.got_everything(r); return; }
             Msg::Unread(h, n) => self.unread(h, n),
             Msg::Solo(r) => self.solo(r),
+            Msg::MediaVol(v, d) => {
+                // lecteur absent du mélangeur : le volume général
+                let v = v.unwrap_or_else(|| { let n = (a.audio.vol + d).clamp(0., 1.); a.audio.vol = n; let _ = self.work.ask.send(Ask::Volume(false, n)); n });
+                a.media_vol = (v, a.clock + 2.);
+            }
             Msg::Light(s) => a.light = Some(s),
             Msg::Game(h) => self.gaming(h),
             Msg::Bt(l) => { (a.bts, a.bt_busy) = (Some(l), None); }
@@ -506,6 +511,7 @@ impl Core {
             return;
         }
         match v.at(m).map(|x| x.act.clone()) {
+            Some(Act::Open(Panel::Media) | Act::Media(_)) if self.a.media.is_some() => { let p = self.a.media.as_ref().map(|m| m.app.clone()).unwrap_or_default(); let _ = self.work.ask.send(Ask::MediaTurn(p, d.signum() * 0.04)); }
             Some(Act::Dial(k)) => self.turn(k, d.signum() as i32),
             Some(Act::Open(Panel::Sound | Panel::System)) | Some(Act::Slide(Sl::Volume)) => { let n = (self.a.audio.vol + d.signum() * 0.02).clamp(0., 1.); self.a.audio.vol = n; self.a.vol_until = self.a.clock + 2.; let _ = self.work.ask.send(Ask::Volume(false, n)); }
             Some(Act::App(k)) => { let l: Vec<isize> = self.a.wins_of(&k).iter().map(|w| w.hwnd).collect(); if l.len() > 1 { let i = l.iter().position(|w| *w == self.a.active).unwrap_or(0) as i32; wins::show(l[(i - d.signum() as i32).rem_euclid(l.len() as i32) as usize]); } }

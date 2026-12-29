@@ -1,5 +1,9 @@
 # AyBar 2
 
+## 2.0.0-alpha.11 · 29 décembre 2026
+
+- Musique : le volume de ce qui joue est dans le panneau, et à la molette sur la tuile.
+
 ## 2.0.0-alpha.10 · 29 décembre 2026
 
 - Clic droit sur une tuile : « Icône seule » ou « Afficher en grand », barre par barre. Aussi dans Réglages → Tuiles. Tes choix d'AyBar 1 sont repris.
