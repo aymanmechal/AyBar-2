@@ -2,3 +2,6 @@ target/
 captures/
 AyBar-2.exe
 __pycache__/
+lire.txt
+.env
+.env.*

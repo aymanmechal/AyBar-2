@@ -20,6 +20,12 @@ La barre des tâches d'Ayman, réécrite en natif (Rust). Un seul programme, san
 
 Le détail de ce qui a été fusionné ou retiré : [docs/WIDGETS.md](docs/WIDGETS.md).
 
+## Installer
+
+1. Télécharge `AyBar-2.exe` depuis la [dernière version](https://github.com/aymanmechal/AyBar-2/releases).
+2. Lance-le. Pour le garder : Réglages → Comportement → installer AyBar. Il se met ensuite à jour tout seul.
+3. Pour l'arrêter : clic droit sur la barre, puis « Quitter AyBar ».
+
 ## Développer
 
 ```powershell
@@ -29,7 +35,10 @@ cargo run --release -- --lire lire.txt      # ce que lit chaque module sur ce PC
 cargo run --release -- --essai              # lance la barre sans jamais toucher à celle de Windows
 ```
 
-`tests/reel.py` prend la souris et le clavier : il est fait pour GitHub Actions.
+Tout vérifier d'un coup, sans fenêtre : `powershell -ExecutionPolicy Bypass -File tools/verifier.ps1`.
+`tests/reel.py` et `tests/ecrans.py` prennent la souris : ils sont faits pour GitHub Actions.
+
+Où on en est : [CURRENT.md](CURRENT.md). Règles du code et publication : [AGENTS.md](AGENTS.md).
 
 ## Vie privée
 
@@ -40,4 +49,4 @@ relies le vocal), Lueur sur ce PC (`127.0.0.1`), `api.anthropic.com` (limites Cl
 `api.github.com` (nouvelle version, toutes les 4 h, si AyBar est installé), `open.spotify.com` (nom d'une playlist que tu épingles),
 `speed.cloudflare.com` (test de débit, quand tu le lances), `www.voidtools.com` (installeur d'Everything, une fois, s'il manque), `github.com` (installeur de Lueur, seulement si tu cliques sur « Installer Lueur »), Google (quand tu y poses une question). « Mettre au clair » envoie la note ouverte à Claude, par Claude Code, seulement quand tu cliques.
 
-Licence MIT. Polices : Bricolage Grotesque et Instrument Sans (OFL), icônes Phosphor (MIT).
+Licence [MIT](LICENSE). Polices : Bricolage Grotesque et Instrument Sans (OFL), icônes Phosphor (MIT).
