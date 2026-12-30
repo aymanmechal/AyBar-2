@@ -276,7 +276,7 @@ impl Bar<'_, '_> {
                 let n = if b.w > it + 1. { self.decks.len() } else { 0 };
                 for (i, d) in self.decks.clone().into_iter().take(n).enumerate() {
                     let k = r(b.x + i as f32 * w, b.y, w, it);
-                    let p = self.base(&d.id, k, Act::Deck(d.id.clone()), if d.label.is_empty() { "Sans nom" } else { &d.label }, false);
+                    let p = self.base(&d.id, k, Act::Deck(d.id.clone()), if d.label.is_empty() { "Sans nom" } else { &d.label }, a.cfg.live.as_ref().is_some_and(|l| l.id == d.id));
                     let col = parse(&d.color).unwrap_or(t.accent);
                     let q = r(k.cx() - it * 0.32, k.cy() - it * 0.32, it * 0.64, it * 0.64).zoom(p);
                     self.ui.c.rect(q, R_CTL, col);

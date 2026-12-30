@@ -90,6 +90,7 @@ impl Core {
     /// Retient les panneaux épinglés : ils reviennent au prochain lancement.
     pub(super) fn stuck_save(&mut self) {
         self.a.cfg.stuck = self.pop.iter().filter(|p| p.stuck).chain(&self.parked).filter(|p| p.p != Panel::Voice || !self.play.mini).filter_map(|p| Some((crate::app::tile_of(&p.p)?.to_string(), p.at.0, p.at.1))).collect();
+        self.space_moved();
         self.save();
     }
     /// Ouvre un panneau déjà épinglé, sans lui donner le clavier.

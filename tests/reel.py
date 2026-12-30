@@ -543,6 +543,18 @@ click(zone('Open(Deck)', 'barre')); go('SpaceNew'); time.sleep(0.6); shot('113-e
 check('espace : fenêtres retenues', until(lambda: space() and any(w['app'] == 'mspaint.exe' for w in space()['wins'])), space()); close()
 u.PostMessageW(h, 16, 0, 0); check('espace : Paint fermé', until(lambda: not paint(), 8)); time.sleep(1)
 click(zone('Open(Deck)', 'barre')); go(f'Deck("{space()["id"]}")'); check('espace : Paint rouvert à sa place', until(lambda: paint() and all(abs(a - b) < 12 for a, b in zip(box(paint()), at)), 20), (box(paint()) if paint() else 0, at)); shot('114-espace-ouvert'); subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], capture_output=True); time.sleep(1)
+# espace : ambiance, app réduite, app ajoutée ; un second clic rend tout
+sid = space()['id']; mine_ = lambda: next(b for b in conf()['deck'] if b['id'] == sid); pins = lambda: {z[1] for z in zones() if z[0] == 'epingle'}
+click(zone('Open(Deck)', 'barre')); click(zone(f'Deck("{sid}")', 'panneau'), right=True); go(f'Open(DeckEdit("{sid}"))')
+while len(mine_()['wins']) > 1: n = len(mine_()['wins']); go(f'SpaceDel({0 if mine_()["wins"][0]["app"] != "mspaint.exe" else 1})'); until(lambda: len(mine_()['wins']) < n, 4) or sys.exit('SpaceDel sans effet')
+if not mine_()['wins'][0].get('low'): go('SpaceLow(0)')
+go('Focus(DeckValue)'); text('notepad'); time.sleep(0.6); shot('145-espace-ajout'); key(13); check('espace : app ajoutée', until(lambda: len(mine_()['wins']) == 2, 4), mine_()['wins'])
+go('SpaceTab(1)'); go('SpacePin("sound")'); go('SpacePin("timer")'); shot('146-espace-ambiance'); check('espace : réglé', until(lambda: [p[0] for p in mine_()['mood']['panels']] == ['sound', 'timer'] and mine_()['wins'][0].get('low'), 4), mine_()); close(); move(700, 300)
+mini = lambda: next((h for h in tops() if exe(h).endswith('mspaint.exe') and u.IsIconic(h)), 0)
+click(zone('Open(Deck)', 'barre')); go(f'Deck("{sid}")'); check('espace : panneaux épinglés', until(lambda: pins() and sorted(s[0] for s in conf()['stuck']) == ['sound', 'timer'] and conf()['live'] and conf()['live']['panels'] == ['sound', 'timer'], 8), (pins(), conf()['live']))
+check('espace : app lancée puis réduite', until(mini, 25)); check('espace : la suivante arrive', until(lambda: any(exe(h).endswith('notepad.exe') for h in tops()), 30)); check('espace : tout est prêt', until(lambda: zone('NoticeOff', 'barre'), 8)); time.sleep(2.5); check('espace : toujours réduite', bool(mini())); shot('147-espace-lance')
+click(zone('Open(Deck)', 'barre')); time.sleep(0.6); shot('148-espace-actif'); go(f'Deck("{sid}")'); check('espace : quitté, tout est rendu', until(lambda: not pins() and conf()['live'] is None and not conf()['stuck'], 6), (pins(), conf()['live'], conf()['stuck'])); check('espace : les apps restent', bool(mini()))
+subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], capture_output=True); subprocess.run(['taskkill', '/f', '/im', 'notepad.exe'], capture_output=True); time.sleep(1)
 # ménage : range sans écraser, annule, nettoie ce qui dort
 import tempfile
 def old(f, t='x', days=5):

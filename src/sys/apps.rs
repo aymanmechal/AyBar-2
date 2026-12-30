@@ -198,6 +198,23 @@ pub fn run(p: &str, admin: bool) -> bool {
     let h = unsafe { ShellExecuteW(None, if admin { w!("runas") } else { w!("open") }, &HSTRING::from(p), None, &dir, SW_SHOWNORMAL) };
     h.0 as usize > 32
 }
+/// Programme rangé dans un dossier à son numéro de version (Discord, EA) : après une mise à jour, le plus récent.
+pub fn heal(p: &str) -> String {
+    use std::path::{Component, Path, PathBuf};
+    if !p.contains(":\\") || Path::new(p).exists() { return p.into(); }
+    let l: Vec<Component> = Path::new(p).components().collect();
+    let Some(i) = (1..l.len()).find(|i| !l[..=*i].iter().collect::<PathBuf>().exists()).filter(|i| i + 1 < l.len()) else { return p.into() };
+    let rest: PathBuf = l[i + 1..].iter().collect();
+    let dirs = std::fs::read_dir(l[..i].iter().collect::<PathBuf>()).into_iter().flatten().flatten();
+    dirs.map(|d| d.path().join(&rest)).filter(|f| f.is_file()).max_by_key(|f| f.metadata().and_then(|m| m.modified()).ok()).map_or(p.into(), |f| f.to_string_lossy().into())
+}
+/// Lance une app, réduite ou non. Attend la réponse à « Autoriser cette application ? ». `Err(true)` : refusée.
+pub fn launch(p: &str, low: bool, owner: isize) -> std::result::Result<(), bool> {
+    let p = heal(p);
+    let dir = std::path::Path::new(&p).parent().filter(|d| d.is_dir()).map(|d| HSTRING::from(d.as_os_str())).unwrap_or_default();
+    let h = unsafe { ShellExecuteW(Some(HWND(owner as _)), w!("open"), &HSTRING::from(p), None, &dir, if low { SW_SHOWMINNOACTIVE } else { SW_SHOWNORMAL }) };
+    match h.0 as usize { 33.. => Ok(()), n => Err(n == 5) }
+}
 /// Ouvre un fichier avec une app.
 pub fn open_with(app: &str, file: &str) { run_args(app, &format!("\"{file}\"")) }
 pub fn run_args(app: &str, args: &str) {
@@ -211,6 +228,19 @@ pub fn reveal(p: &str) {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn version_changee() {
+        let d = std::env::temp_dir().join(format!("aybar-heal-{}", std::process::id()));
+        let new = d.join("13.9\\EA\\ea.exe");
+        std::fs::create_dir_all(new.parent().unwrap()).unwrap();
+        std::fs::write(&new, "x").unwrap();
+        let old = d.join("13.8\\EA\\ea.exe").to_string_lossy().to_string();
+        assert_eq!(super::heal(&old), new.to_string_lossy());
+        let gone = d.join("13.8\\EA\\autre.exe").to_string_lossy().to_string();
+        assert_eq!(super::heal(&gone), gone);
+        assert_eq!(super::heal("shell:AppsFolder\\X!Y"), "shell:AppsFolder\\X!Y");
+        let _ = std::fs::remove_dir_all(d);
+    }
     #[test]
     fn icone_reduite() {
         let px: Vec<u8> = (0..36).flat_map(|i| if i % 6 < 3 { [0, 0, 0, 0] } else { [200, 100, 50, 255] }).collect();

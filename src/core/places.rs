@@ -12,7 +12,8 @@ pub struct Place {
     pub max: bool, /// Mesures de Windows, avec le bord invisible de certaines fenêtres ; sinon, ce qu'on voit.
     pub raw: bool,
     /// Seulement les fenêtres dont le titre contient ce texte : un site installé par Chrome n'est pas Chrome.
-    pub title: String,
+    pub title: String, /// Dans un espace : réduite dès qu'elle est ouverte.
+    #[serde(skip_serializing_if = "std::ops::Not::not")] pub low: bool,
 }
 pub fn file(exe: &str) -> String { exe.rsplit('\\').next().unwrap_or("").to_lowercase() }
 /// Fin du titre d'un navigateur (« Google Chrome ») ; vide pour les autres apps.
