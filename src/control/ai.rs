@@ -51,7 +51,7 @@ impl Core {
         match r {
             Ok(Some(v)) => { self.a.update = format!("Version {v} prête"); self.a.notice = Some((self.a.update.clone(), "Au prochain démarrage d'AyBar".into(), self.a.clock + 10.)); self.a.ready = Some(v); }
             Ok(None) => self.a.update = "À jour".into(),
-            Err(e) => { crate::sys::log(&format!("mise à jour : {e}")); self.a.update = e; }
+            Err(e) => { self.update_at = Instant::now() + Duration::from_secs(600); crate::sys::log(&format!("mise à jour : {e}")); self.a.update = e; }
         }
         self.dirty();
     }

@@ -6,6 +6,8 @@
 - Clips OBS : une tuile qui sauve un clip en un clic, et te prévient si tes clips s'arrêtent ou si OBS reste bloqué en fond. Rien à régler dans OBS.
 - Réglages par jeu : son, sortie audio et vocal sur l'autre écran, mis quand le jeu démarre et rendus à la fin. Dans Ressources → Jeux.
 - « J'arrête de jouer » : choisis dans combien de temps, AyBar te le rappelle à la fin de ta partie, jamais au milieu.
+- Icônes cachées : plus aucune app n'est oubliée au démarrage d'AyBar.
+- Mise à jour : si un antivirus tient le fichier, AyBar insiste au lieu d'attendre quatre heures.
 - « Ça bug ? » : clic droit sur la barre, et un rapport à coller est prêt, sans rien de personnel.
 
 ## 2.0.0-alpha.22 · 29 décembre 2026

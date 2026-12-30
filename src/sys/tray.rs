@@ -14,7 +14,8 @@ pub type Px = (u32, u32, Vec<u8>);
 pub struct Icon { pub key: String, hwnd: isize, uid: u32, cb: u32, ver: u32, pid: u32, pub tip: String, pub px: Option<Px>, hidden: bool }
 #[derive(Default)]
 struct State { icons: Vec<Icon>, dirty: bool, mine: isize, tick: u32, /// Demandes en cours à la vraie barre.
-    aside: u32 }
+    aside: u32, /// Quarts de seconde avant de redemander leurs icônes aux apps.
+    again: u32 }
 fn st() -> std::sync::MutexGuard<'static, State> { static S: OnceLock<Mutex<State>> = OnceLock::new(); S.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner()) }
 type Send = Box<dyn Fn(Event) + std::marker::Send + Sync>;
 static OUT: OnceLock<Send> = OnceLock::new();
@@ -83,8 +84,12 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             s.tick += 1;
             let t = s.tick;
             if t % 4 == 0 { let n = s.icons.len(); s.icons.retain(|i| IsWindow(Some(hw(i.hwnd))).as_bool()); s.dirty |= n != s.icons.len(); }
+            let ask = s.again == 1;
+            s.again = s.again.saturating_sub(1);
             let list = std::mem::take(&mut s.dirty).then(|| s.icons.iter().filter(|i| !i.hidden && i.px.is_some()).cloned().collect::<Vec<_>>());
             drop(s);
+            // sans le verrou : nos propres fenêtres reçoivent aussi ce message, et s'en servent
+            if ask { call(); }
             if let (Some(l), Some(o)) = (list, OUT.get()) { o(Event::Icons(l)); }
             if t % 5 == 0 && st().aside == 0 { // rester devant celle d'Explorer
                 let mut r = RECT::default();
@@ -104,6 +109,10 @@ unsafe extern "system" fn band(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
     if m == 0x0455 && l.0 != 0 { if let Some(o) = OUT.get() { o(Event::Note(w.0 as isize, shared(l.0))); } }
     real().map(|t| GetPropW(t, w!("TaskbandHWND"))).filter(|b| !b.is_invalid()).map(|b| relay(HWND(b.0), m, w, l, 1000)).unwrap_or_default()
 }
+/// Nos propres appels, pour ne pas les prendre pour un redémarrage de l'Explorateur.
+pub const OURS: usize = 0xA1BA;
+/// Les apps redonnent leurs icônes en recevant ce message.
+fn call() { unsafe { let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(OURS), LPARAM(0)); } }
 pub fn start(out: Send) {
     if OUT.set(out).is_err() { return; }
     let _ = std::thread::Builder::new().stack_size(256 << 10).spawn(|| unsafe {
@@ -116,8 +125,7 @@ pub fn start(out: Send) {
         let _ = SetPropW(t, w!("TaskbandHWND"), Some(HANDLE(b.0))); // sans elle, les pastilles échouent pour toutes les apps
         let _ = SetWindowPos(t, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
         SetTimer(Some(t), 1, 250, None);
-        // les apps redonnent leurs icônes en recevant ce message
-        let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
+        call();
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).0 > 0 { DispatchMessageW(&m); }
     });
@@ -130,7 +138,10 @@ pub fn aside<T>(f: impl FnOnce() -> T) -> T {
     put(HWND_BOTTOM);
     let r = f();
     put(HWND_TOPMOST);
-    st().aside -= 1;
+    let mut s = st();
+    s.aside -= 1;
+    // une app qui a donné son icône à cet instant l'a donnée à l'autre : toutes la redonnent un peu après
+    if mine != 0 { s.again = 8; }
     r
 }
 /// Clic sur une icône. Renvoie le programme qui va répondre.

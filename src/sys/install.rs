@@ -94,6 +94,11 @@ fn newest(l: &Value, now: &str, refused: &str) -> Option<(String, String, String
 pub fn sha256(b: &[u8]) -> String {
     super::secret::hash(b).map(|o| o.iter().map(|x| format!("{x:02x}")).collect()).unwrap_or_default()
 }
+/// Renomme, en insistant cinq secondes : un antivirus lit souvent un programme qui vient d'arriver.
+fn moved(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    for _ in 0..10 { if std::fs::rename(from, to).is_ok() { return Ok(()); } std::thread::sleep(std::time::Duration::from_millis(500)); }
+    std::fs::rename(from, to)
+}
 /// Cherche une version, la vérifie et la met en place. Elle sert au prochain démarrage. `Ok(None)` : déjà à jour.
 pub fn update() -> std::result::Result<Option<String>, String> {
     let from = std::env::var("AYBAR_MAJ").ok().filter(|u| u.starts_with("http://127.0.0.1:")).unwrap_or("https://api.github.com/repos/aymanmechal/AyBar-2/releases?per_page=10".into());
@@ -107,8 +112,8 @@ pub fn update() -> std::result::Result<Option<String>, String> {
     let swap = || -> std::io::Result<()> {
         std::fs::write(&new, &b)?;
         let _ = std::fs::remove_file(&old);
-        std::fs::rename(exe(), &old)?;
-        std::fs::rename(&new, exe()).inspect_err(|_| { let _ = std::fs::rename(&old, exe()); })
+        moved(&exe(), &old)?;
+        moved(&new, &exe()).inspect_err(|_| { let _ = std::fs::rename(&old, exe()); })
     };
     swap().map_err(|e| format!("Mise à jour impossible ({e})."))?;
     let _ = std::fs::write(trial(), format!("{v} 0"));
@@ -129,8 +134,8 @@ pub fn begin() -> bool {
     let Some((v, n)) = on_trial() else { clear(); return false };
     if n < 2 || !old.exists() { let _ = std::fs::write(trial(), format!("{v} {}", n + 1)); return false; }
     let _ = std::fs::remove_file(&bad);
-    if std::fs::rename(exe(), &bad).is_err() { return false; }
-    if std::fs::rename(&old, exe()).is_err() { let _ = std::fs::rename(&bad, exe()); return false; }
+    if moved(&exe(), &bad).is_err() { return false; }
+    if moved(&old, &exe()).is_err() { let _ = moved(&bad, &exe()); return false; }
     let _ = std::fs::write(refused(), &v);
     let _ = std::fs::remove_file(trial());
     super::log(&format!("la version {v} ne tient pas : retour à la précédente"));

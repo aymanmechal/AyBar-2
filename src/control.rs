@@ -498,7 +498,11 @@ impl Core {
             Ev::Leave(h) => {
                 if let Some(v) = self.view(h) { v.mouse = None; v.dirty = true; }
                 self.left = Some(Instant::now());
-                self.a.still = None;
+                // Windows le dit parfois à tort, quand sa barre passe un instant : la souris est toujours là
+                let mut m = POINT::default();
+                unsafe { let _ = GetCursorPos(&mut m); }
+                let on = self.bars.iter().any(|b| b.v.h.0 as isize == h && b.r.has(((m.x - b.screen.left) as f32 / b.v.scale, (m.y - if b.top { b.screen.top } else { b.screen.bottom - (bar::window_h(&self.a.cfg.size) * b.v.scale) as i32 }) as f32 / b.v.scale)));
+                if !on { self.a.still = None; }
                 // la souris est déjà sur l'autre (barre ou panneau) : sa bulle reste
                 let bar = self.bars.iter().any(|b| b.v.h.0 as isize == h);
                 if self.hover.as_ref().is_some_and(|x| x.y.is_some() == bar) { return true; }

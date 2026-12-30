@@ -66,7 +66,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         WM_ENDSESSION | WM_CLOSE => { push(Ev::End); return LRESULT(0); }
         WM_ERASEBKGND => return LRESULT(1),
         _ if m == hook && m != 0 => { if w.0 & 0x7fff == 6 { push(Ev::Flash(l.0)); } }
-        _ if m == bar && m != 0 => push(Ev::TaskbarBack),
+        _ if m == bar && m != 0 => if w.0 != crate::sys::tray::OURS { push(Ev::TaskbarBack); },
         _ => return DefWindowProcW(h, m, w, l),
     }
     LRESULT(0)
