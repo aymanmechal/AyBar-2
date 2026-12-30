@@ -40,11 +40,13 @@ pub fn read(win: &crate::app::Win, name: &str) -> Option<Place> {
     let raw = max || unsafe { IsIconic(w).as_bool() };
     let r = if raw { p.rcNormalPosition } else { let (r, e) = (rect(w), edge(w)); RECT { left: r.left + e[0], top: r.top + e[1], right: r.right - e[2], bottom: r.bottom - e[3] } };
     let on = screen.iter().find(|s| s.0 == unsafe { windows::Win32::Graphics::Gdi::MonitorFromWindow(w, windows::Win32::Graphics::Gdi::MONITOR_DEFAULTTONEAREST) }.0 as isize)?;
-    Some(Place { title: suffix(&win.app, &win.title), app: win.app.clone(), name: name.into(), path: win.exe.clone(), screen: (on.1.left, on.1.top), at: (r.left - on.1.left, r.top - on.1.top), size: (r.right - r.left, r.bottom - r.top), max, raw })
+    Some(Place { title: suffix(&win.app, &win.title), app: win.app.clone(), name: name.into(), path: win.exe.clone(), screen: (on.1.left, on.1.top), at: (r.left - on.1.left, r.top - on.1.top), size: (r.right - r.left, r.bottom - r.top), max, raw, low: false })
 }
 /// Met la fenêtre à sa place. `new` : seulement si l'app vient d'être lancée. Rien si son écran n'est pas branché.
 pub fn apply(h: isize, p: &Place, new: bool) -> bool {
     let w = hw(h);
+    if p.low { unsafe { return !IsIconic(w).as_bool() && ShowWindowAsync(w, SW_SHOWMINNOACTIVE).as_bool(); } }
+    if p.size.0 <= 0 { return false; }
     if !unsafe { IsWindow(Some(w)).as_bool() } || !real(w) || (new && !alone(w)) || super::windows::fills(h).is_some() { return false; }
     let Some(s) = crate::win::screens(true).into_iter().find(|s| s.1.left.abs_diff(p.screen.0) < 9 && s.1.top.abs_diff(p.screen.1) < 9) else { return false };
     unsafe {

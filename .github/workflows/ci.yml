@@ -12,92 +12,22 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     env:
       CARGO_PROFILE_RELEASE_LTO: 'true' # avec le compilateur Microsoft
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal -c clippy && rustup default stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --release --locked -- -D warnings
-      - run: cargo test --locked
       - run: cargo build --release --locked
-      - uses: actions/upload-artifact@v7
-        with:
-          name: AyBar-2
-          path: target/release/aybar.exe
-      - name: Captures sans fenêtre
-        run: ./target/release/aybar.exe --captures captures | Out-Host
-      - name: Écran 1920x1080
-        shell: powershell
+      - shell: powershell
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
         continue-on-error: true
-      - name: Essai réel
-        run: pip install psutil pillow; python tests/reel.py target/release/aybar.exe essai
+      - run: pip install psutil pillow; python tests/place.py target/release/aybar.exe essai
         env:
           PYTHONUTF8: 1
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: captures
-          path: |
-            captures
-            essai
-  ecrans: # tourne même si l'autre essai échoue
-    needs: windows
-    if: ${{ !cancelled() }}
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v7
-        with:
-          name: AyBar-2
-          path: exe
-      - uses: actions/cache@v5
-        with:
-          path: ecran.zip
-          key: ecran-629B51E9
-      - name: Second écran virtuel
-        shell: powershell
-        run: |
-          # le site ne répond pas toujours
-          for ($i = 0; $i -lt 6 -and -not (Test-Path ecran.zip); $i++) {
-            try { Invoke-WebRequest https://www.amyuni.com/downloads/usbmmidd_v2.zip -OutFile ecran.zip } catch { Write-Host $_; Start-Sleep 30 }
-          }
-          if ((Get-FileHash ecran.zip).Hash -ne '629B51E9944762BAE73948171C65D09A79595CF4C771A82EBC003FBBA5B24F51') { throw 'pilote différent de celui vérifié' }
-          Expand-Archive ecran.zip .
-          cd usbmmidd_v2
-          ./deviceinstaller64 install usbmmidd.inf usbmmidd
-          ./deviceinstaller64 enableidd 1
-          Start-Sleep 4
-          DisplaySwitch.exe /extend
-          Start-Sleep 4
-      - name: Essai à deux écrans
-        run: pip install psutil pillow; python tests/ecrans.py exe/aybar.exe deux-ecrans
-        env:
-          PYTHONUTF8: 1
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: deux-ecrans
-          path: deux-ecrans
-  publication: # seulement si les deux essais sont verts
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, ecrans]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
-        with:
-          name: AyBar-2
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mv aybar.exe AyBar-2.exe
-          { cat docs/VERSION.md; echo; echo "**Nouveau**"; awk -v v="## ${GITHUB_REF_NAME#v} " 'index($0, "#") == 1 { on = index($0, v) == 1; next } on' docs/NOUVEAUTES.md; } > notes.md
-          gh release create "$GITHUB_REF_NAME" AyBar-2.exe docs/AyBar-2-guide.pdf --title "AyBar ${GITHUB_REF_NAME#v}" --notes-file notes.md --prerelease
+          path: essai

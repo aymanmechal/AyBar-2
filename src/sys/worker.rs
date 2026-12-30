@@ -16,7 +16,8 @@ pub enum Msg {
     Unread(isize, Option<u8>), /// Apps coupées pour n'entendre que Discord ; `None` : Discord ne fait pas de son.
     Solo(Option<Vec<String>>),
     /// Nouveau volume de ce qui joue ; `None` : lecteur introuvable, et le changement demandé.
-    MediaVol(Option<f32>, f32), MediaMuted(Option<bool>), DiscordVol(Option<f32>),
+    MediaVol(Option<f32>, f32), MediaMuted(Option<bool>), /// Lancée, refusée (`true`) ou introuvable.
+    Launched(crate::core::places::Place, Result<(), bool>), DiscordVol(Option<f32>),
     /// Ménage relu, et ce qui vient d'être fait.
     Tidy(crate::core::tidy::State, String), Big(Vec<crate::core::tidy::Big>), Binned(String, bool), Sort(Option<crate::core::sort::Plan>), Read(Result<String, String>),
     Light(crate::core::light::State), /// Jeu en plein écran reconnu : sa fenêtre.
@@ -143,6 +144,8 @@ pub fn obs(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Obs(sup
 pub fn obs_save(w: &Work, keys: Vec<u16>) { let o = w.out.clone(); thread(move || o.send(Msg::ObsSaved(super::obs::save(&keys)))); }
 pub fn obs_start(w: &Work, profile: String) { let o = w.out.clone(); thread(move || { if !super::obs::start(&profile) { super::log("OBS : introuvable"); } std::thread::sleep(Duration::from_secs(6)); o.send(Msg::Obs(super::obs::read())); }); }
 /// Notifications de Windows : coupées, puis rendues.
+/// App d'un espace : Windows peut demander l'accord de la personne, l'interface n'attend pas.
+pub fn launch(w: &Work, p: crate::core::places::Place, owner: isize) { let o = w.out.clone(); thread(move || { let r = super::apps::launch(&p.path, p.low, owner); o.send(Msg::Launched(p, r)); }); }
 pub fn hush(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Hushed(super::quiet::hush()))); }
 pub fn unhush(p: String) { thread(move || super::quiet::back(&p)); }
 /// Test de débit.

@@ -24,6 +24,7 @@ mod tidy;
 mod timer;
 mod evening;
 mod stick;
+mod space;
 mod twitch;
 
 struct Hover { bar: usize, act: Act, tip: String, x: i32, y: Option<(i32, i32)>, at: Instant }
@@ -38,7 +39,7 @@ pub struct Core {
     brush: Option<R>, left: Option<Instant>,
     timer_end: Option<Instant>, ringing: Instant, ring_at: Option<Instant>, save_at: Option<Instant>, ai_at: Instant, wx_at: Instant, wall_at: Instant, wall_seen: Option<std::time::SystemTime>, update_at: Instant,
     taskbar: Option<u32>, try_only: bool, files: Vec<Found>, quit: bool, more: more::More, desk: desk::Desk, /// Fenêtres à mettre en place, et quand ; raccourcis pris ; carte : zone, départ, place d'avant, taille ou déplacement.
-    placing: Vec<(Instant, isize, crate::core::places::Place, bool)>, extra: tidy::Extra, fun: evening::Fun, play: play::Play, /// Panneau épinglé qu'on déplace : souris et place au départ.
+    placing: Vec<(Instant, isize, crate::core::places::Place, bool)>, extra: tidy::Extra, stage: space::Stage, fun: evening::Fun, play: play::Play, /// Panneau épinglé qu'on déplace : souris et place au départ.
     carry: Option<((i32, i32), (i32, i32))>, /// Menu d'une icône cachée : le panneau l'attend, ouvert.
     stay: Option<stick::Stay>, /// Clic molette : le panneau reste ouvert ; cette action ne le ferme pas.
     linger: bool, keep: bool, /// Dernier défilement d'une liste à la molette.
@@ -96,7 +97,7 @@ impl Core {
         let now = Instant::now();
         let mut c = Core {
             a, g: Gfx::new()?, bars: vec![], pop: None, parked: vec![], carry: None, stay: None, linger: false, keep: false, rolled: now, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
-            edge: None, moved_at: now, hover: None, tip_out: None, press: None, press_y: 0., grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), placing: vec![], extra: Default::default(), fun: evening::Fun::new(), play: Default::default(), hot: false, map: None, every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false, settled: false,
+            edge: None, moved_at: now, hover: None, tip_out: None, press: None, press_y: 0., grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), placing: vec![], extra: Default::default(), stage: Default::default(), fun: evening::Fun::new(), play: Default::default(), hot: false, map: None, every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false, settled: false,
         };
         if !todos_file().exists() { c.save(); }
         if !more::alarms_file().exists() { config::write(&more::alarms_file(), &c.a.alarms); }
@@ -108,6 +109,7 @@ impl Core {
         c.desk_start();
         c.solo_end();
         c.evening_end();
+        c.space_end();
         c.rules_end();
         c.room_start();
         c.timer_back();
@@ -440,6 +442,7 @@ impl Core {
             Msg::Followed(s, l) => self.series_followed(s, l),
             Msg::Trending(l) => a.trending = l,
             Msg::Hushed(p) => self.hushed(p),
+            Msg::Launched(p, r) => self.launched(p, r),
             Msg::Crest(id, p) => { if let Some(i) = img(p) { a.crests.insert(id, i); } }
             Msg::Teams(q, l) => { if q == a.team.text.trim() { a.teams = Some(l.unwrap_or_default()); } }
             Msg::Files(q, l, wait) => {
@@ -1095,6 +1098,7 @@ impl Core {
             Some(Field::Pass) => self.act(Act::CalLogin, x, b),
             Some(f @ (Field::Plan | Field::Feed)) => self.planned(f),
             Some(Field::DeckName) => self.a.focus = Some(Field::DeckValue),
+            Some(Field::DeckValue) if !self.a.space_found.is_empty() => self.act(Act::SpaceAdd(0), x, b),
             Some(Field::DeckValue) => self.a.focus = None,
             Some(Field::SortName) => self.sort_named(),
             None => {}
@@ -1422,6 +1426,7 @@ impl Core {
         self.save_now();
         self.end_note();
         self.evening_end();
+        self.space_end();
         self.rules_end();
         self.desk_end();
         self.solo_end();

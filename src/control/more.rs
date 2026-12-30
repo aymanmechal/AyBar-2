@@ -237,7 +237,7 @@ impl Core {
             Panel::Welcome => self.note(self.all_notes()),
             Panel::Lueur => { self.a.glow = None; self.more.glow_at = Instant::now(); if !self.a.lueur.installed { crate::sys::worker::glow_look(&self.work); } }
             Panel::Foot => { self.a.team.clear(); self.a.teams = None; }
-            Panel::DeckEdit(id) => { self.a.step = 0; self.load_button(&id.clone()); }
+            Panel::DeckEdit(id) => { (self.a.step, self.a.space_tab) = (0, 0); self.a.space_found.clear(); self.load_button(&id.clone()); }
             _ => {}
         }
     }
@@ -419,6 +419,7 @@ impl Core {
     /// Ce qui est tapé est gardé tout de suite : pas de bouton « Enregistrer ».
     pub(super) fn deck_typed(&mut self) {
         let Some(id) = self.editing() else { return };
+        if self.a.focus == Some(Field::DeckValue) && self.button(&id).is_some_and(|b| b.space()) { self.space_typed(); return; }
         let (n, v, i) = (self.a.deck_name.text.clone(), self.a.deck_value.text.clone(), self.a.step);
         if let Some(b) = self.button(&id) { b.label = n; if let Some(s) = b.steps.get_mut(i) { s.value = v; } }
         self.save();
@@ -571,7 +572,7 @@ impl Core {
             a @ (Act::TidyAuto | Act::BigShow(_) | Act::BigAsk(_) | Act::BigBin(_)) => self.big_act(a),
             a @ (Act::SortOn(_) | Act::SortOpen(_) | Act::SortName(_) | Act::SortTick(_) | Act::SortTickAll(_) | Act::SortPick(_) | Act::SortTo(_) | Act::SortNew | Act::SortGo) => self.sort_act(a, from, bar),
             Act::ReadText => self.read_text(),
-            a @ (Act::SpaceNew | Act::SpaceAgain | Act::SpaceDel(_)) => self.space_act(a, from, bar),
+            a @ (Act::SpaceNew | Act::SpaceAgain | Act::SpaceDel(_) | Act::SpaceUp(_) | Act::SpaceLow(_) | Act::SpaceAdd(_) | Act::SpaceTab(_) | Act::SpaceVeil(_) | Act::SpaceGlow(_) | Act::SpacePin(_) | Act::SpaceQuiet | Act::SpaceChain) => self.space_act(a, from, bar),
             a @ (Act::GlowGet | Act::GlowNo | Act::GlowFull) => self.glow_act(a),
             Act::LueurOpen => { self.close(); if let Some(e) = lueur::exe() { apps::run(&e.to_string_lossy(), false); } self.more.glow_at = Instant::now() + Duration::from_secs(3); }
             Act::TeamAdd(i) => { if let Some(t) = self.a.teams.take().and_then(|l| l.into_iter().nth(i)) { if !self.a.cfg.teams.iter().any(|x| x.id == t.id) { self.a.cfg.teams.push(t); } } self.a.team.clear(); self.a.focus = None; self.save(); self.foot_soon(60); }
@@ -579,7 +580,7 @@ impl Core {
             Act::TeamRemind(id, m) => { for t in self.a.cfg.teams.iter_mut().chain(self.a.foot.iter_mut().map(|f| &mut f.team)) { if t.id == id { t.remind = m; } } self.save(); }
             Act::Deck(id) => {
                 self.a.deck_error = None;
-                if let Some(b) = self.a.cfg.deck.iter().find(|b| b.id == id && !b.wins.is_empty()).cloned() { self.close(); self.space(&b); return; }
+                if let Some(b) = self.a.cfg.deck.iter().find(|b| b.id == id && b.space()).cloned() { self.close(); self.space(&b); return; }
                 // les touches et le texte vont à la fenêtre d'avant : le panneau se ferme d'abord
                 self.close();
                 self.more.run = Some(Run { id, step: 0, at: Instant::now() + Duration::from_millis(200) });
@@ -587,12 +588,12 @@ impl Core {
             Act::DeckNew => {
                 let id = format!("r{}", unix());
                 let n = self.a.cfg.deck.len();
-                self.a.cfg.deck.push(deck::Button { id: id.clone(), label: String::new(), icon: "eclair".into(), color: hex(FOLDERS[(n * 7) % FOLDERS.len()].0).to_hex(), steps: vec![deck::Step { kind: "app".into(), ..Default::default() }], wins: vec![] });
+                self.a.cfg.deck.push(deck::Button { mood: None, id: id.clone(), label: String::new(), icon: "eclair".into(), color: hex(FOLDERS[(n * 7) % FOLDERS.len()].0).to_hex(), steps: vec![deck::Step { kind: "app".into(), ..Default::default() }], wins: vec![] });
                 self.save();
                 self.open(Panel::DeckEdit(id), from, bar);
                 self.a.focus = Some(Field::DeckName);
             }
-            Act::DeckDel(id) => { self.a.cfg.deck.retain(|b| b.id != id); self.save(); self.open(Panel::Deck, from, bar); }
+            Act::DeckDel(id) => { if self.a.cfg.live.as_ref().is_some_and(|l| l.id == id) { self.space_quit(); } self.a.cfg.deck.retain(|b| b.id != id); self.save(); self.open(Panel::Deck, from, bar); }
             Act::DeckColor(id, c) => { if let Some(b) = self.button(&id) { b.color = c; } self.save(); }
             Act::DeckIcon(id, i) => { if let Some(b) = self.button(&id) { b.icon = crate::panels::DECK_ICONS[i].0.into(); } self.save(); }
             Act::DeckStep(i) => { self.a.step = i; if let Some(id) = self.editing() { self.load_button(&id); } }

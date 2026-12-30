@@ -104,7 +104,7 @@ pub fn demo(real: bool) -> App {
     a.notes = vec![nt("Courses de samedi", "Pain, lait, œufs, café", 0), nt("Choses à faire", "Rappeler le garage avant midi", 1), crate::sys::notes::Note { path: "C:\\x.png".into(), ..nt("Plan du salon", "Dessin", 2) }, nt("Idées de projets", "Une app qui range les photos par lieu", 9)];
     use crate::sys::discord::{Member, State as Voice, Status};
     a.voice = Voice { status: Status::Ready, user: "Ayman".into(), channel: Some(("Général".into(), "Les potes".into())), members: ["Ayman", "Léa", "Karim", "Tom"].iter().enumerate().map(|(i, n)| Member { id: i.to_string(), name: n.to_string(), me: i == 0, talks: i == 1, mute: i == 2, volume: 100. - 30. * (i == 3) as i32 as f32, ..Default::default() }).collect(), ..Default::default() };
-    let d = |id: &str, label: &str, icon: &str, color: &str, kind: &str, value: &str| deck::Button { id: id.into(), label: label.into(), icon: icon.into(), color: color.into(), steps: vec![deck::Step { kind: kind.into(), value: value.into(), wait: 0 }], wins: vec![] };
+    let d = |id: &str, label: &str, icon: &str, color: &str, kind: &str, value: &str| deck::Button { mood: None, id: id.into(), label: label.into(), icon: icon.into(), color: color.into(), steps: vec![deck::Step { kind: kind.into(), value: value.into(), wait: 0 }], wins: vec![] };
     a.cfg.deck = vec![d("a", "Mode Partage", "lib:bolt", "#ffcc00", "app", "C:\\x.vbs"), d("b", "Ménage", "lib:note", "#f2f0ea", "app", "C:\\x.vbs"), d("c", "Clip", "lib:dkRec", "#141414", "app", "C:\\x.vbs"), d("d", "Ranger", "lib:folder", "#30d158", "app", "C:\\x.vbs"), d("e", "Jeu Flash", "lib:dkPad", "#0a84ff", "url", "https://absoluflash.co"), d("f", "Muet", "micro", "#9b5de5", "keys", "Ctrl+Maj+Truc")];
     a.todos.push(Todo { id: 9, text: "Sortir les poubelles".into(), due: Some(a.now.day), min: None, done: true, rung: false, on: Some(a.now.day), prio: 0, every: String::new() });
     let px: Vec<u8> = (0..256 * 256).flat_map(|i| { let (x, y) = ((i % 256) as f32 / 256., (i / 256) as f32 / 256.); let (s, b, t) = (hsl(0.12, 0.9, 0.7), hsl(0.72 + y * 0.12, 0.6, 0.35 + y * 0.2), ((0.24 - (x - 0.5).hypot(y - 0.45)) * 256.).clamp(0., 1.)); let m = |s: f32, b: f32| ((b + (s - b) * t) * 255.) as u8; [m(s.2, b.2), m(s.1, b.1), m(s.0, b.0), 255] }).collect();
@@ -492,10 +492,23 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         {
             use crate::core::{places::Place, tidy::{Junk, State}};
             use crate::ui::icons as ic;
-            let w = |name: &str, x: i32, max: bool| Place { name: name.into(), screen: (x, 0), max, ..Default::default() };
-            a.cfg.deck.push(crate::core::deck::Button { id: "esp".into(), label: "Stream".into(), icon: "ecran".into(), color: "#9b5de5".into(), steps: vec![], wins: vec![w("OBS Studio", -1920, false), w("Google Chrome", 0, true), w("Discord", -1920, false)] });
+            let w = |name: &str, x: i32, max: bool| Place { name: name.into(), screen: (x, 0), size: (900, 700), max, ..Default::default() };
+            a.cfg.deck.push(crate::core::deck::Button { mood: None, id: "esp".into(), label: "Stream".into(), icon: "ecran".into(), color: "#9b5de5".into(), steps: vec![], wins: vec![w("OBS Studio", -1920, false), w("Google Chrome", 0, true), w("Discord", -1920, false)] });
+            {
+                let b = a.cfg.deck.last_mut().unwrap();
+                b.wins.insert(0, Place { name: "EA app".into(), low: true, ..Default::default() });
+                b.mood = Some(crate::core::deck::Mood { veil: 1, glow: "cine".into(), panels: ["sound", "media", "discord"].map(|t| (t.into(), 0, 0)).to_vec(), quiet: false, chain: true });
+            }
             a.deck_name.set("Stream");
-            s.panel(&format!("{mode}-espace"), &mut a, Panel::DeckEdit("esp".into()), None);
+            for (i, n) in ["espace", "espace-ambiance", "espace-allure"].iter().enumerate() { a.space_tab = i; s.panel(&format!("{mode}-{n}"), &mut a, Panel::DeckEdit("esp".into()), None); }
+            a.space_tab = 0;
+            a.cfg.live = Some(crate::core::deck::Live { id: "esp".into(), ..Default::default() });
+            a.deck_value.set("spo");
+            a.space_found = ["Spotify", "Sports Mod Tool", "Spout Viewer"].map(|n| (n.into(), String::new())).to_vec();
+            s.panel(&format!("{mode}-espace-ajout"), &mut a, Panel::DeckEdit("esp".into()), None);
+            s.panel(&format!("{mode}-raccourcis-espace"), &mut a, Panel::Deck, None);
+            (a.cfg.live, a.space_found) = (None, vec![]);
+            a.deck_value.clear();
             a.cfg.deck.pop();
             let j = |id: &str, name: &str, size: f64, open: bool| Junk { id: id.into(), name: name.into(), size, open };
             a.tidy = Some(State { found: [("captures", 34), ("images", 4), ("documents", 6), ("archives", 3), ("installeurs", 5), ("dossiers", 4)].map(|x| (x.0.into(), x.1)).to_vec(), junk: vec![j("temp", "Fichiers temporaires", 1.24e9, false), j("rapports", "Rapports d'erreur", 8.6e7, false), j("chrome", "Cache de Chrome", 9.1e8, true), j("discord", "Cache de Discord", 4.4e8, false), j("corbeille", "Corbeille", 3.2e9, false)], last: 27 });
