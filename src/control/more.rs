@@ -410,7 +410,7 @@ impl Core {
     }
 
     // ---------- raccourcis ----------
-    fn button(&mut self, id: &str) -> Option<&mut deck::Button> { self.a.cfg.deck.iter_mut().find(|b| b.id == id) }
+    pub(super) fn button(&mut self, id: &str) -> Option<&mut deck::Button> { self.a.cfg.deck.iter_mut().find(|b| b.id == id) }
     fn editing(&self) -> Option<String> { match self.pop.as_ref().map(|p| &p.p) { Some(Panel::DeckEdit(id)) => Some(id.clone()), _ => None } }
     fn load_button(&mut self, id: &str) {
         let i = self.a.step;
@@ -574,7 +574,7 @@ impl Core {
             a @ (Act::TidyAuto | Act::BigShow(_) | Act::BigAsk(_) | Act::BigBin(_)) => self.big_act(a),
             a @ (Act::SortOn(_) | Act::SortOpen(_) | Act::SortName(_) | Act::SortTick(_) | Act::SortTickAll(_) | Act::SortPick(_) | Act::SortTo(_) | Act::SortNew | Act::SortGo) => self.sort_act(a, from, bar),
             Act::ReadText => self.read_text(),
-            a @ (Act::SpaceNew | Act::SpaceAgain | Act::SpaceDel(_) | Act::SpaceUp(_) | Act::SpaceLow(_) | Act::SpaceAdd(_) | Act::SpaceTab(_) | Act::SpaceVeil(_) | Act::SpaceGlow(_) | Act::SpacePin(_) | Act::SpaceQuiet | Act::SpaceChain) => self.space_act(a, from, bar),
+            a @ (Act::SpaceNew | Act::SpaceFrom(_) | Act::SpaceAgain | Act::SpaceDel(_) | Act::SpaceUp(_) | Act::SpaceLow(_) | Act::SpaceAdd(_) | Act::SpaceTab(_) | Act::SpaceVeil(_) | Act::SpaceGlow(_) | Act::SpacePin(_) | Act::SpaceQuiet | Act::SpaceChain) => self.space_act(a, from, bar),
             a @ (Act::GlowGet | Act::GlowNo | Act::GlowFull) => self.glow_act(a),
             Act::LueurOpen => { self.close(); if let Some(e) = lueur::exe() { apps::run(&e.to_string_lossy(), false); } self.more.glow_at = Instant::now() + Duration::from_secs(3); }
             Act::TeamAdd(i) => { if let Some(t) = self.a.teams.take().and_then(|l| l.into_iter().nth(i)) { if !self.a.cfg.teams.iter().any(|x| x.id == t.id) { self.a.cfg.teams.push(t); } } self.a.team.clear(); self.a.focus = None; self.save(); self.foot_soon(60); }

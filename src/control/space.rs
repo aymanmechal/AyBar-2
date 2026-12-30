@@ -15,6 +15,15 @@ const MODES: [&str; 3] = ["ambilight", "static", "off"];
 const PROFILES: [&str; 3] = ["leger", "equilibre", "cine"];
 fn known(l: &[&'static str], s: &str) -> Option<&'static str> { l.iter().find(|x| **x == s).copied() }
 fn fits(p: &Place, w: &Win) -> bool { p.fits(&w.app, &w.title) || (p.title.is_empty() && !p.path.is_empty() && w.key == apps::key_of(&p.path)) }
+/// App ajoutée sans place : elle s'ouvre où elle veut.
+fn fresh(name: &str, path: &str) -> Place {
+    let k = apps::key_of(path);
+    // app du Store : son programme porte presque toujours le nom qui suit le « ! »
+    let app = match k.rsplit_once('!') { Some((_, n)) => format!("{n}.exe"), None => crate::core::places::file(&k) };
+    // lanceur : la fenêtre appartient à un autre programme
+    let app = if app == "ealauncher.exe" { "eadesktop.exe".into() } else { app };
+    Place { app, name: name.into(), path: path.into(), ..Default::default() }
+}
 fn after(s: u64) -> Instant { Instant::now() + Duration::from_secs(s) }
 
 impl Core {
@@ -36,10 +45,22 @@ impl Core {
             panels: self.a.cfg.stuck.iter().filter(|s| crate::panels::PINS.iter().any(|p| p.0 == s.0)).cloned().collect(), quiet: false, chain: true }
     }
     pub(super) fn space_act(&mut self, act: Act, from: i32, bar: usize) {
-        if act == Act::SpaceNew {
+        if matches!(act, Act::SpaceNew | Act::SpaceFrom(_)) {
             let (id, n) = (format!("r{}", unix()), self.a.cfg.deck.len());
-            let (wins, mood) = (self.windows_now(), Some(self.mood_now()));
-            self.a.cfg.deck.push(Button { id: id.clone(), label: "Mon espace".into(), icon: "ecran".into(), color: hex(FOLDERS[(n * 7) % FOLDERS.len()].0).to_hex(), steps: vec![], wins, mood });
+            let model = if let Act::SpaceFrom(i) = act { crate::core::deck::MODELS.get(i) } else { None };
+            let b = match model {
+                Some(m) => Button { label: m.name.into(), icon: m.icon.into(), color: m.color.into(), wins: m.found(&self.a.index).into_iter().map(|(n, p, low)| Place { low, ..fresh(n, p) }).collect(), ..Default::default() },
+                None => Button { label: "Mon espace".into(), icon: "ecran".into(), color: hex(FOLDERS[(n * 7) % FOLDERS.len()].0).to_hex(), wins: self.windows_now(), ..Default::default() },
+            };
+            self.a.cfg.deck.push(Button { id: id.clone(), mood: Some(model.map_or_else(|| self.mood_now(), |_| Mood { chain: true, ..Default::default() })), ..b });
+            // panneaux posés un par un, chacun à la suite du précédent
+            if let Some(m) = model.map(|m| m.mood()) {
+                for i in 0..m.panels.len() {
+                    let at = self.pin_at(&id);
+                    if let Some(x) = self.button(&id).and_then(|b| b.mood.as_mut()) { x.panels.push((m.panels[i].0.clone(), at.0, at.1)); }
+                }
+                if let Some(x) = self.button(&id).and_then(|b| b.mood.as_mut()) { *x = Mood { panels: std::mem::take(&mut x.panels), ..m }; }
+            }
             self.save();
             self.open(Panel::DeckEdit(id), from, bar);
             self.a.focus = Some(Field::DeckName);
@@ -61,10 +82,7 @@ impl Core {
             Act::SpaceAgain if !now.is_empty() => b.wins = now,
             Act::SpaceAdd(_) => {
                 let Some((name, path)) = found else { return };
-                let k = apps::key_of(&path);
-                // app du Store : son programme porte presque toujours le nom qui suit le « ! »
-                let app = match k.rsplit_once('!') { Some((_, n)) => format!("{n}.exe"), None => crate::core::places::file(&k) };
-                b.wins.push(Place { app, name, path, ..Default::default() });
+                b.wins.push(fresh(&name, &path));
                 self.a.deck_value.clear();
                 self.a.space_found.clear();
             }

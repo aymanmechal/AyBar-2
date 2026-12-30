@@ -203,7 +203,7 @@ pub fn deck(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let mut y = ui.head(c, "Raccourcis", "");
     ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::PLUS, "Nouveau raccourci", Act::DeckNew);
-    ui.icon_btn(r(c.right() - 66., c.y, 32., 32.), ic::LAYOUT, "Nouvel espace, avec tes fenêtres ouvertes", Act::SpaceNew);
+    ui.icon_btn(r(c.right() - 66., c.y, 32., 32.), ic::LAYOUT, "Nouvel espace", Act::Open(Panel::Spaces));
     let l = &a.cfg.deck;
     if l.is_empty() { ui.empty(r(c.x, y, c.w, 130.), ic::LIGHTNING, "Aucun raccourci", "Un bouton peut ouvrir une app, un lien, taper des touches…"); ui.button(r(c.cx() - 90., y + 134., 180., 36.), "Créer un raccourci", Some(ic::PLUS), Kind::Main, Act::DeckNew); return y + 170. + P; }
     let (w, h) = ((c.w - 2. * S2) / 3., 88.);

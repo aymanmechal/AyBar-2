@@ -1,11 +1,41 @@
 //! Réglage d'un espace : ses apps, l'ambiance autour, son allure.
 use super::*;
-use crate::core::deck::{Button, Mood};
+use crate::core::deck::{Button, Mood, MODELS};
 
 /// Panneaux qu'un espace peut épingler.
 pub const PINS: [(&str, &str); 8] = [("sound", "Son"), ("media", "Musique"), ("discord", "Discord"), ("twitch", "Twitch"), ("monitor", "PC"), ("notes", "Notes"), ("todos", "Tâches"), ("timer", "Minuteur")];
 const GLOWS: [(&str, &str); 4] = [("", "Inchangée"), ("cine", "Ciné"), ("equilibre", "Équilibrée"), ("off", "Éteinte")];
 
+/// Nouvel espace : un modèle déjà rempli avec les apps d'ici, ou les fenêtres du moment.
+pub fn models(ui: &mut Ui, a: &App, c: R) -> f32 {
+    const ROW: f32 = 56.;
+    let t = ui.t;
+    let y = ui.head(r(c.x + 38., c.y, c.w - 38., 0.), "Nouvel espace", "");
+    ui.icon_btn(r(c.x - 4., c.y, 32., 32.), ic::CARET_LEFT, "Retour", Act::Open(Panel::Deck));
+    let k = r(c.x, y, c.w, MODELS.len() as f32 * ROW);
+    ui.card(k);
+    for (i, m) in MODELS.iter().enumerate() {
+        let q = r(k.x, k.y + i as f32 * ROW, k.w, ROW);
+        if i > 0 { ui.filet(q.x + 60., q.y, q.w - 60. - S4); }
+        ui.row_bg(key("model", i), q.pad(2., 2.), false);
+        let (col, b) = (parse(m.color).unwrap_or(t.accent), r(q.x + 12., q.cy() - 18., 36., 36.));
+        ui.c.rect(b, R_CTL, col);
+        ui.c.glyph(super::more::deck_icon(m.icon), b.cx(), b.cy(), 20., super::more::on(col), Font::Fill);
+        let l = m.found(&a.index);
+        let n = l.len().min(3);
+        for (j, (name, path, _)) in l.iter().take(n).enumerate() {
+            let im = a.icon(path);
+            crate::bar::app_icon(ui.c, &t, im.as_deref(), name, r(q.right() - S3 - (n - j) as f32 * 24. + 4., q.cy() - 10., 20., 20.));
+        }
+        let w = q.w - 60. - S3 - n as f32 * 24.;
+        ui.text(m.name, r(q.x + 60., q.y + 10., w, 19.), Font::Strong, 14., t.ink);
+        ui.text(m.line, r(q.x + 60., q.y + 29., w, 17.), Font::Text, 12.5, t.muted);
+        ui.hit(q, Act::SpaceFrom(i));
+    }
+    let y = k.bottom() + S3;
+    ui.button(r(c.x, y, c.w, 38.), "Avec mes fenêtres ouvertes", Some(ic::APP_WINDOW), Kind::Soft, Act::SpaceNew);
+    y + 38. + P
+}
 pub fn edit(ui: &mut Ui, a: &App, c: R, b: &Button) -> f32 {
     let on = a.cfg.live.as_ref().is_some_and(|l| l.id == b.id);
     ui.segments(r(c.x, c.y, c.w, 36.), "space", &[("Apps", None), ("Ambiance", None), ("Allure", None)], a.space_tab, Act::SpaceTab);

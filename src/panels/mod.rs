@@ -80,6 +80,7 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Bug => play::bug(ui, a, c),
         Panel::Week => evening::week(ui, a, c),
         Panel::Deck => more::deck(ui, a, c),
+        Panel::Spaces => space::models(ui, a, c),
         Panel::DeckEdit(id) => more::deck_edit(ui, a, c, id),
         Panel::Settings => settings::settings(ui, a, c),
         Panel::Name(k, own) => settings::name(ui, a, c, k, own),

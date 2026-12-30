@@ -98,6 +98,7 @@ Un raccourci avec des apps (`wins`) et une ambiance (`mood`) au lieu d'étapes. 
 
 - **Apps** : déjà ouverte, remise en place ; fermée, lancée puis placée, ou réduite (`low`). Une app à réduire qui tourne déjà sans fenêtre est laissée tranquille. « L'une après l'autre » (`chain`) attend la fenêtre d'avant (25 s au plus), et l'accord demandé par Windows (3 min au plus). AyBar ne peut pas répondre à cette demande à la place de la personne.
 - **Ambiance** : autres écrans, Lueur, panneaux épinglés, notifications. L'état d'avant est gardé dans `live` ; un second clic, la fermeture d'AyBar ou un arrêt brutal le rendent. Les apps restent ouvertes.
+- **Modèles** (`MODELS` dans `src/core/deck.rs`) : six espaces tout prêts, remplis avec les apps installées sur ce PC. Une app absente est passée ; tout se change ensuite.
 - Programme dans un dossier à son numéro de version (EA, Discord) : `heal` retrouve le plus récent.
 
 ## Après une partie

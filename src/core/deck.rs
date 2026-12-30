@@ -19,6 +19,24 @@ pub struct Mood { /// Autres écrans : 0 inchangés, 1 sombres, 2 noirs.
     pub panels: Vec<(String, i32, i32)>, pub quiet: bool, /// Une app après l'autre : la fenêtre d'avant est là.
     pub chain: bool }
 impl Mood { pub fn changes(&self) -> bool { self.veil > 0 || self.quiet || !self.glow.is_empty() || !self.panels.is_empty() } }
+/// Modèle d'espace. `apps` : pour chaque ligne, la première installée est prise ; réduite ou non.
+pub struct Model { pub name: &'static str, pub line: &'static str, pub icon: &'static str, pub color: &'static str, veil: u8, glow: &'static str, panels: &'static [&'static str], quiet: bool, apps: &'static [(&'static [&'static str], bool)] }
+pub const MODELS: [Model; 6] = [
+    Model { name: "Jouer", line: "Musique et Discord sous la main", icon: "manette", color: "#3478f6", veil: 1, glow: "cine", panels: &["sound", "media", "discord"], quiet: false, apps: &[(&["Discord"], true), (&["Spotify", "Deezer", "Apple Music"], true)] },
+    Model { name: "Film ou série", line: "Le noir autour, aucune notification", icon: "film", color: "#d6455d", veil: 2, glow: "cine", panels: &[], quiet: true, apps: &[(&["Netflix", "Disney+", "Prime Video", "Crunchyroll", "Stremio", "Plex", "Emby", "VLC media player", "VLC"], false)] },
+    Model { name: "Entre amis", line: "Le vocal et les lives épinglés", icon: "micro", color: "#9b5de5", veil: 0, glow: "", panels: &["discord", "twitch", "sound"], quiet: false, apps: &[(&["Discord"], false)] },
+    Model { name: "Cours et devoirs", line: "Minuteur et tâches, sans être dérangé", icon: "note", color: "#2bb673", veil: 0, glow: "", panels: &["timer", "todos"], quiet: true, apps: &[(&["Word", "LibreOffice Writer"], false), (&["OneNote", "Notion"], false)] },
+    Model { name: "Créer", line: "Tes logiciels, la musique à côté", icon: "etoile", color: "#f5a524", veil: 0, glow: "", panels: &["media", "timer"], quiet: false, apps: &[(&["Canva"], false), (&["Adobe Photoshop", "Photoshop"], false), (&["Adobe Illustrator", "Illustrator"], false), (&["Figma"], false)] },
+    Model { name: "Faire un live", line: "OBS, le tchat et le son à portée", icon: "ecran", color: "#e4572e", veil: 0, glow: "", panels: &["twitch", "sound", "discord"], quiet: true, apps: &[(&["OBS Studio"], false), (&["Discord"], true)] },
+];
+impl Model {
+    /// Apps du modèle installées ici : nom, chemin, réduite. « Adobe Photoshop 2026 » compte pour « Adobe Photoshop ».
+    pub fn found<'a>(&self, index: &'a [(String, String)]) -> Vec<(&'a str, &'a str, bool)> {
+        let is = |n: &str, want: &str| n.eq_ignore_ascii_case(want) || n.get(..want.len()).is_some_and(|s| s.eq_ignore_ascii_case(want)) && n[want.len()..].strip_prefix(' ').is_some_and(|r| r.bytes().all(|b| b.is_ascii_digit()));
+        self.apps.iter().filter_map(|(l, low)| l.iter().find_map(|w| index.iter().find(|x| is(&x.0, w))).map(|x| (x.0.as_str(), x.1.as_str(), *low))).collect()
+    }
+    pub fn mood(&self) -> Mood { Mood { veil: self.veil, glow: self.glow.into(), panels: self.panels.iter().map(|p| (p.to_string(), 0, 0)).collect(), quiet: self.quiet, chain: true } }
+}
 /// Espace en cours, et de quoi rendre le PC comme il était.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -73,6 +91,13 @@ mod tests {
         assert_eq!(keys("F12"), Ok(vec![0x7b]));
         assert_eq!(keys("Ctrl+Truc"), Err("Truc".into()));
         assert!(keys("").is_err());
+    }
+    #[test]
+    fn modeles() {
+        let i: Vec<(String, String)> = ["Discord PTB", "Spotify", "Adobe Photoshop 2026", "WordPad", "Discord"].iter().map(|n| (n.to_string(), format!("c:\\{n}.exe"))).collect();
+        let l = |n: usize| MODELS[n].found(&i).iter().map(|x| x.0).collect::<Vec<_>>();
+        assert_eq!((l(0), l(3), l(4)), (vec!["Discord", "Spotify"], vec![], vec!["Adobe Photoshop 2026"]));
+        assert!(MODELS.iter().all(|m| m.panels.iter().all(|p| crate::app::panel_of(p).is_some())));
     }
     #[test]
     fn etapes() {

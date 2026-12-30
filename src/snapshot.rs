@@ -502,6 +502,7 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             a.deck_name.set("Stream");
             for (i, n) in ["espace", "espace-ambiance", "espace-allure"].iter().enumerate() { a.space_tab = i; s.panel(&format!("{mode}-{n}"), &mut a, Panel::DeckEdit("esp".into()), None); }
             a.space_tab = 0;
+            s.panel(&format!("{mode}-espace-modeles"), &mut a, Panel::Spaces, None);
             a.cfg.live = Some(crate::core::deck::Live { id: "esp".into(), ..Default::default() });
             a.deck_value.set("spo");
             a.space_found = ["Spotify", "Sports Mod Tool", "Spout Viewer"].map(|n| (n.into(), String::new())).to_vec();

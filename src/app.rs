@@ -10,7 +10,8 @@ use std::rc::Rc;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Panel { Start, Folder(String), Media, Timer, Todos, Agenda, System, Monitor, Ai, Clip, Lueur, Foot, Twitch, Series, /// Bilan de la semaine, mode soirée.
     Week, Evening, /// Vocal en tout petit, clips, jeux, rapport.
-    Voice, Obs, Games, Bug, Deck, DeckEdit(String), Calendars, Discord, /// Réglages de Discord.
+    Voice, Obs, Games, Bug, Deck, DeckEdit(String), /// Modèles d'espace.
+    Spaces, Calendars, Discord, /// Réglages de Discord.
     DiscordSet, Notes, Lighten, Tidy, Sort, Big, Shelf, /// Où s'ouvrent les apps.
     Places, /// Pense-bête : on écrit, rien à enregistrer.
     Postit, Sound, Net, Bluetooth, Chat, Screens, Time, Settings, News, Welcome, /// Renommer une app : clé et nom d'origine.
@@ -65,7 +66,8 @@ pub enum Act {
     BigShow(usize), BigAsk(usize), BigBin(usize), /// Lire un texte à l'écran.
     ReadText, ShareBar, /// Étagère : ouvrir, retirer, tout prendre, vider.
     ShelfItem(usize), ShelfDel(usize), ShelfAll, ShelfClear, /// Espace de travail : créer avec les fenêtres ouvertes, les reprendre, en retirer une.
-    SpaceNew, SpaceAgain, SpaceDel(usize), SpaceUp(usize), /// Réduite dès qu'elle est ouverte, ou à sa place.
+    SpaceNew, /// Créer à partir d'un modèle.
+    SpaceFrom(usize), SpaceAgain, SpaceDel(usize), SpaceUp(usize), /// Réduite dès qu'elle est ouverte, ou à sa place.
     SpaceLow(usize), SpaceAdd(usize), SpaceTab(usize), SpaceVeil(u8), SpaceGlow(&'static str), SpacePin(&'static str), SpaceQuiet, SpaceChain,
     Relay(bool), Side(String, usize), TileRow(usize), TileHead(usize), /// Jauge montrée ou non sur cette barre.
     Gauge(String),
