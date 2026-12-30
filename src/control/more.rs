@@ -343,7 +343,9 @@ impl Core {
         }
         if p != Panel::Notes { self.open(Panel::Notes, x, bar); }
         self.more.text = here.map(|h| h.0);
-        match self.more.art.clone().filter(|a| a.0 == day && a.1.is_file()) { Some((_, a)) => self.note(notes::Ask::Read(a)), None => self.new_art() }
+        // le dernier quitté d'un clic, sinon celui du jour déjà sur le disque
+        let first = self.a.cfg.draw_dir().join(format!("Dessin du {}.png", day.long()));
+        match self.more.art.clone().filter(|a| a.0 == day).map(|a| a.1).into_iter().chain([first]).find(|f| f.is_file()) { Some(f) => self.note(notes::Ask::Read(f)), None => self.new_art() }
     }
     fn new_art(&self) { self.note(notes::Ask::Draw(self.a.cfg.draw_dir(), format!("Dessin du {}", self.a.now.day.long()))); }
     // ---------- dessin ----------
