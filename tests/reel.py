@@ -339,6 +339,10 @@ subprocess.Popen([W + r'\regedit.exe']); reg_w = lambda: u.FindWindowW('RegEdit_
 move(*zone('Open(Folder', 'barre')); check('dossier survolé : aperçu de ses fenêtres', until(lambda: any(z[0] == 'bulle' and z[1].startswith('Window(') for z in zones()), 5)); shot('103-dossier-survol')
 click(zone('Open(Folder', 'barre')); in_reg = lambda: next(((int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('Run(') and 'regedit' in a.lower()), None); until(in_reg, 5); time.sleep(0.6); shot('104-dossier-ouvert')
 click(in_reg()); check('app déjà ouverte : le dossier la ramène', until(lambda: not u.IsIconic(reg_w()) and u.GetForegroundWindow() == reg_w(), 5)); subprocess.run(['taskkill', '/f', '/im', 'regedit.exe'], capture_output=True); move(600, 300); time.sleep(0.8)
+# clic molette dans un dossier : l'app s'ouvre, le dossier reste, et se ferme quand la souris le quitte
+def middle(p): move(*p); u.mouse_event(32, 0, 0, 0, 0); time.sleep(0.05); u.mouse_event(64, 0, 0, 0, 0); time.sleep(0.7)
+click(zone('Open(Folder', 'barre')); until(in_reg, 5); time.sleep(0.6); middle(in_reg()); check('molette : app ouverte, dossier resté', until(reg_w, 20) and time.sleep(2.5) is None and in_reg(), zones()[-5:]); shot('142-molette')
+middle(in_reg()); check('molette : une seconde fois, toujours là', in_reg()); move(300, 200); check('molette : il se ferme quand la souris le quitte', until(lambda: not panel(), 4)); subprocess.run(['taskkill', '/f', '/im', 'regedit.exe'], capture_output=True); move(600, 300); time.sleep(0.8)
 # apps : lancer, aperçu, réduire, remontrer
 app = lambda: zone('App("' + (W + r'\System32\charmap.exe').lower().replace('\\', '\\\\'), 'barre')
 def charmap():

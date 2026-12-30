@@ -5,11 +5,40 @@ use super::*;
 pub struct Stay { pid: u32, at: Instant, menus: Vec<RECT> }
 fn has(r: &RECT, (x, y): (i32, i32)) -> bool { x >= r.left && x < r.right && y >= r.top && y < r.bottom }
 fn mouse() -> (i32, i32) { let mut p = POINT::default(); unsafe { let _ = GetCursorPos(&mut p); } (p.x, p.y) }
+/// Ce qu'un clic molette ouvre sans fermer le panneau.
+fn opens(a: &Act, found: &[Found]) -> bool {
+    match a { Act::Run(_) | Act::RunArgs(..) | Act::OpenUrl(_) | Act::ShelfItem(_) => true, Act::Result(i) => matches!(found.get(*i), Some(Found::App { .. } | Found::File { .. })), _ => false }
+}
 impl Core {
+    /// Clic molette dans un panneau : ouvre, et le panneau reste pour en ouvrir d'autres. Il se ferme quand la souris le quitte.
+    pub(super) fn open_more(&mut self, act: Act, x: i32, bar: usize) {
+        if !opens(&act, &self.a.found) { return; }
+        self.linger = self.pop.as_ref().is_some_and(|p| !p.stuck);
+        // app déjà ouverte : sa fenêtre, comme au clic normal
+        if let Act::Run(p) = &act {
+            let l: Vec<isize> = self.a.wins_of(&apps::key_of(p)).iter().map(|w| w.hwnd).collect();
+            if !l.is_empty() { wins::show(self.a.recent.iter().rev().find(|h| l.contains(h)).copied().unwrap_or(l[0])); return; }
+        }
+        self.keep = true;
+        self.act(act, x, bar);
+        self.keep = false;
+    }
+    /// La souris quitte un panneau resté ouvert après un clic molette.
+    pub(super) fn left_open(&mut self, h: isize) {
+        let Some(p) = self.pop.as_ref().filter(|p| p.v.h.0 as isize == h && self.linger) else { return };
+        let mut r = RECT::default();
+        unsafe { let _ = GetWindowRect(p.v.h, &mut r); }
+        let m = (M * p.v.scale) as i32;
+        // une fenêtre qui s'ouvre peut faire croire à une sortie
+        if has(&RECT { left: r.left + m, top: r.top + m, right: r.right - m, bottom: r.bottom - m }, mouse()) { return; }
+        self.linger = false;
+        // il a encore le clavier : il se fermera comme les autres, au clic ailleurs
+        if wins::front() != h { self.close(); }
+    }
     /// Clic droit sur une icône cachée : son menu s'ouvre, et le panneau reste pour en fermer d'autres.
     pub(super) fn tray_menu(&mut self, k: &str) {
         self.stay = Some(Stay { pid: 0, at: Instant::now(), menus: vec![] });
-        let pid = crate::sys::tray::click(k, true);
+        let pid = crate::sys::tray::click(k, crate::sys::tray::Button::Right);
         match (pid, &mut self.stay) { (Some(p), Some(s)) => s.pid = p, _ => self.stay = None }
     }
     pub(super) fn stay_step(&mut self) {

@@ -40,7 +40,8 @@ pub struct Core {
     taskbar: Option<u32>, try_only: bool, files: Vec<Found>, quit: bool, more: more::More, desk: desk::Desk, /// Fenêtres à mettre en place, et quand ; raccourcis pris ; carte : zone, départ, place d'avant, taille ou déplacement.
     placing: Vec<(Instant, isize, crate::core::places::Place, bool)>, extra: tidy::Extra, fun: evening::Fun, play: play::Play, /// Panneau épinglé qu'on déplace : souris et place au départ.
     carry: Option<((i32, i32), (i32, i32))>, /// Menu d'une icône cachée : le panneau l'attend, ouvert.
-    stay: Option<stick::Stay>, hot: bool, map: Option<(R, (f32, f32), crate::core::places::Place, bool)>, every_at: Instant, every_once: bool, /// La version a tenu assez longtemps.
+    stay: Option<stick::Stay>, /// Clic molette : le panneau reste ouvert ; cette action ne le ferme pas.
+    linger: bool, keep: bool, hot: bool, map: Option<(R, (f32, f32), crate::core::places::Place, bool)>, every_at: Instant, every_once: bool, /// La version a tenu assez longtemps.
     settled: bool,
 }
 /// Réglages et panneaux qu'on trouve depuis Démarrer : nom, autres mots, où ça mène.
@@ -93,7 +94,7 @@ impl Core {
         a.rebuild();
         let now = Instant::now();
         let mut c = Core {
-            a, g: Gfx::new()?, bars: vec![], pop: None, parked: vec![], carry: None, stay: None, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
+            a, g: Gfx::new()?, bars: vec![], pop: None, parked: vec![], carry: None, stay: None, linger: false, keep: false, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
             edge: None, moved_at: now, hover: None, tip_out: None, press: None, press_y: 0., grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), placing: vec![], extra: Default::default(), fun: evening::Fun::new(), play: Default::default(), hot: false, map: None, every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false, settled: false,
         };
         if !todos_file().exists() { c.save(); }
@@ -364,7 +365,9 @@ impl Core {
                 // lecteur absent du mélangeur : le volume général
                 let v = v.unwrap_or_else(|| { let n = (a.audio.vol + d).clamp(0., 1.); a.audio.vol = n; let _ = self.work.ask.send(Ask::Volume(false, n)); n });
                 a.media_vol = (v, a.clock + 2.);
+                if d > 0. { a.media_cut = false; }
             }
+            Msg::MediaMuted(on) => match on { Some(on) => a.media_cut = on, None => { let on = !a.audio.mute; a.audio.mute = on; let _ = self.work.ask.send(Ask::Mute(false)); } },
             Msg::Light(s) => a.light = Some(s),
             Msg::Tidy(s, said) => self.tidied(s, said),
             Msg::Big(l) => a.big = Some(l),
@@ -393,7 +396,7 @@ impl Core {
             Msg::Index(l) => { a.index = l; a.rebuild(); }
             Msg::Audio(x) => { if !a.audio.name.is_empty() && a.audio.name == x.name && (a.audio.vol != x.vol || a.audio.mute != x.mute) { a.vol_until = a.clock + 2.2; self.next = self.next.min(Instant::now() + Duration::from_millis(5)); }
                 if self.grab.is_none() { a.audio = x; } }
-            Msg::Media(x) => if !matches!(self.grab, Some((Sl::Seek, _))) { a.media = x; },
+            Msg::Media(x) => if !matches!(self.grab, Some((Sl::Seek, _))) { if x.as_ref().map(|m| &m.app) != a.media.as_ref().map(|m| &m.app) { a.media_cut = false; } a.media = x; },
             Msg::Art(x) => { a.tint = x.as_ref().and_then(|x| crate::sys::wall::dominant(&x.2)); a.art = img(x); }
             Msg::Net(x) => a.net = x,
             Msg::Cpu(x) => { a.stats.cpu = x; let h = &mut a.stats.cpu_hist; h.push(x); if h.len() > 90 { h.remove(0); } return; }
@@ -492,11 +495,13 @@ impl Core {
             Ev::TaskbarShown => { if self.taskbar.is_some() { shell::hide_again(); } }
             Ev::Veil(h) => self.unveil(h),
             Ev::Work => {}
+            Ev::Blur(h) if self.linger && self.pop.as_ref().is_some_and(|p| !p.stuck && p.v.h.0 as isize == h) => {}
             Ev::Blur(h) if self.stay.is_some() && self.pop.as_ref().is_some_and(|p| p.v.h.0 as isize == h) => {}
             Ev::Blur(h) if self.pop.as_ref().is_some_and(|p| p.stuck && p.v.h.0 as isize == h) => self.park(),
             Ev::Blur(h) => { if self.pop.as_ref().is_some_and(|p| p.p != Panel::Welcome && p.v.h.0 as isize == h && p.since.elapsed() > Duration::from_millis(120)) { self.close(); } }
             Ev::Move(h, x, y) => self.moved(h, x, y),
             Ev::Leave(h) => {
+                self.left_open(h);
                 if let Some(v) = self.view(h) { v.mouse = None; v.dirty = true; }
                 self.left = Some(Instant::now());
                 // Windows le dit parfois à tort, quand sa barre passe un instant : la souris est toujours là
@@ -642,7 +647,9 @@ impl Core {
         match b {
             1 if matches!(act, Act::Tray(_)) => { if let Act::Tray(k) = act { self.tray_menu(&k); } }
             1 => { recents(&self.work); if let Some(m) = self.menu(&act, on) { self.open(Panel::Menu(m), sx, bar); } }
-            2 => match act { Act::Open(Panel::Sound) => self.act(Act::Mute, sx, bar), Act::Open(Panel::Discord) => self.act(Act::Solo, sx, bar), Act::App(k) => self.launch(&k), Act::Window(w) => wins::close(w), _ => {} },
+            2 => match act { Act::Open(Panel::Sound) => self.act(Act::Mute, sx, bar), Act::Open(Panel::Discord) => self.act(Act::Solo, sx, bar), Act::App(k) => self.launch(&k), Act::Window(w) => wins::close(w), Act::Tray(k) => { let _ = crate::sys::tray::click(&k, crate::sys::tray::Button::Middle); }
+                Act::Open(Panel::Media) | Act::Media(_) if on.is_some() => match &self.a.media { Some(m) => { let _ = self.work.ask.send(Ask::MediaMute(m.app.clone())); } None => self.act(Act::Mute, sx, bar) },
+                act if on.is_none() => self.open_more(act, sx, bar), _ => {} },
             _ => {
                 if press.is_none_or(|q| q.0 != h || q.1 != act) { return; }
                 if let Some(t) = tile_of(&act).filter(|_| on.is_some()) { self.a.cfg.used.insert(t.into(), crate::sys::ai::unix()); self.save(); }
@@ -752,6 +759,8 @@ impl Core {
         self.dirty();
     }
     pub fn close(&mut self) {
+        if self.keep { return; }
+        self.linger = false;
         self.stay = None;
         if self.hover.as_ref().is_some_and(|h| h.y.is_some()) { (self.tip, self.hover) = (None, None); }
         self.more_closed();
@@ -1282,7 +1291,7 @@ impl Core {
             Act::TaskView => { self.close(); shell::keys(&[VK_LWIN.0, VK_TAB.0]); }
             Act::Notifs => { self.close(); shell::keys(&[VK_LWIN.0, VK_N.0]); }
             Act::ThemeWin => { let d = !self.a.dark(); shell::set_dark(d); self.a.dark_win = d; if self.a.cfg.mode != "auto" { self.a.cfg.mode = "auto".into(); self.save(); } }
-            Act::Tray(k) => { self.close(); let _ = crate::sys::tray::click(&k, false); }
+            Act::Tray(k) => { self.close(); let _ = crate::sys::tray::click(&k, crate::sys::tray::Button::Left); }
             Act::Awake => { (self.a.awake, self.a.awake_until) = (!self.a.awake, 0); shell::awake(self.a.awake, self.more.stay); }
             Act::AwakeFor(m) => { (self.a.awake, self.a.awake_until) = (m > 0, if m == 0 || m == u32::MAX { 0 } else { crate::sys::ai::unix() + m as i64 * 60 }); shell::awake(self.a.awake, self.more.stay); self.close(); }
             Act::AwakeAsk => {

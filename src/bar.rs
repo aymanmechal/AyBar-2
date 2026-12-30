@@ -586,7 +586,7 @@ impl Bar<'_, '_> {
         };
         let mut btns = vec![(if m.playing { ic::PAUSE } else { ic::PLAY }, Act::Media(0), if m.playing { "Pause" } else { "Lecture" })];
         if m.next { btns.push((ic::SKIP_FORWARD, Act::Media(1), "Suivant")); }
-        self.strip("media", b, Strip { icon: ic::MUSIC_NOTE, title: m.title.clone(), sub: if a.clock < a.media_vol.1 { format!("Son {:.0} %", a.media_vol.0 * 100.) } else if m.artist.is_empty() { m.app.clone() } else { m.artist.clone() }, fill: if m.dur > 1. { m.pos / m.dur } else { 0. }, tint: a.tint, act: Act::Open(Panel::Media), btns, ..Default::default() });
+        self.strip("media", b, Strip { icon: ic::MUSIC_NOTE, title: m.title.clone(), sub: if a.media_cut { "Son coupé".into() } else if a.clock < a.media_vol.1 { format!("Son {:.0} %", a.media_vol.0 * 100.) } else if m.artist.is_empty() { m.app.clone() } else { m.artist.clone() }, fill: if m.dur > 1. { m.pos / m.dur } else { 0. }, tint: a.tint, act: Act::Open(Panel::Media), btns, ..Default::default() });
     }
     /// Au repos : une icône, ou l'heure du prochain réveil. En marche : le temps, et l'anneau qui se vide.
     fn timer(&mut self, b: R) {

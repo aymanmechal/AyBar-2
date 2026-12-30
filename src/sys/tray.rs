@@ -145,7 +145,9 @@ pub fn aside<T>(f: impl FnOnce() -> T) -> T {
     r
 }
 /// Clic sur une icône. Renvoie le programme qui va répondre.
-pub fn click(key: &str, right: bool) -> Option<u32> {
+#[derive(Clone, Copy, PartialEq)]
+pub enum Button { Left, Right, Middle }
+pub fn click(key: &str, b: Button) -> Option<u32> {
     let t = st().icons.iter().find(|i| i.key == key).cloned()?;
     let h = hw(t.hwnd);
     unsafe {
@@ -158,7 +160,7 @@ pub fn click(key: &str, right: bool) -> Option<u32> {
         let _ = SetForegroundWindow(h);
         let l = |a: u32, b: u32| ((b & 0xffff) << 16 | a & 0xffff) as i32 as isize;
         let send = |e: u32| { let _ = if t.ver >= 4 { PostMessageW(Some(h), t.cb, WPARAM(l(p.x as u32, p.y as u32) as usize), LPARAM(l(e, t.uid))) } else { PostMessageW(Some(h), t.cb, WPARAM(t.uid as usize), LPARAM(e as isize)) }; };
-        if right { send(WM_RBUTTONDOWN); send(WM_RBUTTONUP); if t.ver >= 4 { send(WM_CONTEXTMENU); } } else { send(WM_LBUTTONDOWN); send(WM_LBUTTONUP); if t.ver >= 4 { send(0x0400); } }
+        if b == Button::Middle { send(WM_MBUTTONDOWN); send(WM_MBUTTONUP); } else if b == Button::Right { send(WM_RBUTTONDOWN); send(WM_RBUTTONUP); if t.ver >= 4 { send(WM_CONTEXTMENU); } } else { send(WM_LBUTTONDOWN); send(WM_LBUTTONUP); if t.ver >= 4 { send(0x0400); } }
     }
     Some(t.pid)
 }
