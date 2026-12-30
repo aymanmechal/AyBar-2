@@ -155,7 +155,7 @@ pub fn folder(ui: &mut Ui, a: &App, c: R, id: &str) -> f32 {
         ui.head(r(c.x + 28., c.y, c.w - 100., 0.), &f.name, "");
         ui.icon_btn(r(c.right() - 68., c.y, 32., 32.), ic::PENCIL_SIMPLE, "Nom et couleur", Act::Rename(id.into()));
     }
-    ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::TRASH, "Défaire le dossier (ses apps retournent dans la barre)", Act::DeleteFolder(id.into()));
+    ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::TRASH, "Défaire le dossier (ses apps prennent sa place)", Act::DeleteFolder(id.into()));
     let mut y = c.y + 32. + S3;
     if f.apps.is_empty() { ui.empty(r(c.x, y, c.w, 120.), ic::FOLDER_OPEN, "Dossier vide", "Clic droit sur une app, puis « Ranger dans »"); y += 124.; }
     let w = c.w + 2. * P;
@@ -164,20 +164,25 @@ pub fn folder(ui: &mut Ui, a: &App, c: R, id: &str) -> f32 {
     for (i, p) in f.apps.iter().enumerate() {
         if lift.is_some_and(|l| l.from == i) { continue; }
         // les autres se poussent pour laisser la place
-        let at = lift.filter(|l| l.into.is_none()).map_or(i, |l| { let k = i - (i > l.from) as usize; if l.out || k < l.to { k } else { k + 1 } });
+        let at = lift.map_or(i, |l| { let k = i - (i > l.from) as usize; if l.out || k < l.to { k } else { k + 1 } });
         let twin = f.apps[..i].iter().filter(|q| name(q) == name(p)).count();
         let (b, k) = (cell_in(at, w), key(&format!("{id}/{}", name(p)), twin));
         let b = r(ui.spring(k, b.x, 26., 0.), ui.spring(k ^ 1, b.y, 26., 0.), b.w, b.h);
-        if lift.is_some_and(|l| l.into == Some(i)) { ui.c.stroke(b.pad(3., 0.), R_CTL, t.accent, 2.); }
+        if lift.is_some_and(|l| l.into == Some(i)) { ui.c.rect(b.pad(3., 0.), R_CTL, t.accent.a(0.22)); ui.c.stroke(b.pad(3., 0.), R_CTL, t.accent, 2.); }
         pin_cell(ui, a, b, p, key("fo", i));
     }
     if let Some((l, p)) = lift.and_then(|l| Some((l, f.apps.get(l.from)?))) {
         let twin = f.apps[..l.from].iter().filter(|q| name(q) == name(p)).count();
         let (b, k) = (cell_in(l.from, w), key(&format!("{id}/{}", name(p)), twin));
         let b = r(ui.spring(k, b.x + l.at.0 - l.start.0, 70., 0.), ui.spring(k ^ 1, b.y + l.at.1 - l.start.1, 70., 0.), b.w, b.h);
+        if l.want != l.to { ui.busy = true; }
+        // plus petite au-dessus d'une autre : on voit celle qui la reçoit
+        let z = ui.ease(k ^ 5, if l.into.is_some() { 1. } else { 0. });
+        let old = ui.c.zoom(1. - 0.3 * z, (b.cx(), b.cy()));
         ui.c.shadow(b.pad(6., 2.), R_CTL, t.shadow, 14., 4.);
         ui.c.rect(b.pad(6., 2.), R_CTL, t.surface);
         pin_cell(ui, a, b, p, key("fo", l.from));
+        ui.c.unshift(old);
     }
     y += f.apps.len().div_ceil(COLS) as f32 * CELL;
     if !a.editing { return y + P - 4.; }

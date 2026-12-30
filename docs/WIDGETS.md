@@ -33,6 +33,8 @@ Vue des tâches et Gestionnaire des tâches : clic droit sur la barre. Espace et
 
 Chaque écran peut avoir sa propre barre (Réglages → Tuiles). Celles d'AyBar 1 sont reprises.
 
+Glisser dans un dossier ouvert (`aim` dans `src/control/folder.rs`) : le milieu d'une case range (dans le sous-dossier, ou un nouveau dossier avec l'app), ses bords écartent les autres après un quart de seconde (`PUSH`). Lâcher suit toujours la souris, sans attendre.
+
 Supprimer une app, un dossier, une tâche, un réveil, un calendrier, une équipe ou un raccourci : la tuile Tâches propose d'annuler pendant 8 secondes. Elle montre aussi les avis et l'événement qui approche ; la tuile Minuteur montre ce qui sonne.
 
 Clic droit sur une app : fenêtre privée (navigateurs), fichiers récents, renommer. Ctrl+clic : fenêtre suivante. Maj+clic : nouvelle fenêtre.

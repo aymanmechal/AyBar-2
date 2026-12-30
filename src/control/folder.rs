@@ -1,6 +1,6 @@
 //! Panneau d'un dossier : déplacer une app à la souris, la ranger dans un sous-dossier, la sortir. Et Everything, gardé prêt pour la recherche.
 use super::*;
-use crate::app::Lift;
+use crate::app::{Lift, PUSH};
 use crate::panels::{cell_at, cell_in};
 use crate::sys::{everything, worker};
 
@@ -13,10 +13,10 @@ fn put(pins: &mut Vec<Pin>, l: &Lift) -> bool {
         return after(pins, &l.folder, p).is_none();
     }
     if let Some(i) = l.into {
+        if i == l.from || !matches!(f.apps.get(i), Some(Pin::Folder(_))) { return false; }
         let p = f.apps.remove(l.from);
-        if let Some(Pin::Folder(t)) = f.apps.get_mut(i - (i > l.from) as usize) { t.apps.push(p); return true; }
-        f.apps.insert(l.from, p);
-        return false;
+        if let Some(Pin::Folder(t)) = f.apps.get_mut(i - (i > l.from) as usize) { t.apps.push(p); }
+        return true;
     }
     if l.to == l.from { return false; }
     let p = f.apps.remove(l.from);
@@ -29,6 +29,40 @@ fn after(l: &mut Vec<Pin>, id: &str, mut p: Pin) -> Option<Pin> {
     for x in l { if let Pin::Folder(f) = x { p = after(&mut f.apps, id, p)?; } }
     Some(p)
 }
+/// Met l'app `key` dans ce nouveau dossier, qui prend sa place, où qu'elle soit. Faux : elle n'est pas épinglée.
+fn wrap(l: &mut [Pin], key: &str, new: &mut Option<Folder>) -> bool {
+    for x in l {
+        match x {
+            Pin::App(a) if apps::key_of(&a.path) == key => {
+                let Some(mut f) = new.take() else { return false };
+                f.apps.insert(0, x.clone());
+                *x = Pin::Folder(f);
+                return true;
+            }
+            Pin::Folder(f) => if wrap(&mut f.apps, key, new) { return true; }
+            _ => {}
+        }
+    }
+    false
+}
+/// Défait un dossier : son contenu prend sa place.
+fn unwrap(l: &mut Vec<Pin>, id: &str) -> bool {
+    if let Some(i) = l.iter().position(|x| matches!(x, Pin::Folder(f) if f.id == id)) {
+        if let Pin::Folder(f) = l.remove(i) { l.splice(i..i, f.apps); }
+        return true;
+    }
+    l.iter_mut().any(|x| if let Pin::Folder(f) = x { unwrap(&mut f.apps, id) } else { false })
+}
+/// Ce que vise la souris : l'app ou le dossier sous elle, ou la place libre voulue. Le milieu d'une case range, ses bords écartent.
+fn aim(l: &Lift, apps: &[Pin], p: (f32, f32), w: f32) -> (Option<usize>, usize) {
+    let Some(s) = cell_at(p, w, apps.len()).filter(|s| *s != l.to) else { return (None, l.to) };
+    let k = s - (s > l.to) as usize;
+    let i = k + (k >= l.from) as usize;
+    let b = cell_in(s, w);
+    if matches!(apps[l.from], Pin::App(_)) && b.pad(b.w * 0.18, b.h * 0.08).has(p) { return (Some(i), l.to); }
+    let past = p.0 > b.cx() || p.1 > b.bottom() + 4.;
+    (None, if past { s + (s < l.to) as usize } else { s - (s > l.to) as usize })
+}
 
 impl Core {
     /// Appui sur une case du dossier ouvert : elle suivra la souris si elle bouge.
@@ -40,7 +74,7 @@ impl Core {
         let (id, m) = (id.clone(), (m.0 - M, m.1 - M));
         let w = crate::panels::width(&Panel::Folder(id.clone()), &self.a);
         let n = config::find(&mut self.a.cfg.pins, &id).map_or(0, |f| f.apps.len());
-        if let Some(from) = cell_at(m, w, n) { self.a.lift = Some(Lift { folder: id, from, to: from, start: m, at: m, ..Default::default() }); }
+        if let Some(from) = cell_at(m, w, n) { self.a.lift = Some(Lift { folder: id, from, to: from, want: from, start: m, at: m, ..Default::default() }); }
     }
     pub(super) fn lifting(&mut self, p: (f32, f32)) {
         let Some(l) = &mut self.a.lift else { return };
@@ -52,14 +86,43 @@ impl Core {
         let Some(f) = config::find(&mut self.a.cfg.pins, &l.folder) else { return };
         let h = self.pop.as_ref().map_or(0., |q| q.height);
         l.out = p.0 < -24. || p.1 < -24. || p.0 > w + 24. || p.1 > h + 24.;
-        let i = cell_at(p, w, f.apps.len());
-        // au milieu d'un sous-dossier : dedans ; sinon les autres se poussent
-        l.into = i.filter(|i| *i != l.from && matches!(f.apps[*i], Pin::Folder(_)) && matches!(f.apps[l.from], Pin::App(_)) && { let b = cell_in(*i, w); b.pad(b.w * 0.22, b.h * 0.22).has(p) });
-        l.to = if l.out || l.into.is_some() { l.from } else { i.unwrap_or(l.to) };
+        let (into, want) = if l.out { (None, l.to) } else { aim(l, &f.apps, p, w) };
+        if want != l.want { l.since = self.a.clock; }
+        (l.into, l.want) = (into, want);
     }
+    /// La souris reste entre deux apps : elles s'écartent.
+    pub(super) fn part(&mut self) {
+        let t = self.a.clock;
+        if let Some(l) = self.a.lift.as_mut().filter(|l| l.want != l.to && t - l.since >= PUSH) { l.to = l.want; self.dirty(); }
+    }
+    /// Nouveau dossier à la place de l'app `path`, avec `with` en plus, prêt à être nommé.
+    pub(super) fn new_folder(&mut self, path: &str, with: Option<Pin>, x: i32, bar: usize) {
+        let id = format!("d{}", crate::sys::ai::unix());
+        let used = self.a.cfg.pins.iter().filter(|p| matches!(p, Pin::Folder(_))).count();
+        let color = hex(FOLDERS[(used * 7 + 7) % FOLDERS.len()].0).to_hex(); // une couleur différente à chaque nouveau dossier
+        let name = self.name_of(path);
+        let mut f = Some(Folder { id: id.clone(), name: "Dossier".into(), color, apps: with.into_iter().collect() });
+        if !wrap(&mut self.a.cfg.pins, &apps::key_of(path), &mut f) {
+            // ouverte sans être épinglée
+            if let Some(mut f) = f { f.apps.insert(0, Pin::App(PinApp { path: path.into(), name })); self.a.cfg.pins.push(Pin::Folder(f)); }
+        }
+        self.pins_changed();
+        self.act(Act::Rename(id), x, bar);
+    }
+    pub(super) fn drop_folder(&mut self, id: &str) { unwrap(&mut self.a.cfg.pins, id); self.pins_changed(); self.close(); }
     /// Vrai : c'était un déplacement, pas un clic.
     pub(super) fn landed(&mut self) -> bool {
-        let Some(l) = self.a.lift.take() else { return false };
+        let Some(mut l) = self.a.lift.take() else { return false };
+        l.to = l.want;
+        // une app posée sur une autre : un dossier avec les deux, au même endroit
+        let on = l.into.filter(|_| l.on).and_then(|i| match config::find(&mut self.a.cfg.pins, &l.folder)?.apps.get(i)? { Pin::App(a) => Some(a.path.clone()), _ => None });
+        if let Some(path) = on {
+            let Some(f) = config::find(&mut self.a.cfg.pins, &l.folder) else { return true };
+            let p = f.apps.remove(l.from);
+            let (x, bar) = self.pop.as_ref().map_or((0, 0), |p| (p.x, p.bar));
+            self.new_folder(&path, Some(p), x, bar);
+            return true;
+        }
         if l.on && put(&mut self.a.cfg.pins, &l) { self.pins_changed(); }
         l.on
     }
@@ -139,5 +202,27 @@ mod tests {
         let mut p = vec![folder("d", vec![folder("s", vec![app("z")])])];
         assert!(put(&mut p, &Lift { folder: "s".into(), out: true, ..Default::default() }));
         assert_eq!(show(&p), "d(s() z)");
+    }
+    #[test]
+    fn le_milieu_range_les_bords_ecartent() {
+        let l = [app("a"), app("b"), app("c"), app("d"), app("e")];
+        let w = 340.;
+        let at = |i: usize, x: f32| { let b = cell_in(i, w); (b.x + b.w * x, b.cy()) };
+        let go = |from, to, p| aim(&Lift { from, to, ..Default::default() }, &l, p, w);
+        // sur sa place libre, puis au milieu, à gauche et à droite de la voisine
+        assert_eq!((go(0, 0, at(0, 0.5)), go(0, 0, at(1, 0.5)), go(0, 0, at(1, 0.05)), go(0, 0, at(1, 0.95))), ((None, 0), (Some(1), 0), (None, 0), (None, 1)));
+        // en remontant, et une fois les autres écartées
+        assert_eq!((go(3, 3, at(1, 0.05)), go(3, 3, at(1, 0.95)), go(0, 2, at(1, 0.5)), go(0, 2, at(3, 0.5))), ((None, 1), (None, 2), (Some(2), 2), (Some(3), 2)));
+        // après la dernière
+        assert_eq!(go(0, 0, (300., 600.)), (None, 4));
+    }
+    #[test]
+    fn dossier_dans_un_dossier() {
+        let new = || Some(Folder { id: "n".into(), name: "n".into(), color: String::new(), apps: vec![app("c")] });
+        let mut p = vec![folder("d", vec![app("a"), app("b")])];
+        assert!(wrap(&mut p, &apps::key_of("a"), &mut new()) && !wrap(&mut p, "absente", &mut new()));
+        assert_eq!(show(&p), "d(n(a c) b)");
+        assert!(unwrap(&mut p, "n"));
+        assert_eq!(show(&p), "d(a c b)");
     }
 }

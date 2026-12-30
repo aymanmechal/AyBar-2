@@ -136,9 +136,10 @@ pub enum Dial { Minutes, Work, Rest, Long, Hour, Minute }
 /// Réveil en train d'être choisi ; `edit` : celui qu'on modifie.
 #[derive(Clone, Debug)]
 pub struct Form { pub min: u32, pub repeat: crate::core::alarm::Repeat, pub edit: Option<usize> }
-/// `out` : lâchée ici, elle quitte le dossier. `into` : elle va dans ce sous-dossier. `on` : la souris a vraiment bougé.
+/// `to` : la place libre. `want` : celle que la souris montre depuis `since`. `into` : posée sur cette app ou ce sous-dossier.
+/// `out` : lâchée ici, elle quitte le dossier. `on` : la souris a vraiment bougé.
 #[derive(Clone, Debug, Default)]
-pub struct Lift { pub folder: String, pub from: usize, pub to: usize, pub into: Option<usize>, pub out: bool, pub on: bool, pub start: (f32, f32), pub at: (f32, f32) }
+pub struct Lift { pub folder: String, pub from: usize, pub to: usize, pub want: usize, pub since: f32, pub into: Option<usize>, pub out: bool, pub on: bool, pub start: (f32, f32), pub at: (f32, f32) }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Win { pub hwnd: isize, pub key: String, pub exe: String, /// Nom du programme, même pour une app du Store.
     pub app: String, pub title: String, pub min: bool, pub screen: isize }
@@ -159,6 +160,8 @@ impl Todo {
 }
 /// Temps à rester sur une app pour en faire un dossier : passer dessus ne suffit pas.
 pub const DWELL: f32 = 0.35;
+/// Temps à rester entre deux apps d'un dossier pour qu'elles s'écartent.
+pub const PUSH: f32 = 0.25;
 /// Ce qu'il y avait avant la dernière suppression, le temps de changer d'avis.
 pub struct Removed { pub what: &'static str, pub until: f32, pub pins: Vec<Pin>, pub bars: (Vec<String>, Vec<String>, std::collections::BTreeMap<String, Vec<String>>), pub deck: Vec<crate::core::deck::Button>, pub teams: Vec<Team>, pub feeds: Vec<Feed>, pub todos: Vec<Todo>, pub alarms: Vec<crate::core::alarm::Alarm>, pub postit: String, /// Barre reçue de quelqu'un : tous les réglages d'avant.
     pub all: Option<Box<Config>> }

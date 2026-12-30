@@ -238,8 +238,10 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.bar(&format!("{mode}-barre-loupe"), &mut a, false, Some((330., 70.)));
         s.panel(&format!("{mode}-demarrer"), &mut a, Panel::Start, None);
         s.panel(&format!("{mode}-dossier"), &mut a, Panel::Folder(id.clone()), None);
-        a.lift = Some(Lift { folder: id.clone(), from: 0, to: 1, on: true, start: (50., 100.), at: (128., 112.), ..Default::default() });
+        a.lift = Some(Lift { folder: id.clone(), from: 0, to: 1, want: 1, on: true, start: (50., 100.), at: (128., 112.), ..Default::default() });
         s.panel(&format!("{mode}-dossier-deplace"), &mut a, Panel::Folder(id.clone()), None);
+        a.lift = Some(Lift { folder: id.clone(), from: 0, into: Some(2), on: true, start: (50., 100.), at: (218., 108.), ..Default::default() });
+        s.panel(&format!("{mode}-dossier-range"), &mut a, Panel::Folder(id.clone()), None);
         a.lift = None;
         (a.hue, a.editing, a.focus) = (Some(id.clone()), true, Some(Field::Name));
         a.rename.set("Jeux");

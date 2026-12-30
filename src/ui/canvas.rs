@@ -242,6 +242,8 @@ impl Canvas {
         self.set_base(old);
     }
     pub fn shift(&mut self, d: (f32, f32)) -> Matrix3x2 { let old = self.base; self.set_base(Matrix3x2 { M11: 1., M12: 0., M21: 0., M22: 1., M31: d.0, M32: d.1 } * old); old }
+    /// Agrandi de `k` autour de (cx, cy), jusqu'à `unshift`.
+    pub fn zoom(&mut self, k: f32, (cx, cy): (f32, f32)) -> Matrix3x2 { let old = self.base; self.set_base(Matrix3x2 { M11: k, M12: 0., M21: 0., M22: k, M31: cx - cx * k, M32: cy - cy * k } * old); old }
     pub fn unshift(&mut self, m: Matrix3x2) { self.set_base(m); }
     fn col(&self, c: C) -> &ID2D1SolidColorBrush { unsafe { self.brush.SetColor(&D2D1_COLOR_F { r: c.0, g: c.1, b: c.2, a: c.3 }); } &self.brush }
     fn rr(b: R, rad: f32) -> D2D1_ROUNDED_RECT { let k = rad.min(b.w / 2.).min(b.h / 2.).max(0.); D2D1_ROUNDED_RECT { rect: b.d2d(), radiusX: k, radiusY: k } }

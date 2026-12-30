@@ -2,7 +2,8 @@
 
 Mis à jour le 31 décembre 2026. Dernière version publiée : **2.0.0-alpha.32**. Moins de 80 lignes : retire ce qui est terminé.
 
-**En cours** : l'alpha.34 réunit les profils de barre (huit modèles), la photo Discord et tout l'alpha.33, jamais publiée : ses deux
+**En cours** : l'alpha.35 refait le glisser dans un dossier ouvert (poser une app sur une autre crée un sous-dossier). Avant elle,
+l'alpha.34 réunit les profils de barre (huit modèles), la photo Discord et tout l'alpha.33, jamais publiée : ses deux
 passages ont échoué sur des défauts des essais (clic avant l'affichage, annonce confondue), corrigés. Aucune vraie photo Discord vue
 encore. Coupure d'Internet jamais essayée en vrai, Ayman verra plus tard. Mentions d'un serveur Discord : format supposé. Ayman attend
 d'être sûr avant de proposer AyBar à ses amis. Signature : seul le Microsoft Store évite l'avertissement ; reporté.

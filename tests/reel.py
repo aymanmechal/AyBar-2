@@ -343,7 +343,11 @@ def drag(a, b):
 def drop(): u.mouse_event(4, 0, 0, 0, 0); time.sleep(0.9)
 click(zone('Open(Folder', 'barre')); check('dossier : pas de couleurs sans le stylo', zone('Run(', 'panneau') and not zone('Color(', 'panneau'))
 first, second = [(int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('Run(')][:2]; was = inside()
-drag(first, second); shot('78-deplace'); drop(); check('dossier : une app change de place', until(lambda: inside() == was[::-1]) and zone('Run(', 'panneau'), (was, inside())); shot('79-deplacee')
+# posée au milieu d'une autre : un dossier dans le dossier, qui se défait sur place ; au bord : elle change de place
+sub = lambda: [[y['name'] for y in x['apps']] for x in next(p for p in pins() if p.get('id') == 'outils')['apps'] if x.get('type') == 'folder']
+drag(second, first); shot('170-sous-dossier-pose'); drop(); check('dossier : une app posée sur une autre fait un sous-dossier', until(lambda: sub() == [was], 5) and len(inside()) == 1, pins()); shot('171-sous-dossier'); go('DeleteFolder("d'); check('sous-dossier défait sur place', until(lambda: inside() == was, 5), pins()); time.sleep(0.6)
+click(zone('Open(Folder', 'barre')); until(lambda: zone('Run(', 'panneau'), 5); time.sleep(0.6); first, second = [(int(x), int(y)) for n, a, x, y in zones() if n == 'panneau' and a.startswith('Run(')][:2]
+drag(first, (second[0] + (second[0] - first[0]) * 9 // 20, second[1])); shot('78-deplace'); drop(); check('dossier : une app change de place', until(lambda: inside() == was[::-1]) and zone('Run(', 'panneau'), (was, inside())); shot('79-deplacee')
 go('Rename("outils")'); check('dossier : couleurs avec le stylo', until(lambda: zone('Color(', 'panneau'))); time.sleep(0.4)
 click(zone('Color("outils", "#9b5de5")')); time.sleep(0.8); shot('12-couleur'); go('FolderDone'); check('dossier : stylo refermé', until(lambda: not zone('Color(', 'panneau')))
 spot = zone('Run(', 'panneau'); name = inside()[0]; drag(spot, (spot[0], spot[1] - 300)); drop(); check('dossier : une app sortie va dans la barre', until(lambda: name not in inside() and name in [p['name'] for p in pins()]), pins()); close(); time.sleep(0.6)

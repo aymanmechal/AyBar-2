@@ -276,6 +276,7 @@ impl Core {
         self.a.clock = self.t0.elapsed().as_secs_f32();
         let due = |t: &mut Option<Instant>| if t.is_some_and(|x| x <= now) { *t = None; true } else { false };
         while let Ok(m) = self.work.rx.try_recv() { self.msg(m); }
+        self.part();
         for p in self.a.want.take() { self.a.icons.insert(p.clone(), None); let _ = self.work.icons.send(Some(p)); }
         if due(&mut self.screens_at) {
             // Windows prévient aussi quand sa barre est rangée : le panneau ouvert reste si les écrans sont les mêmes
@@ -972,11 +973,8 @@ impl Core {
         }
         // deux apps ensemble : un nouveau dossier, prêt à être nommé
         if let (Some(path), Pin::App(_)) = (on.and_then(|k| self.a.slots.iter().find_map(|s| match s { Slot::App { key, path, .. } if *key == k => Some(path.clone()), _ => None })), &pin) {
-            let k = apps::key_of(&path);
             let (i, x) = self.bars.iter().position(|b| b.v.h.0 as isize == h).map(|i| (i, self.bars[i].screen.left + (p.0 * self.bars[i].v.scale) as i32)).unwrap_or_default();
-            self.act(Act::NewFolder(path), x, i);
-            if let Some(f) = self.a.cfg.pins.iter_mut().find_map(|q| match q { Pin::Folder(f) if App::keys_in(f).contains(&k) => Some(f), _ => None }) { f.apps.push(pin); }
-            self.pins_changed();
+            self.new_folder(&path, Some(pin), x, i);
             return;
         }
         // place : devant la première épingle dont le centre est à droite de la souris
@@ -1212,18 +1210,7 @@ impl Core {
                 self.pins_changed();
                 self.close();
             }
-            Act::NewFolder(path) => {
-                let name = self.name_of(&path);
-                let k = apps::key_of(&path);
-                let at = self.a.cfg.pins.iter().position(|p| matches!(p, Pin::App(a) if apps::key_of(&a.path) == k)).unwrap_or(self.a.cfg.pins.len());
-                let p = Core::take(&mut self.a.cfg.pins, &k).unwrap_or(Pin::App(PinApp { path, name }));
-                let id = format!("d{}", crate::sys::ai::unix());
-                let used = self.a.cfg.pins.iter().filter(|p| matches!(p, Pin::Folder(_))).count();
-                let color = hex(FOLDERS[(used * 7 + 7) % FOLDERS.len()].0).to_hex(); // une couleur différente à chaque nouveau dossier
-                self.a.cfg.pins.insert(at.min(self.a.cfg.pins.len()), Pin::Folder(Folder { id: id.clone(), name: "Dossier".into(), color, apps: vec![p] }));
-                self.pins_changed();
-                self.act(Act::Rename(id), x, bar);
-            }
+            Act::NewFolder(path) => self.new_folder(&path, None, x, bar),
             Act::Rename(id) => {
                 let n = self.a.cfg.folder(&id).map(|f| f.name.clone()).unwrap_or_default();
                 if self.pop.as_ref().is_none_or(|p| p.p != Panel::Folder(id.clone())) { let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x); self.open(Panel::Folder(id), from, bar); }
@@ -1245,12 +1232,7 @@ impl Core {
             Act::NameReset => { if let Some(Pop { p: Panel::Name(k, _), .. }) = &self.pop { self.a.cfg.names.remove(k); } self.pins_changed(); self.close(); }
             Act::Color(id, c) => { if let Some(f) = self.a.cfg.folder(&id) { f.color = c; } self.a.hue = None; self.pins_changed(); }
             Act::Hue(id) => { self.a.hue = if self.a.hue.is_some() { None } else { Some(id) }; }
-            Act::DeleteFolder(id) => {
-                if let Some(i) = self.a.cfg.pins.iter().position(|p| matches!(p, Pin::Folder(f) if f.id == id)) { if let Pin::Folder(f) = self.a.cfg.pins.remove(i) { for (n, p) in f.apps.into_iter().enumerate() { self.a.cfg.pins.insert(i + n, p); } } }
-                else if let Some(Pin::Folder(f)) = Core::take(&mut self.a.cfg.pins, &id) { self.a.cfg.pins.extend(f.apps); }
-                self.pins_changed();
-                self.close();
-            }
+            Act::DeleteFolder(id) => self.drop_folder(&id),
             Act::CloseApp(k) => { for w in self.a.wins_of(&k) { wins::close(w.hwnd); } self.close(); }
             Act::KillApp(k) => { for w in self.a.wins_of(&k) { wins::kill(wins::pid(w.hwnd)); } self.close(); }
             Act::ArrangeAsk => {
