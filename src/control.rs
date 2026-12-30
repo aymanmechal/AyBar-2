@@ -662,6 +662,9 @@ impl Core {
                     let c = self.bars[i].v.at(self.bars[i].v.mouse.unwrap_or_default()).map(|h| h.r.cx()).unwrap_or(0.);
                     let cx = self.bars[i].screen.left + (c * self.bars[i].v.scale) as i32;
                     self.open(p.clone(), cx, i);
+                    // rien ne glisse sous la souris juste après : un second clic au même endroit referme
+                    self.a.still = Some(self.a.banner());
+                    self.moved_at = Instant::now() + Duration::from_millis(2500);
                     return;
                 }
                 // app d'un dossier déjà ouverte : sa fenêtre, comme depuis la barre ; Maj en ouvre une nouvelle

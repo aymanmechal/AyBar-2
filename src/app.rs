@@ -86,7 +86,8 @@ pub enum Act {
     Lueur(Cmd), LueurOpen,
     Device(String), Veil(isize, u8), VeilAll, Lang, Boost,
     NoteOpen(PathBuf), NoteNew, PostitKeep, PostitClear, NoteBack, NoteDel(PathBuf), /// Choisir le dossier des notes, ou des dessins (`true`).
-    NoteDir(bool), NoteClear, NoteDraw, Canvas, Tool(Tool), Ink(u32), PenSize(usize), Undo(bool), Wipe,
+    NoteDir(bool), NoteClear, NoteDraw, /// Du texte au dessin, et retour.
+    NoteSwap, Canvas, Tool(Tool), Ink(u32), PenSize(usize), Undo(bool), Wipe,
     Voice(Voice), DiscordLogin, DiscordShow, /// Relier avec l'app d'AyBar ; montrer la voie manuelle, ou revenir.
     DiscordJoin, DiscordOwn(bool), /// Conversation dépliée ; ouverte dans Discord.
     DcOpen(String), DcShow(String), /// Twitch : relier, délier, copier le code et ouvrir la page, prévenir au début de cette chaîne.

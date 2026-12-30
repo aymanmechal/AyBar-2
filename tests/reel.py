@@ -76,7 +76,7 @@ def panel(): return any(z[0] == 'panneau' for z in zones())
 def close(): key(27); time.sleep(0.6); (key(27), time.sleep(0.6)) if panel() else None
 
 # faux Discord : même tube, même protocole, un salon avec deux personnes
-heard, salon, notifs, evts = [], [], [], []  # `salon` : qui y est quand on n'y est pas
+heard, salon, notifs, evts, served = [], [], [], [], []  # `salon` : qui y est quand on n'y est pas
 def discord(ready=None):
     k = ctypes.WinDLL('kernel32', use_last_error=True); k.CreateNamedPipeW.restype = wintypes.HANDLE
     h = wintypes.HANDLE(k.CreateNamedPipeW(r'\\.\pipe\discord-ipc-0', 3, 0, 255, 65536, 65536, 0, None))
@@ -98,7 +98,11 @@ def discord(ready=None):
     try:
         while True:
             op, n = struct.unpack('<II', read(8)); v = json.loads(read(n))
-            if op == 0: send({'cmd': 'DISPATCH', 'evt': 'READY', 'data': {}}); continue
+            if op == 0:
+                # comme le vrai : la troisième connexion en trente secondes attend
+                if len(served) > 1: time.sleep(max(0, served[-2] + 30 - time.time()))
+                served.append(time.time())
+                send({'cmd': 'DISPATCH', 'evt': 'READY', 'data': {}}); continue
             c, a = v['cmd'], v.get('args', {}); heard.append((c, a)); evts.append(v.get('evt'))
             if c == 'SET_VOICE_SETTINGS': vs.update(a)
             # comme le vrai : une autorisation ne se demande que sur une connexion neuve
@@ -252,13 +256,20 @@ go('Focus(NoteTitle)'); key(17, 65); text('courses'); key(13); time.sleep(0.8); 
 check('note renommée', (NOTES / 'courses.md').exists() and not n.exists(), list(NOTES.iterdir()))
 # dessin : un trait à la souris, enregistré tout seul, puis annulé
 from PIL import Image
-click(zone('Open(Postit)', 'barre')); time.sleep(0.6); go('NoteDraw'); time.sleep(0.8)
+click(zone('Open(Postit)', 'barre')); time.sleep(0.6); go('NoteSwap'); time.sleep(0.8)
 x, y = zone('Canvas', 'panneau'); move(x - 60, y); u.mouse_event(2, 0, 0, 0, 0)
 for i in range(-60, 61, 12): move(x + i, y)
 u.mouse_event(4, 0, 0, 0, 0); time.sleep(1.4); shot('43-dessin')
 png = next(iter(NOTES.glob('Dessin du*.png')), None); mid = lambda: Image.open(png).convert('RGB').getpixel((372, 260))
 check('dessin enregistré tout seul', png and mid() == (20, 20, 20), png and mid())
 key(17, 90); time.sleep(1.2); check('Ctrl+Z efface le trait', png and mid() == (255, 255, 255), png and mid()); close()
+# du texte au dessin et retour, sans rien perdre : le trait part juste avant la bascule
+was = pb(); click(zone('Open(Postit)', 'barre')); text('idee'); go('NoteSwap'); check('bascule : du texte au dessin du jour', until(lambda: zone('Canvas', 'panneau'), 5)); time.sleep(0.6)
+x, y = zone('Canvas', 'panneau'); move(x - 60, y); u.mouse_event(2, 0, 0, 0, 0)
+for i in range(-60, 61, 12): move(x + i, y)
+u.mouse_event(4, 0, 0, 0, 0); click(zone('NoteSwap', 'panneau')); check('bascule : retour au texte', until(lambda: zone('Focus(Postit)', 'panneau'), 6)); time.sleep(0.4); text(' suite'); shot('144-bascule')
+check('bascule : texte gardé', until(lambda: pb() == was + 'idee suite', 5), pb()); check('bascule : trait gardé, un seul dessin', until(lambda: mid() == (20, 20, 20), 5) and len(list(NOTES.glob('Dessin du*.png'))) == 1, (mid(), list(NOTES.iterdir())))
+go('NoteSwap'); check('bascule : le même dessin revient', until(lambda: zone('Canvas', 'panneau'), 5)); go('NoteSwap'); go('PostitClear'); close()
 # le réveil ajouté plus haut a sonné : on l'arrête
 check('le réveil sonne', until(lambda: zone('RingStop', 'barre'), 80)); shot('50-sonne'); click(zone('RingStop', 'barre')); time.sleep(0.5)
 if not zone('RingStop', 'barre'): print('un rappel sonnait avant le réveil'); until(lambda: zone('RingStop', 'barre'), 80); click(zone('RingStop', 'barre')); time.sleep(0.5)
@@ -518,7 +529,7 @@ def drag(a, b):
 go('Open(Shelf)', 'barre'); check('étagère : reprise', zone('ShelfItem(1)', 'panneau')); shot('111-etagere')
 drag(zone('ShelfItem(0)', 'panneau'), zone('Open(Shelf)', 'barre')); check('étagère : lâché sur la barre', until(lambda: conf()['shelf'] == shelf[::-1], 5), conf()['shelf']); close()
 subprocess.Popen(['explorer.exe', str(SH / 'arrivee')]); dest = until(lambda: next((h for h in tops() if title(h).startswith('arrivee')), 0), 15); time.sleep(2)
-u.ShowWindow(dest, 9); u.SetWindowPos(dest, 0, 80, 60, 900, 600, 4); time.sleep(1); go('Open(Shelf)', 'barre'); drag(until(lambda: zone('ShelfItem(1)', 'panneau')), (700, 400))
+u.ShowWindow(dest, 9); u.SetWindowPos(dest, 0, 80, 60, 900, 600, 4); time.sleep(1); at_ = zone('Open(Shelf)', 'barre'); go('Open(Shelf)', 'barre'); check('un clic sur une tuile ne la fait pas glisser', zone('Open(Shelf)', 'barre') == at_, (at_, zone('Open(Shelf)', 'barre'))); drag(until(lambda: zone('ShelfItem(1)', 'panneau')), (700, 400))
 check('étagère : copié ailleurs, original gardé', until(lambda: (SH / 'arrivee' / 'affiche.txt').exists(), 8) and Path(shelf[0]).exists(), list((SH / 'arrivee').iterdir())); shot('112-etagere-lache'); close()
 u.PostMessageW(dest, 16, 0, 0); time.sleep(0.6); go('Open(Shelf)', 'barre'); go('ShelfClear'); check('étagère vidée, fichiers intacts', until(lambda: not conf()['shelf'] and not zone('Open(Shelf)', 'barre')) and all(Path(f).exists() for f in shelf))
 # « ça bug » : le rapport arrive dans le presse-papiers, sans le nom de la personne

@@ -261,7 +261,7 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
             let (icon, title, sub) = match v.status {
                 Status::Ready => (ic::HEADPHONES, "Pas dans un salon vocal".to_string(), format!("Relié au compte de {}", v.user)),
                 Status::Authorizing => (ic::CURSOR_CLICK, "Clique sur « Autoriser »".into(), "La demande est affichée dans Discord".into()),
-                Status::Connecting => (ic::DISCORD_LOGO, "Connexion à Discord…".into(), String::new()),
+                Status::Connecting => (ic::DISCORD_LOGO, "Connexion à Discord…".into(), "Trente secondes au plus".into()),
                 Status::Error => (ic::WARNING, "Discord n'est pas relié".into(), String::new()),
                 _ => (ic::DISCORD_LOGO, "Discord est fermé".into(), "Le vocal revient tout seul à son ouverture".into()),
             };

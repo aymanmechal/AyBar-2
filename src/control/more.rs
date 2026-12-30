@@ -8,7 +8,8 @@ use crate::sys::{ai::unix, cal, discord, lueur, notes};
 pub struct Run { id: String, step: usize, at: Instant }
 pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: Instant, twitch_at: Instant, /// Prochain enregistrement de la note ; `busy` : un enregistrement est en cours.
     note_at: Option<Instant>, /// Prochain enregistrement du pense-bête.
-    postit_at: Option<Instant>, busy: bool, told: Vec<String>, /// Aube : ce que Lueur montre, et jusqu'à quand la garder après l'arrêt (secondes Unix).
+    postit_at: Option<Instant>, busy: bool, /// Dessin du jour et note quittés d'un clic, pour y revenir ; bascule qui attend la fin de l'enregistrement.
+    art: Option<(crate::core::time::Day, std::path::PathBuf)>, text: Option<std::path::PathBuf>, swap: bool, told: Vec<String>, /// Aube : ce que Lueur montre, et jusqu'à quand la garder après l'arrêt (secondes Unix).
     dawn: Option<(u32, f32)>, hold: i64, /// Réveil qui sonne, et rappel « dans 5 min ».
     awake: Option<Alarm>, later: Option<(String, Instant)>, /// Limites d'IA déjà signalées : compte, limite, heure de remise à zéro.
     warned: Vec<(String, String, i64)>, /// Sessions relancées : compte et heure.
@@ -18,7 +19,7 @@ pub(super) fn speeds_file() -> std::path::PathBuf { config::dir().join("debits.j
 pub(super) fn postit_file() -> std::path::PathBuf { config::dir().join("pense-bete.json") }
 pub(super) fn alarms_file() -> std::path::PathBuf { config::dir().join("reveils.json") }
 fn shot(p: &Paint) -> Rc<Img> { Img::new(p.w as u32, p.h as u32, p.bgra()) }
-impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), twitch_at: Instant::now(), note_at: None, postit_at: None, busy: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![], woke: vec![], stay: false, waker: None, ears: Default::default(), listen: None } } }
+impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), twitch_at: Instant::now(), note_at: None, postit_at: None, busy: false, art: None, text: None, swap: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![], woke: vec![], stay: false, waker: None, ears: Default::default(), listen: None } } }
 
 impl Core {
     fn has(&self, t: &str) -> bool { self.a.cfg.uses(t) }
@@ -300,6 +301,7 @@ impl Core {
                 self.more.busy = false;
                 if let Some(n) = a.note.as_mut().filter(|n| n.path == was) { if o.path != was { a.note_title.set(&o.path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()); } (n.path, n.at) = (o.path, o.at); }
                 a.note_error.clear();
+                if std::mem::take(&mut self.more.swap) { self.swap(); }
             }
             notes::Out::Clear(p, was, r) => {
                 a.note_busy = false;
@@ -324,9 +326,26 @@ impl Core {
                 // les dessins suivaient les notes : ils restent où ils sont
                 if art { a.cfg.drawings = Some(d); } else { a.cfg.drawings = Some(a.cfg.draw_dir()); a.cfg.notes = Some(d); }
                 a.note = None; self.save(); self.note(self.all_notes()); }
-            notes::Out::Error(e) => { self.more.busy = false; if a.note.as_ref().is_some_and(|n| !n.path.exists()) && !a.note_dirty { a.note = None; let _ = self.work.notes.send(notes::Ask::List(a.cfg.notes_dir(), a.cfg.draw_dir())); } self.a.note_error = e; }
+            notes::Out::Error(e) => { (self.more.busy, self.more.swap) = (false, false); if a.note.as_ref().is_some_and(|n| !n.path.exists()) && !a.note_dirty { a.note = None; let _ = self.work.notes.send(notes::Ask::List(a.cfg.notes_dir(), a.cfg.draw_dir())); } self.a.note_error = e; }
         }
     }
+    /// Du pense-bête ou d'une note au dessin du jour, et retour là où on écrivait. Rien n'est perdu en route.
+    fn swap(&mut self) {
+        let Some((p, x, bar)) = self.pop.as_ref().filter(|p| !p.closing).map(|p| (p.p.clone(), p.x, p.bar)) else { return };
+        if self.more.busy { self.more.swap = true; return; }
+        let here = self.a.note.as_ref().filter(|_| p == Panel::Notes).map(|n| (n.path.clone(), n.art.is_some()));
+        self.flush_note();
+        let day = self.a.now.day;
+        if let Some((art, true)) = here {
+            self.more.art = Some((day, art));
+            match self.more.text.clone().filter(|t| t.is_file()) { Some(t) => self.note(notes::Ask::Read(t)), None => { (self.a.note, self.a.paint, self.a.paint_img) = (None, None, None); self.open(Panel::Postit, x, bar); } }
+            return;
+        }
+        if p != Panel::Notes { self.open(Panel::Notes, x, bar); }
+        self.more.text = here.map(|h| h.0);
+        match self.more.art.clone().filter(|a| a.0 == day && a.1.is_file()) { Some((_, a)) => self.note(notes::Ask::Read(a)), None => self.new_art() }
+    }
+    fn new_art(&self) { self.note(notes::Ask::Draw(self.a.cfg.draw_dir(), format!("Dessin du {}", self.a.now.day.long()))); }
     // ---------- dessin ----------
     fn painted(&mut self) { self.a.paint_img = self.a.paint.as_ref().map(shot); self.note_typed(); self.dirty(); }
     /// Une couleur choisie quitte la gomme et la pipette.
@@ -426,7 +445,8 @@ impl Core {
     pub(super) fn more(&mut self, act: Act, x: i32, bar: usize) {
         let from = self.pop.as_ref().map(|p| p.x).unwrap_or(x);
         match act {
-            Act::NoteOpen(p) => self.note(notes::Ask::Read(p)),
+            Act::NoteOpen(p) => { self.more.text = None; self.note(notes::Ask::Read(p)); }
+            Act::NoteSwap => self.swap(),
             Act::NoteNew => self.note(notes::Ask::New(self.a.cfg.notes_dir())),
             Act::NoteBack => self.all_my_notes(),
             Act::NoticeOff => self.a.notice = None,
@@ -472,7 +492,8 @@ impl Core {
             Act::NoteClear => { if let Some(n) = self.a.note.as_ref().filter(|_| !self.a.note_busy && !self.a.note_text.text.trim().is_empty()) { let a = notes::Ask::Clear(n.path.clone(), self.a.note_text.text.clone(), self.main_account()); self.a.note_error.clear(); self.a.note_busy = true; self.flush_note(); self.note(a); } }
             Act::NoteDraw => {
                 if self.pop.as_ref().is_some_and(|p| p.p != Panel::Notes) { self.open(Panel::Notes, from, bar); }
-                let n = format!("Dessin du {}", self.a.now.day.long()); self.note(notes::Ask::Draw(self.a.cfg.draw_dir(), n)); }
+                self.more.text = None;
+                self.new_art(); }
             Act::Tool(t) => self.a.pen.tool = t,
             Act::Ink(c) => self.ink(c),
             Act::PenSize(i) => self.a.pen.size = i,

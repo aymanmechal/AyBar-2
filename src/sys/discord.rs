@@ -71,9 +71,10 @@ impl Rpc {
         let f = (0..10).find_map(|i| File::options().read(true).write(true).open(format!(r"\\.\pipe\discord-ipc-{i}")).ok()).ok_or(Fail::Gone)?;
         let mut r = Rpc { f, buf: vec![], n: 0, events: vec![] };
         r.send(0, &json!({ "v": 1, "client_id": id }))?;
-        r.wait(10, |r| r.events.iter().position(|e| e.0 == "READY").map(|i| { r.events.remove(i); }))?;
         Ok(r)
     }
+    /// Discord fait attendre la troisième connexion en trente secondes : couper avant ne ferait que rallonger l'attente.
+    fn ready(&mut self) -> Result<(), Fail> { self.wait(45, |r| r.events.iter().position(|e| e.0 == "READY").map(|i| { r.events.remove(i); })) }
     fn send(&mut self, op: u32, v: &Value) -> Result<(), Fail> { self.f.write_all(&frame(op, v)).map_err(|_| Fail::Gone) }
     fn poll(&mut self) -> Result<Option<Value>, Fail> {
         let mut n = 0;
@@ -94,7 +95,7 @@ impl Rpc {
         loop {
             self.poll()?;
             if let Some(t) = done(self) { return Ok(t); }
-            if Instant::now() > end { return Err(Fail::Code(0, "pas de réponse".into())); }
+            if Instant::now() > end { return Err(mute("READY")); }
             std::thread::sleep(Duration::from_millis(15));
         }
     }
@@ -112,9 +113,13 @@ impl Rpc {
                 None => std::thread::sleep(Duration::from_millis(15)),
             }
         }
-        Err(Fail::Code(0, "pas de réponse".into()))
+        Err(mute(cmd))
     }
 }
+/// Discord ne répond plus : comme s'il était fermé, AyBar se reconnecte tout seul.
+fn mute(cmd: &str) -> Fail { super::log(&format!("Discord : pas de réponse à {cmd}")); Fail::Gone }
+/// Un refus laisse essayer autrement ; un silence, non.
+fn heard(r: Result<Value, Fail>) -> Result<Option<Value>, Fail> { match r { Ok(v) => Ok(Some(v)), Err(Fail::Gone) => Err(Fail::Gone), Err(_) => Ok(None) } }
 
 const CHANNEL: [&str; 5] = ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP"];
 const NO_ACCESS: &str = "Discord doit être connecté avec le compte qui a créé l'app.";
@@ -169,24 +174,33 @@ impl Link {
         let mut r = Rpc::open(&c.id)?;
         self.s.status = Status::Connecting;
         show(&self.s);
+        r.ready()?;
         let mut auth = None;
-        if c.expires > super::ai::unix() + 60 { auth = r.ask("AUTHENTICATE", json!({ "access_token": c.access }), None).ok(); }
+        if c.expires > super::ai::unix() + 60 { auth = heard(self.sign(&mut r))?; }
         if auth.is_none() && !c.refresh.is_empty() && self.token(&format!("grant_type=refresh_token&refresh_token={}", http::enc(&c.refresh))).is_ok() {
-            auth = r.ask("AUTHENTICATE", json!({ "access_token": self.c.as_ref().map(|c| c.access.clone()) }), None).ok();
+            auth = heard(self.sign(&mut r))?;
         }
         if auth.is_none() {
             if !ask { return Err(Fail::Code(0, "la connexion a expiré, clique sur Réessayer".into())); }
             self.s.status = Status::Authorizing;
             show(&self.s);
             self.authorize(&mut r, c.notes)?;
-            auth = Some(r.ask("AUTHENTICATE", json!({ "access_token": self.c.as_ref().map(|c| c.access.clone()) }), None)?);
+            auth = Some(self.sign(&mut r)?);
         }
-        let u = auth.unwrap_or_default()["user"].clone();
+        self.enter(r, auth.unwrap_or_default())
+    }
+    fn sign(&self, r: &mut Rpc) -> Result<Value, Fail> { r.ask("AUTHENTICATE", json!({ "access_token": self.c.as_ref().map(|c| c.access.clone()) }), None) }
+    /// Connexion acceptée : le vocal, et les notifications si elles sont permises.
+    fn enter(&mut self, mut r: Rpc, auth: Value) -> Result<(), Fail> {
+        let u = auth["user"].clone();
         self.me = u["id"].as_str().unwrap_or("").into();
         self.s.user = u["global_name"].as_str().or(u["username"].as_str()).unwrap_or("").into();
         for e in ["VOICE_CHANNEL_SELECT", "VOICE_SETTINGS_UPDATE"] { r.ask("SUBSCRIBE", json!({}), Some(e))?; }
         // refusé, ou permission retirée depuis : le vocal marche quand même
-        self.s.notes = c.notes && r.ask("SUBSCRIBE", json!({}), Some("NOTIFICATION_CREATE")).is_ok();
+        self.s.notes = false;
+        if self.c.as_ref().is_some_and(|c| c.notes) {
+            match r.ask("SUBSCRIBE", json!({}), Some("NOTIFICATION_CREATE")) { Ok(_) => self.s.notes = true, Err(Fail::Gone) => return Err(Fail::Gone), Err(Fail::Code(c, m)) => super::log(&format!("Discord : lecture des messages refusée ({c} {m})")) }
+        }
         let v = r.ask("GET_VOICE_SETTINGS", json!({}), None)?;
         (self.s.mute, self.s.deaf) = (v["mute"] == true, v["deaf"] == true);
         let ch = r.ask("GET_SELECTED_VOICE_CHANNEL", json!({}), None)?;
@@ -261,20 +275,25 @@ impl Link {
     fn act(&mut self, a: Ask, show: &dyn Fn(&State)) -> Result<(), Fail> {
         match a {
             Ask::Login(id, secret) => { self.drop((Status::Connecting, String::new())); let c = Creds { id, secret, ..Default::default() }; secret::write("discord", &c); self.c = Some(c); self.connect(true, show)?; }
+            // clics empilés pendant l'attente : une connexion qui marche n'est pas coupée
+            Ask::Retry if self.rpc.is_some() => {}
             Ask::Retry => { self.drop((Status::Connecting, String::new())); self.connect(true, show)?; }
             Ask::Logout => { self.c = None; secret::forget("discord"); self.drop((Status::Off, String::new())); self.s.inbox.clear(); }
             Ask::Mute(m) => { let v = self.ask("SET_VOICE_SETTINGS", if m { json!({ "mute": true }) } else { json!({ "mute": false, "deaf": false }) }, None)?; (self.s.mute, self.s.deaf) = (v["mute"] == true, v["deaf"] == true); }
             Ask::Deaf(d) => { let v = self.ask("SET_VOICE_SETTINGS", json!({ "deaf": d }), None)?; (self.s.mute, self.s.deaf) = (v["mute"] == true, v["deaf"] == true); }
             Ask::Leave => { self.ask("SELECT_VOICE_CHANNEL", json!({ "channel_id": null }), None)?; self.channel(&Value::Null)?; }
             Ask::Notes => {
-                let Some(c) = self.c.clone().filter(|_| self.rpc.is_some()) else { return Ok(()) };
+                let Some(c) = self.c.clone().filter(|_| self.rpc.is_some() && !self.s.notes) else { return Ok(()) };
                 (self.s.asking, self.s.refused) = (true, false);
                 show(&self.s);
-                // Discord n'accepte cette demande que sur une connexion neuve : le vocal est rendu juste après
+                // cette demande n'est acceptée que sur une connexion neuve ; le vocal reprend sur la même
                 self.rpc = None;
-                let r = Rpc::open(&c.id).and_then(|mut r| self.authorize(&mut r, true));
+                self.chan.clear();
+                let mut r = Rpc::open(&c.id)?;
+                r.ready()?;
+                let got = self.authorize(&mut r, true);
                 self.s.asking = false;
-                match r {
+                match got {
                     Ok(()) => if let Some(c) = &mut self.c { c.notes = true; secret::write("discord", c); },
                     Err(f) => {
                         super::log(&format!("Discord : notifications refusées ({})", if let Fail::Code(c, m) = &f { format!("{c} {m}") } else { "fermé".into() }));
@@ -283,8 +302,8 @@ impl Link {
                         self.s.refused = true;
                     }
                 }
-                self.chan.clear();
-                self.connect(false, show)?;
+                let auth = self.sign(&mut r)?;
+                self.enter(r, auth)?;
             }
             Ask::Show(id) => { self.s.inbox.retain(|n| n.channel != id); self.ask("SELECT_TEXT_CHANNEL", json!({ "channel_id": id, "timeout": 5 }), None)?; }
             Ask::Read(id) => self.s.inbox.retain(|n| !id.is_empty() && n.channel != id),

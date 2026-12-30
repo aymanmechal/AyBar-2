@@ -347,9 +347,10 @@ pub fn postit(ui: &mut Ui, a: &App, c: R) -> f32 {
     }
     ui.button(r(c.x, y, 96., 32.), "Mes notes", None, Kind::Ghost, Act::Open(Panel::Notes));
     if !empty {
-        ui.icon_btn(r(c.right() - 32., y, 32., 32.), ic::TRASH, "Effacer", Act::PostitClear);
-        ui.button(r(c.right() - 38. - 130., y, 130., 32.), "Garder en note", None, Kind::Ghost, Act::PostitKeep);
-    } else { ui.icon_btn(r(c.right() - 32., y, 32., 32.), ic::PAINT_BRUSH, "Nouveau dessin", Act::NoteDraw); }
+        ui.icon_btn(r(c.right() - 70., y, 32., 32.), ic::TRASH, "Effacer", Act::PostitClear);
+        ui.button(r(c.right() - 74. - 118., y, 118., 32.), "Garder en note", None, Kind::Ghost, Act::PostitKeep);
+    }
+    ui.icon_btn(r(c.right() - 32., y, 32., 32.), ic::PAINT_BRUSH, "Dessiner", Act::NoteSwap);
     y + 32. + S3
 }
 pub fn notes(ui: &mut Ui, a: &App, c: R) -> f32 {
@@ -357,7 +358,9 @@ pub fn notes(ui: &mut Ui, a: &App, c: R) -> f32 {
     let mut y = c.y;
     if let Some(n) = &a.note {
         ui.icon_btn(r(c.x - 4., y + 3., 32., 32.), ic::CARET_LEFT, "Toutes les notes", Act::NoteBack);
-        ui.field(r(c.x + 36., y, c.w - 36. - 76., 38.), None, &a.note_title, a.focus == Some(Field::NoteTitle), "Titre", Field::NoteTitle);
+        ui.field(r(c.x + 36., y, c.w - 36. - 112., 38.), None, &a.note_title, a.focus == Some(Field::NoteTitle), "Titre", Field::NoteTitle);
+        let (icon, tip) = if n.art.is_some() { (ic::NOTE_PENCIL, "Revenir au texte") } else { (ic::PAINT_BRUSH, "Dessiner") };
+        ui.icon_btn(r(c.right() - 106., y + 3., 32., 32.), icon, tip, Act::NoteSwap);
         ui.icon_btn(r(c.right() - 70., y + 3., 32., 32.), ic::FOLDER_OPEN, "Montrer dans son dossier", Act::Reveal(n.path.to_string_lossy().into()));
         ui.icon_btn(r(c.right() - 34., y + 3., 32., 32.), ic::TRASH, "Mettre à la corbeille", Act::NoteDel(n.path.clone()));
         y += 38. + S3;

@@ -1,5 +1,11 @@
 # AyBar 2
 
+## 2.0.0-alpha.27 · 30 décembre 2026
+
+- Discord : après « Autoriser », le panneau reste relié et les messages arrivent. Si Discord fait attendre, AyBar patiente au lieu d'abandonner.
+- Notes : passe du texte au dessin, et du dessin au texte, d'un seul clic, même quand tu as déjà écrit quelque chose.
+- Une icône ne glisse plus sur le côté juste après ton clic.
+
 ## 2.0.0-alpha.26 · 30 décembre 2026
 
 - Discord : « Activer » les messages affiche bien la demande dans Discord.
