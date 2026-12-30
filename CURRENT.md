@@ -2,9 +2,9 @@
 
 Mis à jour le 29 décembre 2026. Dernière version publiée : **2.0.0-alpha.24**. Moins de 80 lignes : retire ce qui est terminé.
 
-**En cours** : publication de l'alpha.24 (l'alpha.23 n'est jamais sortie) : séries refaites, vocal en tout petit, clips OBS, réglages par jeu, heure d'arrêt, « Ça bug ». Ayman
-attend d'être sûr avant de la proposer à ses amis. Signature : le Microsoft Store est la seule voie sans avertissement (voir
-microsoft.com, « code signing options ») ; reporté, un vrai chantier (MSIX, mises à jour, certification).
+**En cours** : publication de l'alpha.25 : messages Discord dans le panneau, clic molette et molette partout. Ayman attend d'être
+sûr avant de la proposer à ses amis. Signature : seul le Microsoft Store évite l'avertissement ; reporté (MSIX, mises à jour,
+certification).
 
 **Prochaine action** : Ayman essaie les connexions Discord et Twitch, invite ses amis comme testeurs de l'app Discord, puis donne
 le guide (`docs/AyBar-2-guide.pdf`) à un premier ami. Plus tard : une tuile de streamer (spectateurs, durée du direct, micro), et
@@ -25,7 +25,8 @@ Alpha.20, impossible à essayer sur GitHub :
 
 - [ ] LoL et Valorant avec leur anti-triche, AyBar ouvert.
 - [ ] Vrai OBS, option activée : barre visible, agenda et notes absents de l'aperçu.
-- [ ] Vraies connexions Discord et Twitch.
+- [ ] Vraie connexion Twitch ; Discord : autorisation des notifications (« Activer »), refusable par Discord.
+- [ ] Molette : volume d'une app, du micro et de Discord (pas de carte son sur GitHub).
 - [ ] Alpha.21 : amis en vocal (annonce, « Rejoindre »), avec un vrai salon.
 
 Un point raté : note ici l'action faite et ce que tu as vu.
