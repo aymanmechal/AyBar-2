@@ -152,6 +152,16 @@ class Dav(BaseHTTPRequestHandler):
     do_GET = do_PUT = do_DELETE = do_PROPFIND = do_REPORT = handle_any
 dav = ThreadingHTTPServer(('127.0.0.1', 0), Dav); threading.Thread(target=dav.serve_forever, daemon=True).start()
 ENV['AYBAR_ICLOUD'] = f'http://127.0.0.1:{dav.server_port}/'
+# fausse météo : sept jours, pluie dans trois heures
+class Meteo(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        now = time.localtime().tm_hour; noon = time.time() + (12 - now) * 3600; day = [time.strftime('%Y-%m-%d', time.localtime(noon + i * 86400)) for i in range(7)]; n = range(168)
+        b = json.dumps({'current': {'time': time.strftime('%Y-%m-%dT%H:%M'), 'temperature_2m': 9.4, 'apparent_temperature': 7, 'weather_code': 3, 'is_day': 1},
+            'hourly': {'time': [f'{day[i // 24]}T{i % 24:02}:00' for i in n], 'temperature_2m': [8 + i % 24 / 4 for i in n], 'weather_code': [61 if i == now + 3 else 3 for i in n], 'is_day': [int(8 <= i % 24 < 17) for i in n], 'precipitation_probability': [80 if i == now + 3 else 5 for i in n]},
+            'daily': {'time': day, 'temperature_2m_max': [14 - i for i in range(7)], 'temperature_2m_min': [8 - i for i in range(7)], 'weather_code': [61, 3, 1, 0, 73, 95, 2], 'precipitation_probability_max': [80, 5, 0, 0, 60, 90, 10], 'precipitation_sum': [2.4, 0, 0, 0, 3, 12, 0], 'wind_speed_10m_max': [18] * 7, 'wind_gusts_10m_max': [34] * 7, 'uv_index_max': [1.2] * 7, 'sunrise': [f'{x}T08:22' for x in day], 'sunset': [f'{x}T17:02' for x in day]}} if 'forecast' in self.path else {'city': 'Lyon', 'latitude': 45.7, 'longitude': 4.8}).encode()
+        self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+ciel = ThreadingHTTPServer(('127.0.0.1', 0), Meteo); threading.Thread(target=ciel.serve_forever, daemon=True).start(); ENV['AYBAR_METEO'] = f'http://127.0.0.1:{ciel.server_port}'
 def start(): return subprocess.Popen([str(EXE)], env=ENV)
 # une app avec une icône cachée
 ico = subprocess.Popen(['powershell', '-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Text = 'Essai AyBar'; $n.Visible = $true; [System.Windows.Forms.Application]::Run()"])
@@ -540,10 +550,7 @@ close() if panel() else None
 go('Open(Start)', 'barre'); text('proposer'); time.sleep(0.8); key(13); check('idée : panneau ouvert', until(lambda: zone('Focus(Idea)', 'panneau'), 5)); text('une manette'); key(13); text('et sa batterie'); shot('155-idee'); go('IdeaCopy'); tk = tkinter.Tk(); tk.withdraw(); rep_ = until(lambda: (lambda s: 'manette' in s and s)(tk.clipboard_get()), 5) or ''; tk.destroy()
 check('idée : copiée avec la version', rep_.startswith('Idée pour AyBar (2.') and rep_.replace('\r', '').endswith('une manette\net sa batterie'), rep_); close()
 # météo complète : depuis l'agenda, un autre jour, puis retour
-go('Open(Agenda)', 'barre'); wx_ = until(lambda: zone('Open(Weather)', 'panneau'), 15)
-if wx_:
-    click(wx_); check('météo : sept jours', until(lambda: zone('Sky(6)', 'panneau'), 5), zones()[-9:]); go('Sky(2)'); time.sleep(0.5); shot('156-meteo'); go('Open(Agenda)', 'panneau'); check('météo : retour à l\'agenda', until(lambda: zone('Focus(Plan)', 'panneau'), 5))
-else: print('météo : le service n\'a pas répondu, rien à essayer')
+go('Open(Agenda)', 'barre'); shot('156-meteo-agenda'); go('Open(Weather)'); check('météo : sept jours', until(lambda: zone('Sky(6)', 'panneau'), 5), zones()[-9:]); go('Sky(2)'); time.sleep(0.5); shot('156-meteo'); go('Open(Agenda)', 'panneau'); check('météo : retour à l\'agenda', until(lambda: zone('Focus(Plan)', 'panneau'), 5))
 close()
 # espace de travail : retient les fenêtres, les rouvre à leur place
 box = lambda h: (lambda r: (u.GetWindowRect(h, ctypes.byref(r)), (r.left, r.top, r.right - r.left, r.bottom - r.top))[1])(ctypes.wintypes.RECT())

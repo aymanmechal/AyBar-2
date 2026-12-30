@@ -1,8 +1,13 @@
 //! Météo : Open-Meteo, sans compte. Ville choisie, sinon position approximative de la connexion (ipwho.is), comme AyBar 1.
-use super::http::{enc, json};
+use super::http::{enc, url};
 use crate::core::{config::City, time::Day, weather::{Hour, Sky, Weather}};
 use serde_json::Value;
 
+/// `AYBAR_METEO` : faux serveur des essais.
+fn json(host: &str, path: &str) -> Option<Value> {
+    let base = std::env::var("AYBAR_METEO").unwrap_or(format!("https://{host}"));
+    url("GET", &format!("{base}{path}"), "", None).filter(|r| r.0 == 200).and_then(|r| serde_json::from_slice(&r.1).ok())
+}
 pub fn find(name: &str) -> Option<City> {
     if name.is_empty() {
         let v = json("ipwho.is", "/")?;
