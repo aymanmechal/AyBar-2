@@ -234,6 +234,9 @@ go('Alarm(0)', right=True); shot('60-menu-reveil'); go('AlarmWake(0)'); click(zo
 click(zone('Open(Timer)', 'barre')); go('ClockTab(2)'); go('Focus25'); time.sleep(1.2); shot('61-focus'); ok = until(lambda: zone('TimerToggle', 'panneau')); go('TimerStop'); check('Focus', ok); close()
 click(zone('Open(System)', 'barre')); go('Open(Bluetooth)'); time.sleep(1); shot('62-bluetooth'); check('panneau Bluetooth', zone('Set("pods_pause"', 'panneau')); close()
 al = json.loads((DIR / 'reveils.json').read_text(encoding='utf8')); check('réveil ajouté', len(al) == 1 and al[0]['min'] == soon.tm_hour * 60 + soon.tm_min and al[0]['sure'] and al[0]['wake'], al)
+# arrêté tout de suite : en sonnant plus tard, il décalerait la barre sous un clic
+check('le réveil sonne', until(lambda: zone('RingStop', 'barre'), 80)); shot('50-sonne'); click(zone('RingStop', 'barre')); time.sleep(0.5)
+check('un premier clic ne suffit pas', zone('RingStop', 'barre')); click(zone('RingStop', 'barre')); check('réveil arrêté', until(lambda: not zone('RingStop', 'barre'), 3))
 # agenda : sans iCloud, l'événement reste sur ce PC
 click(zone('Open(Agenda)', 'barre')); go('Focus(Plan)'); text('Piscine demain 18h'); key(13); time.sleep(0.8); shot('32-agenda')
 mine_ev = lambda: (DIR / 'agenda.json').read_text(encoding='utf8') if (DIR / 'agenda.json').exists() else ''
@@ -282,9 +285,7 @@ u.mouse_event(4, 0, 0, 0, 0); click(zone('NoteSwap', 'panneau')); check('bascule
 check('bascule : texte gardé', until(lambda: pb() == was + 'idee suite', 5), pb()); check('bascule : trait gardé, un seul dessin', until(lambda: mid() == (20, 20, 20), 5) and len(list(NOTES.glob('Dessin du*.png'))) == 1, (mid(), list(NOTES.iterdir())))
 go('NoteSwap'); check('bascule : le même dessin revient', until(lambda: zone('Canvas', 'panneau'), 5)); go('NoteSwap'); go('PostitClear'); close()
 # le réveil ajouté plus haut a sonné : on l'arrête
-check('le réveil sonne', until(lambda: zone('RingStop', 'barre'), 80)); shot('50-sonne'); click(zone('RingStop', 'barre')); time.sleep(0.5)
-if not zone('RingStop', 'barre'): print('un rappel sonnait avant le réveil'); until(lambda: zone('RingStop', 'barre'), 80); click(zone('RingStop', 'barre')); time.sleep(0.5)
-check('un premier clic ne suffit pas', zone('RingStop', 'barre')); click(zone('RingStop', 'barre')); check('réveil arrêté', until(lambda: not zone('RingStop', 'barre'), 3))
+z = zone('RingStop', 'barre'); z and click(z)  # rappel de l'agenda
 # mode cinéma : écran noir, un clic le rallume
 black = lambda: ImageGrab.grab().resize((8, 8)).convert('L').getextrema()[1] < 8
 click(zone('Open(System)', 'barre')); go('Open(Screens)'); time.sleep(0.8); shot('37-ecrans')
