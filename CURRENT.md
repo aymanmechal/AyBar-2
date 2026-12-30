@@ -1,13 +1,14 @@
 # AyBar 2 : où on en est
 
-Mis à jour le 30 décembre 2026. Dernière version publiée : **2.0.0-alpha.30**. Moins de 80 lignes : retire ce qui est terminé.
+Mis à jour le 30 décembre 2026. Dernière version publiée : **2.0.0-alpha.31**. Moins de 80 lignes : retire ce qui est terminé.
 
-**En cours** : l'alpha.30 montre qui a écrit sur Discord, lu dans sa fenêtre (`senders` dans `src/sys/badge.rs`), car Ayman est en « Ne pas
+**En cours** : l'alpha.31 ajoute la tuile Transports (Transitous) et dit d'où vient une panne d'Internet. Horaires lus en vrai sur le RER D ;
+coupure d'Internet jamais essayée en vrai. L'alpha.30 montre qui a écrit sur Discord, lu dans sa fenêtre (`senders` dans `src/sys/badge.rs`), car Ayman est en « Ne pas
 déranger » et Discord n'envoie alors rien. Lecture prouvée sur son PC. Pas encore vus en vrai : le clic qui ouvre la conversation, et
 les mentions d'un serveur (format supposé). Ayman attend d'être sûr avant de proposer AyBar à ses amis. Signature : seul le Microsoft
 Store évite l'avertissement ; reporté.
 
-**Prochaine action** : Ayman essaie le widget Discord, puis son espace Fifa (posé dans ses réglages, jamais lancé). Ensuite : inviter ses
+**Prochaine action** : Ayman essaie Transports et le widget Discord, puis son espace Fifa (posé dans ses réglages, jamais lancé). Ensuite : inviter ses
 amis comme testeurs de l'app Discord et donner le guide (`docs/AyBar-2-guide.pdf`) à un premier ami. Plus tard : une tuile de
 streamer (spectateurs, durée du direct, micro), et le découpage de `src/control.rs` ([PLAN.md](PLAN.md), étape 3) s'il le veut.
 
@@ -28,6 +29,8 @@ Alpha.20, impossible à essayer sur GitHub :
 - [ ] Vrai OBS, option activée : barre visible, agenda et notes absents de l'aperçu.
 - [ ] Vraie connexion Twitch.
 - [ ] Discord (alpha.30) : le nom de qui écrit s'affiche, et un clic ouvre la conversation.
+- [ ] Transports (alpha.31) : ajouter la tuile, choisir une ligne, comparer les heures avec l'app du réseau.
+- [ ] Sans Internet (alpha.31) : débrancher la box, lire la cause, puis voir l'annonce du retour.
 - [ ] Espaces (alpha.28) : fenêtres administrateur (Live Editor, TrueFoot Hub) lancées réduites, et Lueur en ciné. Le banc GitHub ne prouve rien pour une fenêtre administrateur déjà ouverte.
 - [x] Molette sur les volumes : validée par Ayman le 30 décembre (alpha.25).
 - [ ] Alpha.21 : amis en vocal (annonce, « Rejoindre »), avec un vrai salon.
