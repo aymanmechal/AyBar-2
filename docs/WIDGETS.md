@@ -126,7 +126,7 @@ Un jeu reconnu en plein écran s'ajoute à `games`. `rules_on` met ses réglages
 
 ## Séries et animes
 
-`src/core/series.rs`, `src/sys/series.rs`, `src/control/evening.rs`, `src/panels/evening.rs`. Dates et affiches : TVmaze, sans compte, relues toutes les trois heures. Un épisode compte comme sorti dès que son heure passe, sans attendre la relecture. À la première lecture, ce qui est déjà sorti n'est pas annoncé. TVmaze ne connaît pas les titres français.
+`src/core/series.rs`, `src/sys/series.rs`, `src/control/evening.rs`, `src/panels/evening.rs`. Dates, épisodes et affiches : TVmaze, sans compte, relus toutes les six heures. AniList, sans compte aussi, sert seulement quand TVmaze ne trouve rien (titres français des animes) et pour les animes du moment d'une liste vide. Un épisode compte comme sorti dès que son heure passe. À la première lecture, ce qui est déjà sorti n'est pas annoncé. `seen` : dernier épisode vu ; le reste se compte dans `progress`. Au bout d'une semaine, un épisode n'est plus une nouveauté : il reste « à voir » dans le panneau, plus dans la barre.
 
 ## Amis en vocal
 

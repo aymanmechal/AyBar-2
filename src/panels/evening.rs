@@ -1,59 +1,138 @@
 //! Ce qui se passe loin du travail : séries suivies, mode soirée, bilan de la semaine.
 use super::*;
 use crate::bar::app_icon;
-use crate::core::series::Show;
+use crate::core::series::{until, Show};
 use crate::core::usage::{dur, Week};
 
 /// Affiche d'une série, ou son initiale.
 pub fn poster(ui: &mut Ui, a: &App, s: &Show, b: R) {
     let t = ui.t;
     match a.crests.get(&crate::sys::series::poster(s.id)) {
-        Some(i) => ui.c.image(i, b, 4., 1.),
-        None => { ui.c.rect(b, 4., t.accent_soft); ui.c.text(&s.name.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), b, Font::Strong, b.w * 0.5, t.ink, Al::M); }
+        Some(i) => ui.c.image(i, b, (b.w * 0.14).min(7.), 1.),
+        None => { ui.c.rect(b, (b.w * 0.14).min(7.), t.accent_soft); ui.c.text(&s.name.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), b, Font::Strong, b.w * 0.5, t.ink, Al::M); }
     }
 }
-/// « demain », « jeudi 3 janvier », avec l'heure le jour même.
-fn day(a: &App, at: i64) -> String { let (d, m) = crate::sys::shell::local(at); if d == a.now.day { format!("aujourd'hui à {:02}:{:02}", m / 60, m % 60) } else { d.near(a.now.day).to_lowercase() } }
+/// « dans 5 h » le jour même, sinon « demain » ou « jeudi, dans 3 j ».
+fn soon(a: &App, at: i64) -> String {
+    let left = at - a.unix;
+    if left < 86400 { return until(left); }
+    let d = crate::sys::shell::local(at).0;
+    let n = d.num() - a.now.day.num();
+    if n < 2 { "demain".into() } else { format!("{}, dans {n} j", d.near(a.now.day).to_lowercase()) }
+}
+fn ago(a: &App, at: i64) -> String { let d = crate::sys::shell::local(at).0; match a.now.day.num() - d.num() { 0 => "aujourd'hui".into(), 1 => "hier".into(), n => format!("il y a {n} j") } }
+/// Les sept jours qui viennent : l'affiche de ce qui sort, sous son jour. Rien de prévu : pas de ligne.
+fn days(ui: &mut Ui, a: &App, c: R, y: f32) -> f32 {
+    let t = ui.t;
+    let mut l: Vec<Vec<(&Show, String)>> = vec![vec![]; 7];
+    for s in &a.cfg.series {
+        let all = a.episodes.get(&s.id).map(|l| l.as_slice()).unwrap_or(s.next.as_slice());
+        for e in all.iter().filter(|e| e.at > a.unix) { let n = crate::sys::shell::local(e.at).0.num() - a.now.day.num(); if (0..7).contains(&n) && !l[n as usize].iter().any(|x| x.0.id == s.id) { l[n as usize].push((s, format!("{} · {} · {}", s.name, e.label(), soon(a, e.at)))); } }
+    }
+    if l.iter().all(|d| d.is_empty()) { return y; }
+    let b = r(c.x, y, c.w, 104.);
+    ui.card(b);
+    let w = (b.w - 2. * S2) / 7.;
+    for (i, d) in l.iter().enumerate() {
+        let k = r(b.x + S2 + i as f32 * w, b.y + 8., w, 88.);
+        if i == 0 { ui.c.rect(k.pad(-1., 0.), R_CTL, t.accent_soft.a(0.7)); }
+        let day = a.now.day.add(i as i64);
+        ui.c.text(if i == 0 { "auj." } else { &crate::core::time::DAYS[day.weekday()][..3] }, r(k.x, k.y + 6., k.w, 16.), if i == 0 { Font::Strong } else { Font::Text }, 11.5, if i == 0 { t.ink } else { t.muted }, Al::M);
+        // la première devant, les autres derrière, un peu décalées
+        for (j, (s, _)) in d.iter().take(3).enumerate().rev() { poster(ui, a, s, r(k.cx() - 16. + j as f32 * 4., k.y + 28. + j as f32 * 3., 32., 46.)); }
+        if d.is_empty() { ui.c.circle(k.cx(), k.y + 51., 2.2, t.line); }
+        else { ui.hit_tip(k, Act::SeriesOpen(d[0].0.id), &d.iter().map(|x| x.1.as_str()).collect::<Vec<_>>().join("  |  ")); }
+    }
+    b.bottom() + S3
+}
 
 pub fn series(ui: &mut Ui, a: &App, c: R) -> f32 {
-    const ROW: f32 = 64.;
+    const ROW: f32 = 78.;
+    const MORE: f32 = 98.;
     let t = ui.t;
     let mut y = ui.head(c, "Séries et animes", "");
     let l = &a.cfg.series;
-    if l.is_empty() { ui.empty(r(c.x, y, c.w, 116.), ic::TELEVISION, "Aucune série suivie", "AyBar te prévient quand un épisode sort"); y += 124.; }
-    let h = l.len().min(6) as f32 * ROW;
+    if l.is_empty() && a.series.is_none() { ui.empty(r(c.x, y, c.w, 116.), ic::TELEVISION, "Tu suis quoi en ce moment ?", "AyBar te prévient quand un épisode sort"); y += 124.; }
+    y = days(ui, a, c, y);
+    let searching = a.series.is_some() || a.serie_busy;
+    let full: f32 = l.iter().map(|s| ROW + if a.serie_open == Some(s.id) { MORE } else { 0. }).sum();
+    let h = full.min(if searching { 2. * ROW } else { 4. * ROW + 20. });
     if h > 0. { ui.card(r(c.x, y, c.w, h)); }
-    ui.scroll("series", r(c.x, y, c.w, h), l.len() as f32 * ROW, |ui, y0| for (i, s) in l.iter().enumerate() {
-        let b = r(c.x, y0 + i as f32 * ROW, c.w - 4., ROW);
-        if i > 0 { ui.filet(b.x + S4, b.y, b.w - 2. * S4); }
-        poster(ui, a, s, r(b.x + 12., b.cy() - 24., 34., 48.));
-        let new = s.fresh(a.unix);
-        let w = b.w - 58. - if new.is_some() { 92. } else { 48. };
-        ui.text(&s.name, r(b.x + 58., b.y + 12., w, 20.), Font::Strong, 14., t.ink);
-        let sub = match (new, s.coming(a.unix)) { (Some(e), _) => format!("{} sorti {}", e.label(), day(a, e.at)), (_, Some(e)) => format!("{} {}", e.label(), day(a, e.at)), _ => if s.over { "Terminée".into() } else { "Pas encore de date".into() } };
-        ui.text(&sub, r(b.x + 58., b.y + 33., w, 18.), if new.is_some() { Font::Strong } else { Font::Text }, 12.5, if new.is_some() { t.accent_ink } else { t.muted });
-        if new.is_some() { ui.icon_btn_c(r(b.right() - 80., b.cy() - 16., 32., 32.), ic::CHECK, "Vu", t.accent_ink, Font::Icon, Act::SeriesSeen(s.id)); }
-        ui.icon_btn_c(r(b.right() - 44., b.cy() - 16., 32., 32.), ic::TRASH, "Ne plus suivre", t.muted, Font::Icon, Act::SeriesDel(s.id));
+    ui.scroll("series", r(c.x, y, c.w, h), full, |ui, y0| {
+        let mut y = y0;
+        for (i, s) in l.iter().enumerate() {
+            let all = a.episodes.get(&s.id).map(|l| l.as_slice()).unwrap_or(&[]);
+            let (k, n) = s.progress(all, a.unix);
+            let open = a.serie_open == Some(s.id);
+            let b = r(c.x, y, c.w - 4., ROW);
+            if i > 0 { ui.filet(b.x + S4, b.y, b.w - 2. * S4); }
+            ui.row_bg(key("ser", i), b.pad(2., 2.), false);
+            poster(ui, a, s, r(b.x + 12., b.y + 8., 44., 62.));
+            let late = n - k;
+            let w = b.w - 70. - if late > 0 { 50. } else { 16. };
+            ui.text(&s.name, r(b.x + 68., b.y + 11., w, 20.), Font::Strong, 14.5, t.ink);
+            // d'abord ce qui reste à voir, sinon ce qui arrive
+            let (sub, hot) = if late > 0 && !all.is_empty() { let e = &all[k]; (if late == 1 { format!("{} à voir · {}", e.label(), ago(a, e.at)) } else { format!("{} à voir · {late} épisodes", e.label()) }, true) }
+                else if let Some(e) = s.fresh(a.unix) { (format!("{} sorti {}", e.label(), ago(a, e.at)), true) }
+                else if let Some(e) = s.coming(a.unix) { (format!("{} {}", e.label(), soon(a, e.at)), false) }
+                else { (if s.over { "Terminée, tu as tout vu".into() } else { "À jour, pas encore de date".into() }, false) };
+            ui.text(&sub, r(b.x + 68., b.y + 31., w, 18.), if hot { Font::Strong } else { Font::Text }, 12.5, if hot { t.accent_ink } else { t.muted });
+            if n > 0 { ui.bar(r(b.x + 68., b.y + 58., w.min(150.), 5.), k as f32 / n as f32, if late == 0 { t.mint } else { t.accent }); }
+            ui.hit_tip(b, Act::SeriesOpen(s.id), "");
+            if late > 0 && !all.is_empty() { ui.icon_btn_c(r(b.right() - 48., b.cy() - 18., 36., 36.), ic::CHECK, &format!("{} vu", all[k].label()), t.accent_ink, Font::Icon, Act::SeriesStep(s.id, 1)); }
+            y += ROW;
+            if !open { continue; }
+            let q = r(b.x + 12., y, b.w - 24., 40.);
+            ui.c.rect(q, R_CTL, t.sunk.a(0.55));
+            ui.text("J'en suis à", r(q.x + 12., q.y, 90., q.h), Font::Text, 13., t.muted);
+            let at = if k == 0 { "Pas commencée".to_string() } else if n == 0 { "…".into() } else { all[k - 1].label() };
+            let m = r(q.right() - 176., q.y, 176., q.h);
+            ui.icon_btn_c(r(m.x, m.y + 4., 32., 32.), ic::MINUS, "Un de moins", if k > 0 { t.ink } else { t.line }, Font::Icon, Act::SeriesStep(s.id, -1));
+            ui.c.text(&at, r(m.x + 32., m.y, m.w - 64., m.h), Font::Strong, 13.5, t.ink, Al::M);
+            ui.icon_btn_c(r(m.right() - 32., m.y + 4., 32., 32.), ic::PLUS, "Un de plus", if k < n { t.ink } else { t.line }, Font::Icon, Act::SeriesStep(s.id, 1));
+            let z = y + 48.;
+            let mut x = b.x + 8.;
+            if !s.site.is_empty() { let name = if s.place.is_empty() { "Site officiel" } else { &s.place }; let w = ui.button_w(name, true).min(150.); ui.button(r(x, z, w, 34.), name, Some(ic::ARROW_SQUARE_OUT), Kind::Ghost, Act::OpenUrl(s.site.clone())); x += w + 2.; }
+            if late > 1 { let w = ui.button_w("Tout vu", false); ui.button(r(x, z, w, 34.), "Tout vu", None, Kind::Ghost, Act::SeriesSeen(s.id)); }
+            ui.icon_btn_c(r(b.right() - 44., z + 1., 32., 32.), ic::TRASH, "Ne plus suivre", t.muted, Font::Icon, Act::SeriesDel(s.id));
+            y += MORE;
+        }
     });
     y += h + if h > 0. { S3 } else { 0. };
-    ui.field(r(c.x, y, c.w, 40.), Some(ic::MAGNIFYING_GLASS), &a.serie, a.focus == Some(Field::Serie), "Suivre une série, puis Entrée", Field::Serie);
+    ui.field(r(c.x, y, c.w, 40.), Some(ic::MAGNIFYING_GLASS), &a.serie, a.focus == Some(Field::Serie), "Un titre, puis Entrée", Field::Serie);
     y += 40.;
+    if a.serie_busy { ui.text("Je cherche…", r(c.x + 4., y + S2, c.w, 24.), Font::Text, 13., t.muted); y += S2 + 26.; }
     if let Some(l) = &a.series {
         y += S2;
         if l.is_empty() { ui.text("Rien trouvé. Essaie le titre original.", r(c.x + 4., y, c.w, 24.), Font::Text, 13., t.muted); y += 26.; }
         for (i, s) in l.iter().enumerate() {
-            let b = r(c.x, y, c.w, 36.);
+            let b = r(c.x, y, c.w, 52.);
             ui.row_bg(key("serie", i), b, false);
-            ui.text(&s.name, r(b.x + 12., b.y, b.w - 110., b.h), Font::Strong, 13.5, t.ink);
-            ui.c.text(&s.year, r(b.right() - 92., b.y, 50., b.h), Font::Text, 12.5, t.muted, Al::R);
+            poster(ui, a, s, r(b.x + 10., b.y + 4., 31., 44.));
+            ui.text(&s.name, r(b.x + 52., b.y + 8., b.w - 100., 19.), Font::Strong, 13.5, t.ink);
+            ui.text(&[s.year.as_str(), s.place.as_str(), if s.over { "terminée" } else { "" }].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · "), r(b.x + 52., b.y + 27., b.w - 100., 17.), Font::Text, 12., t.muted);
             let on = a.cfg.series.iter().any(|x| x.id == s.id);
-            ui.c.icon(if on { ic::CHECK } else { ic::PLUS }, b.right() - 20., b.cy(), 16., t.accent_ink);
+            ui.c.icon(if on { ic::CHECK } else { ic::PLUS }, b.right() - 22., b.cy(), 17., t.accent_ink);
             ui.hit_tip(b, if on { Act::None } else { Act::SeriesAdd(i) }, if on { "Déjà suivie" } else { "Suivre" });
-            y += 36.;
+            y += 52.;
         }
+    } else if l.is_empty() && !a.trending.is_empty() && !a.serie_busy {
+        y = ui.section(c.x, y + S3, c.w, "Animes du moment");
+        let mut x = c.x;
+        for n in &a.trending {
+            let w = ui.c.g.measure(n, Font::Text, 13.).ceil() + 24.;
+            if x + w > c.right() { x = c.x; y += 36.; }
+            let b = r(x, y, w.min(c.w), 30.);
+            let h = ui.hot(b);
+            ui.c.rect(b, 15., if h { t.accent_soft } else { t.surface });
+            ui.c.text(n, b, Font::Text, 13., t.ink, Al::M);
+            ui.hit(b, Act::SeriesTry(n.clone()));
+            x += w + 6.;
+        }
+        y += 34.;
     }
     // demandé par TVmaze pour l'usage de ses données
-    ui.c.text("Dates : TVmaze", r(c.x, y + S2, c.w, 16.), Font::Text, 11., t.muted, Al::M);
+    ui.c.text("Dates : TVmaze · titres français : AniList", r(c.x, y + S2, c.w, 16.), Font::Text, 11., t.muted, Al::M);
     y + S2 + 16. + P
 }
 

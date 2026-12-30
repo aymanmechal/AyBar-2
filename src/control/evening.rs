@@ -22,18 +22,18 @@ impl Core {
         self.save();
     }
     fn series_soon(&mut self) {
-        self.fun.series_at = Instant::now() + Duration::from_secs(3 * 3600);
+        self.fun.series_at = Instant::now() + Duration::from_secs(6 * 3600);
         let had = |id: i64| self.a.crests.contains_key(&crate::sys::series::poster(id));
         worker::series(&self.work, self.a.cfg.series.iter().map(|s| (s.id, !had(s.id))).collect());
     }
-    pub(super) fn series_got(&mut self, l: Vec<crate::core::series::Show>) {
+    pub(super) fn series_got(&mut self, l: Vec<(crate::core::series::Show, Vec<crate::core::series::Ep>)>) {
         // pas d'Internet : nouvel essai plus tôt
         if l.is_empty() { self.fun.series_at = Instant::now() + Duration::from_secs(300); return; }
-        for n in l { if let Some(s) = self.a.cfg.series.iter_mut().find(|s| s.id == n.id) { s.renew(n); } }
+        for (n, all) in l { self.a.episodes.insert(n.id, all); if let Some(s) = self.a.cfg.series.iter_mut().find(|s| s.id == n.id) { s.renew(n); } }
         crate::core::series::sort(&mut self.a.cfg.series, unix());
         self.save();
     }
-    pub(super) fn series_find(&mut self) { let q = self.a.serie.text.trim().to_string(); if q.len() > 1 { self.a.series = None; worker::series_find(&self.work, q); } }
+    pub(super) fn series_find(&mut self) { let q = self.a.serie.text.trim().to_string(); if q.len() > 1 { (self.a.series, self.a.serie_busy) = (None, true); worker::series_find(&self.work, q); } }
     // ---------- vocal ----------
     pub(super) fn room_start(&self) { if let Some(k) = &self.a.cfg.room { let _ = self.work.voice.send(discord::Ask::Follow(k.id.clone())); } }
     /// Retient le salon où on est, et dit quand il se remplit sans nous.
@@ -107,6 +107,9 @@ impl Core {
                 // les dates arrivent avec la lecture complète : elle dit ce qui était déjà sorti
                 worker::series_follow(&self.work, s.id);
             }
+            Act::SeriesOpen(id) => self.a.serie_open = (self.a.serie_open != Some(id)).then_some(id),
+            Act::SeriesTry(t) => { self.a.serie.clear(); self.a.serie.insert(&t); self.series_find(); }
+            Act::SeriesStep(id, by) => { let t = self.a.unix; if let (Some(s), Some(l)) = (self.a.cfg.series.iter_mut().find(|s| s.id == id), self.a.episodes.get(&id)) { s.step(l, by, t); } self.save(); }
             Act::SeriesDel(id) => { self.a.cfg.series.retain(|s| s.id != id); self.save(); }
             Act::SeriesSeen(id) => { let t = self.a.unix; if let Some(s) = self.a.cfg.series.iter_mut().find(|s| s.id == id) { if let Some(e) = s.out(t).map(|e| e.id) { (s.seen, s.told) = (e, e); } } crate::core::series::sort(&mut self.a.cfg.series, t); self.save(); }
             Act::RoomBell => { self.a.cfg.room_bell = !self.a.cfg.room_bell; self.save(); }
@@ -125,8 +128,9 @@ impl Core {
             _ => {}
         }
     }
-    pub(super) fn series_followed(&mut self, s: crate::core::series::Show) {
+    pub(super) fn series_followed(&mut self, s: crate::core::series::Show, l: Vec<crate::core::series::Ep>) {
         if self.a.cfg.series.iter().any(|x| x.id == s.id) { return; }
+        self.a.episodes.insert(s.id, l);
         self.a.cfg.series.push(s.follow(unix()));
         crate::core::series::sort(&mut self.a.cfg.series, unix());
         self.save();

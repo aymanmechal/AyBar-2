@@ -147,7 +147,7 @@ impl Bar<'_, '_> {
             "deck" => it + if tight > 2 { 0. } else { self.decks.len() as f32 * (it - 4.) },
             "clip" | "notes" | "tidy" | "shelf" | "obs" => it,
             "foot" | "discord" | "time" | "twitch" | "series" if tight > 1 => it,
-            "series" => if a.cfg.series.iter().any(|s| s.fresh(a.unix).is_some()) { it + 100. } else { it },
+            "series" => if a.serie_now().is_empty() { it } else { it + 100. },
             "evening" => it,
             "twitch" => if a.my_live().is_empty() { it } else { it + 100. },
             "discord" => if a.voice.channel.is_some() || !a.waiting().is_empty() { it + 116. } else { it },
@@ -372,8 +372,9 @@ impl Bar<'_, '_> {
             // là seulement pendant la soirée
             "evening" => { let p = self.base(id, b, Act::Open(Panel::Evening), "Mode soirée en cours", false); self.ui.c.icon(ic::MOON_STARS, b.cx(), b.cy(), 21. * p, t.accent_ink); }
             "series" => {
-                let l: Vec<_> = a.cfg.series.iter().filter_map(|s| Some((s, s.fresh(a.unix)?))).collect();
-                let tip = l.first().map_or("Séries et animes".into(), |(s, e)| format!("{} : {} est sorti", s.name, e.label()));
+                let l = a.serie_now();
+                let when = |e: &crate::core::series::Ep| if e.at <= a.unix { "sorti".to_string() } else { crate::core::series::until(e.at - a.unix) };
+                let tip = l.first().map_or("Séries et animes".into(), |(s, e)| format!("{} : {} {}", s.name, e.label(), when(e)));
                 let Some((s, e)) = l.first().filter(|_| self.tight < 2) else {
                     let p = self.base(id, b, Act::Open(Panel::Series), &tip, false);
                     self.ui.c.icon(ic::TELEVISION, b.cx(), b.cy(), 21. * p, t.ink);
@@ -386,7 +387,7 @@ impl Bar<'_, '_> {
                 let tx = k.right() + 9.;
                 let w = b.right() - 8. - tx;
                 self.ui.text(&s.name, r(tx, b.cy() - 17., w, 18.), Font::Strong, 13., t.ink);
-                self.ui.text(&if l.len() > 1 { format!("{} · {} de plus", e.label(), l.len() - 1) } else { format!("{} sorti", e.label()) }, r(tx, b.cy() + 0.5, w, 16.), Font::Text, 11., t.muted);
+                self.ui.text(&if l.len() > 1 { format!("{} · {} de plus", e.label(), l.len() - 1) } else { format!("{} {}", e.label(), when(e)) }, r(tx, b.cy() + 0.5, w, 16.), Font::Text, 11., t.muted);
             }
             "system" => {
                 self.base(id, b, Act::Open(Panel::System), &format!("Réglages rapides · {}", net_name(&a.net)), a.battery.is_some());

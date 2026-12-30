@@ -27,7 +27,7 @@ pub fn run() -> String {
     p("disques", format!("{:?}", stats::disks()));
     p("clips", { let o = obs::read(); format!("ouvert {} · tournent {} · fermé {} · touches {:?} · {} s · profil {} · dernier {} · programme {}", o.on, o.live, o.closed, o.keys, o.secs, o.profile, o.last.is_some(), obs::exe().is_some()) });
     p("dérangement", format!("{:?}", quiet::get()));
-    p("séries", series::read(1505).map_or("rien".into(), |s| format!("{} · {:?} · {:?} · affiche {:?}", s.name, s.last, s.next, series::image(&s.image).map(|i| (i.0, i.1)))));
+    p("séries", series::read(1505).map_or("rien".into(), |(s, l)| format!("{} · {} épisodes · {:?} · {} · affiche {:?} · « attaque des titans » {:?} · du moment {:?}", s.name, l.len(), s.next, s.place, series::image(&s.image).map(|i| (i.0, i.1)), series::search("attaque des titans").iter().map(|s| s.name.clone()).collect::<Vec<_>>(), series::trending())));
     p("batterie", format!("{:?}", stats::battery()));
     p("gourmandes", format!("{:?}", st.procs().iter().map(|p| (p.name.clone(), crate::app::size(p.ram), (p.cpu * 100.) as i32)).collect::<Vec<_>>()));
     let t = std::time::Instant::now();

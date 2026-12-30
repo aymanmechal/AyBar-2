@@ -224,7 +224,7 @@ impl Core {
             Panel::Start => self.note(self.all_notes()),
             Panel::Bug => { self.a.bug.clear(); self.a.copied = false; }
             Panel::Obs => crate::sys::worker::obs(&self.work),
-            Panel::Series => { self.a.serie.clear(); self.a.series = None; }
+            Panel::Series => { self.a.serie.clear(); (self.a.series, self.a.serie_open, self.a.serie_busy) = (None, None, false); if self.a.cfg.series.is_empty() && self.a.trending.is_empty() { crate::sys::worker::trending(&self.work); } }
             // en début de semaine, c'est celle d'avant qu'on veut voir
             Panel::Week => { self.a.week = 0; self.a.week = if self.a.monday().add(2) > crate::core::usage::today(self.a.now.day, self.a.now.min, self.a.cfg.day_end) { -1 } else { 0 }; self.a.copied = false; }
             Panel::Twitch => { self.a.channel.clear(); self.more.twitch_at = Instant::now(); }
@@ -493,7 +493,7 @@ impl Core {
             Act::DiscordJoin => { self.a.voice.status = discord::Status::Connecting; let _ = self.work.voice.send(discord::Ask::Login(self.a.ids.0.clone(), String::new())); }
             Act::DiscordOwn(on) => self.a.own_app = on,
             a @ (Act::Mini(_) | Act::ObsSave | Act::ObsStart | Act::StopIn(_) | Act::StopLater | Act::GameOpen(_) | Act::GameSet(..) | Act::Report) => self.play_act(a),
-            a @ (Act::SeriesAdd(_) | Act::SeriesDel(_) | Act::SeriesSeen(_) | Act::RoomBell | Act::Evening(_) | Act::WeekGo(_) | Act::WeekCopy) => self.evening_act(a),
+            a @ (Act::SeriesAdd(_) | Act::SeriesDel(_) | Act::SeriesSeen(_) | Act::SeriesStep(..) | Act::SeriesOpen(_) | Act::SeriesTry(_) | Act::RoomBell | Act::Evening(_) | Act::WeekGo(_) | Act::WeekCopy) => self.evening_act(a),
             a @ (Act::TwitchLogin | Act::TwitchLogout | Act::TwitchPage | Act::TwitchBell(_) | Act::TwitchTop(_)) => self.twitch_act(a),
             Act::DiscordShow => {
                 self.close();

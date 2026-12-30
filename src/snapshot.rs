@@ -156,6 +156,21 @@ fn first(s: &Shot) {
         s.panel(&format!("{mode}-neuf-tuiles"), &mut a, Panel::Settings, None);
     }
 }
+/// Quelques séries à différents moments : en retard, à jour, qui sort bientôt, terminée. Affiches : `captures/avatars`, s'il y en a.
+fn series_demo(a: &mut App) {
+    use crate::core::series::{Ep, Show};
+    let now = a.unix;
+    let eps = |id: i64, season: i64, n: i64, first: i64, every: i64| (0..n).map(|i| Ep { id: id * 1000 + i, season, number: i + 1, at: now + first + i * every }).collect::<Vec<_>>();
+    let d = 86400;
+    let l = [(44933, "Severance", "Apple TV", eps(44933, 3, 10, -23 * d, 7 * d), 1), (1505, "One Piece", "Crunchyroll", eps(1505, 2026, 27, -25 * 7 * d + 3 * d, 7 * d), 25), (61444, "The Bear", "Disney+", eps(61444, 5, 8, -7 * d + 5 * 3600, 7 * d), 1), (48450, "Jujutsu Kaisen", "Crunchyroll", eps(48450, 3, 12, -100 * d, 7 * d), 12), (169, "Breaking Bad", "Netflix", eps(169, 5, 16, -4000 * d, 7 * d), 9)];
+    a.cfg.series.clear();
+    for (id, name, place, all, seen) in l {
+        if let Some((w, h, px)) = std::fs::read(format!("captures/avatars/serie-{id}.png")).ok().and_then(|b| crate::sys::wall::decode(&b, 200)) { a.crests.insert(crate::sys::series::poster(id), Img::new(w, h, px)); }
+        let (last, next) = (all.iter().rfind(|e| e.at <= now).cloned(), all.iter().find(|e| e.at > now).cloned());
+        a.cfg.series.push(Show { id, name: name.into(), place: place.into(), site: "https://exemple.fr".into(), over: id == 169, seen: all[seen - 1].id, last, next, ..Default::default() });
+        a.episodes.insert(id, all);
+    }
+}
 /// `--guide` : les images du guide des amis (`tools/guide.py`), avec les logos posés dans `captures/avatars`.
 fn guide(s: &Shot) {
     use crate::core::twitch::Live;
@@ -174,6 +189,8 @@ fn guide(s: &Shot) {
     s.panel("discord", &mut a, Panel::Discord, None);
     s.panel("twitch", &mut a, Panel::Twitch, None);
     s.panel("foot", &mut a, Panel::Foot, None);
+    series_demo(&mut a);
+    s.panel("series", &mut a, Panel::Series, None);
     s.bar_on("barre", &mut a, (1920., &["start", "apps", "media", "foot", "twitch", "sound", "clock"].map(String::from)), false, None);
 }
 pub fn run(dir: &Path, real: bool) -> Result<()> {
@@ -413,8 +430,15 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             use crate::core::series::{Ep, Show};
             let now = a.unix;
             let ep = |id, season, number, h: i64| Some(Ep { id, season, number, at: now + h * 3600 });
+            a.trending = ["ONE PIECE", "Blue Box", "Dragon Ball Super: Beerus", "Detective Conan", "Chiikawa", "Witch Hat Atelier"].map(String::from).to_vec();
             s.panel(&format!("{mode}-series-vide"), &mut a, Panel::Series, None);
+            a.trending.clear();
             a.cfg.series = vec![Show { id: 1, name: "Severance".into(), last: ep(1, 3, 4, -5), ..Default::default() }, Show { id: 2, name: "One Piece".into(), next: ep(2, 2027, 1, 30), ..Default::default() }, Show { id: 3, name: "Jujutsu Kaisen".into(), ..Default::default() }, Show { id: 4, name: "Breaking Bad".into(), over: true, ..Default::default() }];
+            series_demo(&mut a);
+            s.panel(&format!("{mode}-series-liste"), &mut a, Panel::Series, None);
+            a.serie_open = Some(44933);
+            s.panel(&format!("{mode}-series-ouverte"), &mut a, Panel::Series, None);
+            a.serie_open = None;
             a.series = Some(vec![Show { id: 5, name: "The Bear".into(), year: "2022".into(), ..Default::default() }, Show { id: 1, name: "Severance".into(), year: "2022".into(), ..Default::default() }]);
             s.panel(&format!("{mode}-series"), &mut a, Panel::Series, None);
             s.panel(&format!("{mode}-series-epingle"), &mut a, Panel::Series, None);

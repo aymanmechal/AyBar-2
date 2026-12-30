@@ -428,10 +428,11 @@ impl Core {
             Msg::Twitch(s) => self.twitch(s),
             Msg::Streaming(on) => self.streaming(on),
             Msg::Series(l) => self.series_got(l),
-            Msg::SeriesFound(q, l) => { if q == a.serie.text.trim() { a.series = Some(l); } }
+            Msg::SeriesFound(q, l) => { if q == a.serie.text.trim() { a.series = Some(l); a.serie_busy = false; } }
             Msg::Obs(s) => self.obs_got(s),
             Msg::ObsSaved(p) => self.obs_saved(p),
-            Msg::Followed(s) => self.series_followed(s),
+            Msg::Followed(s, l) => self.series_followed(s, l),
+            Msg::Trending(l) => a.trending = l,
             Msg::Hushed(p) => self.hushed(p),
             Msg::Crest(id, p) => { if let Some(i) = img(p) { a.crests.insert(id, i); } }
             Msg::Teams(q, l) => { if q == a.team.text.trim() { a.teams = Some(l.unwrap_or_default()); } }
