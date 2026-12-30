@@ -5,9 +5,6 @@
 - Dossier ouvert : pose une app au milieu d'une autre pour créer un dossier dedans. Il s'ouvre tout de suite, prêt à être nommé.
 - Déplacer une app dans un dossier est plus calme : les autres ne s'écartent que si tu restes entre deux.
 - « Créer un dossier avec » et « Défaire le dossier » gardent tout sur place, au lieu de tout renvoyer dans la barre.
-
-## 2.0.0-alpha.34 · 31 décembre 2026
-
 - Profils de barre : une barre pour étudier, une pour jouer, une pour tous les jours. Clic droit sur la barre pour en créer un ou en changer. Chacun garde ses tuiles, ses apps et ses options, et met son icône à la place du logo.
 - Huit modèles de barre pour commencer : Étude, Travail, Jeu, Soirée, Création, Foot, Stream et Léger.
 - Minuteur en très grand : lance et arrête un Focus sans rien ouvrir. Clic droit sur la tuile pour choisir sa taille.

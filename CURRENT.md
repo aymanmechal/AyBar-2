@@ -2,11 +2,10 @@
 
 Mis à jour le 31 décembre 2026. Dernière version publiée : **2.0.0-alpha.32**. Moins de 80 lignes : retire ce qui est terminé.
 
-**En cours** : l'alpha.35 refait le glisser dans un dossier ouvert (poser une app sur une autre crée un sous-dossier). Avant elle,
-l'alpha.34 réunit les profils de barre (huit modèles), la photo Discord et tout l'alpha.33, jamais publiée : ses deux
-passages ont échoué sur des défauts des essais (clic avant l'affichage, annonce confondue), corrigés. Aucune vraie photo Discord vue
-encore. Coupure d'Internet jamais essayée en vrai, Ayman verra plus tard. Mentions d'un serveur Discord : format supposé. Ayman attend
-d'être sûr avant de proposer AyBar à ses amis. Signature : seul le Microsoft Store évite l'avertissement ; reporté.
+**En cours** : l'alpha.35 réunit les profils de barre (huit modèles), la photo Discord, le sous-dossier par glisser et les alpha.33 et .34,
+jamais publiées : leurs passages ont échoué sur des défauts des essais, corrigés. Aucune vraie photo Discord vue encore. Coupure
+d'Internet jamais essayée en vrai, Ayman verra plus tard. Mentions d'un serveur Discord : format supposé. Ayman attend d'être sûr avant
+de proposer AyBar à ses amis. Signature : seul le Microsoft Store évite l'avertissement ; reporté.
 
 **Prochaine action** : Ayman essaie les profils et dit quels modèles garder ou changer, puis Transports, la météo, puis son espace Fifa (posé dans ses réglages, jamais lancé). Ensuite : inviter ses
 amis comme testeurs de l'app Discord et donner le guide (`docs/AyBar-2-guide.pdf`) à un premier ami. Plus tard : une tuile de
@@ -39,6 +38,8 @@ Un point raté : note ici l'action faite et ce que tu as vu.
 
 ## Bugs et idées notés en route
 
+- « Fenêtre agrandie au-dessus de la barre » échouait parfois à deux écrans : l'essai agrandissait la Table des caractères (taille fixe,
+  Windows l'étale sur tout l'écran) quand Paint tardait. Il vise maintenant la fenêtre de Paint. AyBar n'était pas en cause.
 - Place de la barre perdue au hasard (fenêtre agrandie derrière la barre, surtout après un changement de taille ou à deux écrans) :
   les demandes d'AyBar arrivaient à sa propre fausse barre, posée pour lire les icônes cachées. Corrigé dans l'alpha.22 : elle
   s'écarte pendant la demande (`aside` dans `src/sys/tray.rs`). Mesuré : 24 changements de taille sur 24 ; avant, 1 sur 4 à un passage et 4 sur 4 au suivant.

@@ -284,7 +284,6 @@ for i in range(-60, 61, 12): move(x + i, y)
 u.mouse_event(4, 0, 0, 0, 0); click(zone('NoteSwap', 'panneau')); check('bascule : retour au texte', until(lambda: zone('Focus(Postit)', 'panneau'), 6)); time.sleep(0.4); text(' suite'); shot('144-bascule')
 check('bascule : texte gardé', until(lambda: pb() == was + 'idee suite', 5), pb()); check('bascule : trait gardé, un seul dessin', until(lambda: mid() == (20, 20, 20), 5) and len(list(NOTES.glob('Dessin du*.png'))) == 1, (mid(), list(NOTES.iterdir())))
 go('NoteSwap'); check('bascule : le même dessin revient', until(lambda: zone('Canvas', 'panneau'), 5)); go('NoteSwap'); go('PostitClear'); close()
-# le réveil ajouté plus haut a sonné : on l'arrête
 z = zone('RingStop', 'barre'); z and click(z)  # rappel de l'agenda
 # mode cinéma : écran noir, un clic le rallume
 black = lambda: ImageGrab.grab().resize((8, 8)).convert('L').getextrema()[1] < 8

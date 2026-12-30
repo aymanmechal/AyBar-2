@@ -102,7 +102,15 @@ check('relais : visible pendant le réglage', until(lambda: has(B, 'Open(Postit)
 u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); check('réglages fermés : barre habituelle', until(lambda: not has(B, 'Open(Postit)') and has(B, 'Open(Monitor)'), 5), [z[0] for z in on(B)]); time.sleep(0.6)
 # une app s'ouvre toujours à sa place : retenue sur le second écran, fermée, rouverte
 box = lambda h: (lambda r: (u.GetWindowRect(h, ctypes.byref(r)), (r.left, r.top, r.right - r.left, r.bottom - r.top))[1])(wintypes.RECT())
-def paint(): subprocess.Popen(['mspaint.exe']); time.sleep(5); return u.GetForegroundWindow()
+# sa fenêtre à lui : quand il tarde, celle de devant est une autre
+def painted():
+    l = []; F = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    def each(h, _):
+        q = wintypes.DWORD(); u.GetWindowThreadProcessId(h, ctypes.byref(q))
+        if u.IsWindowVisible(h) and box(h)[2] > 400 and psutil.Process(q.value).name().lower() == 'mspaint.exe': l.append(h)
+        return True
+    u.EnumWindows(F(each), 0); return l and l[0]
+def paint(): subprocess.Popen(['mspaint.exe']); h = until(painted, 30); check('Paint ouvert', h); time.sleep(2); return h
 h = paint(); u.ShowWindow(h, 9); u.SetWindowPos(h, 0, B[0] + 80, B[1] + 70, 760, 520, 4); time.sleep(1.5); want = box(h)
 u.SetCursorPos((B[0] + B[2]) // 2, B[1] + 200); until(lambda: not has(B, 'NoticeOff'), 25); time.sleep(0.8)  # un avis qui arrive ou part décale les tuiles
 z = next((z for z in on(B) if z[0].startswith('App(') and 'paint' in z[0].lower()), None); print('case :', z); u.SetCursorPos(z[1], z[2]); time.sleep(0.3); u.mouse_event(8, 0, 0, 0, 0); u.mouse_event(16, 0, 0, 0, 0); time.sleep(1); shot('12-menu-app')
@@ -123,12 +131,11 @@ u.SetCursorPos((B[0] + B[2]) // 2, (B[1] + B[3]) // 2); u.keybd_event(91, 0, 0, 
 pan = zones('panneau'); check('touche Windows : sur l\'écran de la souris', pan and all(inside(z, B) for z in pan), pan[:4])
 u.keybd_event(27, 0, 0, 0); u.keybd_event(27, 0, 2, 0); time.sleep(0.8)
 # fenêtre agrandie sur le second écran : elle s'arrête à la barre
-n = subprocess.Popen(['charmap.exe']); time.sleep(3); h = u.FindWindowW(None, 'Character Map') or u.GetForegroundWindow()
-w = subprocess.Popen(['mspaint.exe']); time.sleep(5); h = u.GetForegroundWindow()
+n = subprocess.Popen(['charmap.exe']); time.sleep(3); h = paint()
 u.ShowWindow(h, 9); u.SetWindowPos(h, 0, B[0] + 60, B[1] + 60, 700, 500, 4); time.sleep(0.6); u.ShowWindow(h, 3); r = wintypes.RECT()
 # la place peut être redemandée : on attend qu'elle soit rendue, au lieu de mesurer une seule fois
 check('fenêtre agrandie au-dessus de la barre', until(lambda: u.GetWindowRect(h, ctypes.byref(r)) and B[3] - 70 <= r.bottom <= B[3] - 30, 12), (r.left, r.top, r.right, r.bottom, room(B))); shot('05-agrandie')
-n.kill(); w.kill(); subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], capture_output=True)
+n.kill(); subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], capture_output=True)
 time.sleep(2.5); click(has(A, 'Open(Start)'))
 # une annonce (« Everything est prêt ») peut élargir la barre pendant le clic : le bouton n'est plus dessous
 if not until(lambda: has(A, 'Open(Settings)', 'panneau'), 3): print('second clic sur Démarrer'); shot('06-premier-clic'); time.sleep(2); click(has(A, 'Open(Start)'))
@@ -139,11 +146,11 @@ p.kill(); time.sleep(3); check('tué : les barres de Windows reviennent', bars('
 NEUF = OUT / 'neuf'; NEUF.mkdir(exist_ok=True); ZONES.unlink()
 q = subprocess.Popen([str(EXE)], env={**os.environ, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2'), 'AYBAR_ZONES': str(ZONES)})
 check('PC neuf : chaque écran a sa barre', until(lambda: has(A, 'Open(Postit)') and has(B, 'Open(Monitor)') and has(B, 'Open(Folder(') and not has(B, 'Open(Postit)'), 30), [z[0] for z in on(B)] if ZONES.exists() else ''); time.sleep(1.5); shot('07-pc-neuf')
-w = subprocess.Popen(['mspaint.exe']); time.sleep(5); h = u.GetForegroundWindow()
+h = paint()
 u.ShowWindow(h, 9); u.SetWindowPos(h, 0, B[0] + 60, B[1] + 60, 700, 500, 4); time.sleep(0.6); u.ShowWindow(h, 3)
 time.sleep(2.5); check('PC neuf : fenêtre agrandie, l\'écran 2 garde sa barre', has(B, 'Open(Monitor)') and has(B, 'Open(Timer)') and has(B, 'Open(Time)') and not has(B, 'Open(Postit)'), [z[0] for z in on(B)]); shot('08-pc-neuf-agrandie')
 u.ShowWindow(h, 9); time.sleep(0.6)
-w.kill(); subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], capture_output=True)
+subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], capture_output=True)
 q.kill(); time.sleep(2)
 log = (DIR / 'aybar.log').read_text(encoding='utf8'); check('journal sans erreur', 'ERREUR' not in log, log)
 print(log) if bad else None; print(f'{len(bad)} échec(s)'); sys.exit(bool(bad))
