@@ -224,6 +224,9 @@ impl Core {
             Panel::Notes => self.all_my_notes(),
             // la recherche y regarde aussi
             Panel::Start => self.note(self.all_notes()),
+            // le brouillon reste ; déjà copié, il se remplace en écrivant
+            Panel::Idea => { self.a.idea.all(); self.a.copied = false; self.a.focus = Some(Field::Idea); }
+            Panel::Weather => self.a.sky = 0,
             Panel::Bug => { self.a.bug.clear(); self.a.copied = false; }
             Panel::Obs => crate::sys::worker::obs(&self.work),
             Panel::Series => { self.a.serie.clear(); (self.a.series, self.a.serie_open, self.a.serie_busy) = (None, None, false); if self.a.cfg.series.is_empty() && self.a.trending.is_empty() { crate::sys::worker::trending(&self.work); } }
@@ -389,8 +392,8 @@ impl Core {
         self.flush_note();
         self.note(notes::Ask::Rename(p, n));
     }
-    /// Texte en cours : la note ouverte, ou le pense-bête.
-    fn sheet(&mut self) -> &mut Edit { if self.a.focus == Some(Field::Postit) { &mut self.a.postit } else { &mut self.a.note_text } }
+    /// Texte en cours : la note ouverte, le pense-bête ou une idée.
+    fn sheet(&mut self) -> &mut Edit { match self.a.focus { Some(Field::Postit) => &mut self.a.postit, Some(Field::Idea) => &mut self.a.idea, _ => &mut self.a.note_text } }
     fn long(&mut self, w: f32) -> Option<Long> { let g = self.g.clone(); g.long(&self.sheet().text, NOTE, w) }
     /// Curseur posé sous la souris ; `select` : la sélection s'étend jusque-là.
     pub(super) fn note_point(&mut self, b: R, m: (f32, f32), select: bool) {
@@ -400,7 +403,7 @@ impl Core {
         self.dirty();
     }
     pub(super) fn note_go(&mut self, k: VIRTUAL_KEY, ctrl: bool, shift: bool) {
-        let Some(l) = self.long(if self.a.focus == Some(Field::Postit) { crate::panels::width(&Panel::Postit, &self.a) + 8. } else { crate::panels::width(&Panel::Notes, &self.a) } - 2. * crate::panels::P - 2. * S4) else { return };
+        let Some(l) = self.long(match self.a.focus { Some(Field::Postit) => crate::panels::width(&Panel::Postit, &self.a) + 8., Some(Field::Idea) => crate::panels::width(&Panel::Idea, &self.a), _ => crate::panels::width(&Panel::Notes, &self.a) } - 2. * crate::panels::P - 2. * S4) else { return };
         let mut n = self.sheet().caret;
         match k {
             VK_UP => n = l.line(n, -1), VK_DOWN => n = l.line(n, 1),
@@ -518,7 +521,7 @@ impl Core {
             }
             Act::DiscordJoin => { self.a.voice.status = discord::Status::Connecting; let _ = self.work.voice.send(discord::Ask::Login(self.a.ids.0.clone(), String::new())); }
             Act::DiscordOwn(on) => self.a.own_app = on,
-            a @ (Act::Mini(_) | Act::ObsSave | Act::ObsStart | Act::StopIn(_) | Act::StopLater | Act::GameOpen(_) | Act::GameSet(..) | Act::Report) => self.play_act(a),
+            a @ (Act::Mini(_) | Act::ObsSave | Act::ObsStart | Act::StopIn(_) | Act::StopLater | Act::GameOpen(_) | Act::GameSet(..) | Act::Report | Act::IdeaCopy | Act::Sky(_)) => self.play_act(a),
             a @ (Act::SeriesAdd(_) | Act::SeriesDel(_) | Act::SeriesSeen(_) | Act::SeriesStep(..) | Act::SeriesOpen(_) | Act::SeriesTry(_) | Act::RoomBell | Act::Evening(_) | Act::WeekGo(_) | Act::WeekCopy) => self.evening_act(a),
             a @ (Act::TwitchLogin | Act::TwitchLogout | Act::TwitchPage | Act::TwitchBell(_) | Act::TwitchTop(_)) => self.twitch_act(a),
             Act::DcOpen(c) => self.a.dc_open = if self.a.dc_open == c { String::new() } else { c },

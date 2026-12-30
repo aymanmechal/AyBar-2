@@ -133,6 +133,14 @@ Un jeu reconnu en plein écran s'ajoute à `games`. `rules_on` met ses réglages
 
 `report` dans `src/control/play.rs`, nettoyé par `src/core/report.rs` : dossier et nom de la personne, adresses mail et lignes qui parlent de ses fichiers sont retirés. Copié dans le presse-papiers, jamais envoyé.
 
+## Une idée ?
+
+`idea` dans `src/panels/play.rs`. Clic droit sur la barre, Réglages (Comportement) ou « proposer » dans Démarrer. Le texte est copié avec la version, jamais envoyé : AyBar n'a pas de serveur, et une adresse d'envoi dans un dépôt public serait vite inondée. Le brouillon reste jusqu'à la fermeture d'AyBar.
+
+## Météo
+
+`src/core/weather.rs`, `src/sys/weather.rs`, `src/panels/weather.rs`. Open-Meteo, relue toutes les 20 min. Dans l'agenda, un aperçu de six heures ; un clic ouvre le détail : quand la pluie arrive ou s'arrête, 24 heures, vent, pluie, UV, soleil et sept jours. Un clic sur un jour montre ses heures. Une colonne couvre trois heures et montre le pire des trois.
+
 ## Panneaux épinglés
 
 `src/control/stick.rs`. Un seul panneau est « ouvert » (`pop`) : celui qui a le clavier. Un panneau épinglé qu'on quitte passe dans `parked` : toujours dessiné, il redevient `pop` au premier clic. Peut être épinglé tout panneau d'une tuile, sauf Démarrer (`sticks` dans `src/app.rs`). Tuile et place sont gardées dans `stuck`. Épinglé, un panneau reste même par-dessus un plein écran.

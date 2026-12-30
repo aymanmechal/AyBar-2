@@ -154,6 +154,8 @@ impl Core {
             Act::StopLater => { self.play.told = true; self.close(); }
             Act::GameOpen(k) => self.a.game_open = (self.a.game_open.as_ref() != Some(&k)).then_some(k),
             Act::GameSet(k, w) => self.game_set(&k, w),
+            Act::Sky(i) => self.a.sky = i,
+            Act::IdeaCopy => { shell::copy(&format!("Idée pour AyBar ({})\r\n{}", env!("CARGO_PKG_VERSION"), self.a.idea.text.trim())); self.a.copied = true; }
             Act::Report => { shell::copy(&self.report()); self.a.copied = true; }
             _ => {}
         }

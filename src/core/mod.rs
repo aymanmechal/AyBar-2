@@ -25,4 +25,5 @@ pub mod time;
 pub mod series;
 pub mod twitch;
 pub mod usage;
+pub mod weather;
 pub mod v1;

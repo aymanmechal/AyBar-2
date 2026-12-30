@@ -49,11 +49,11 @@ pub struct Core {
     settled: bool,
 }
 /// Réglages et panneaux qu'on trouve depuis Démarrer : nom, autres mots, où ça mène.
-const PLACES: [(&str, &str, Act); 20] = [
+const PLACES: [(&str, &str, Act); 22] = [
     ("Couleur et thème d'AyBar", "sombre clair accent taille effets résumé matin", Act::Tab(0)), ("Cacher mes infos perso en direct", "obs stream live twitch privé", Act::Tab(0)), ("Tuiles de la barre", "widgets écran", Act::Tab(1)), ("Comportement de la barre", "démarrage mise à jour sauvegarde ville", Act::Tab(2)),
     ("Pastilles de Discord", "notifications messages", Act::Open(Panel::DiscordSet)), ("Où s'ouvrent les apps", "fenêtres place écran", Act::Open(Panel::Places)), ("Alléger ce PC", "démarrage lent jeu", Act::Open(Panel::Lighten)),
     ("Ménage", "ranger nettoyer corbeille", Act::Open(Panel::Tidy)), ("Luminosité des écrans", "cinéma", Act::Open(Panel::Screens)), ("Bluetooth", "casque manette", Act::Open(Panel::Bluetooth)),
-    ("Calendriers", "icloud agenda google", Act::Open(Panel::Calendars)), ("Twitch", "direct live stream chaînes", Act::Open(Panel::Twitch)), ("Séries et animes", "épisode sortie", Act::Open(Panel::Series)), ("Mode soirée", "film notifications cinéma ne pas déranger", Act::Open(Panel::Evening)), ("Signaler un problème", "bug ça bug rapport aide erreur", Act::Open(Panel::Bug)), ("Clips OBS", "sauver relecture replay enregistrer", Act::Open(Panel::Obs)), ("Réglages par jeu", "arrêter de jouer heure son sortie", Act::Open(Panel::Games)), ("Bilan de la semaine", "temps écran wrapped", Act::Open(Panel::Week)), ("Presse-papiers", "copier coller historique", Act::Open(Panel::Clip)), ("Nouveautés d'AyBar", "version", Act::Open(Panel::News)),
+    ("Calendriers", "icloud agenda google", Act::Open(Panel::Calendars)), ("Twitch", "direct live stream chaînes", Act::Open(Panel::Twitch)), ("Séries et animes", "épisode sortie", Act::Open(Panel::Series)), ("Mode soirée", "film notifications cinéma ne pas déranger", Act::Open(Panel::Evening)), ("Signaler un problème", "bug ça bug rapport aide erreur", Act::Open(Panel::Bug)), ("Proposer une idée", "suggestion ajout amélioration avis demande", Act::Open(Panel::Idea)), ("Météo", "pluie vent température prévisions uv temps", Act::Open(Panel::Weather)), ("Clips OBS", "sauver relecture replay enregistrer", Act::Open(Panel::Obs)), ("Réglages par jeu", "arrêter de jouer heure son sortie", Act::Open(Panel::Games)), ("Bilan de la semaine", "temps écran wrapped", Act::Open(Panel::Week)), ("Presse-papiers", "copier coller historique", Act::Open(Panel::Clip)), ("Nouveautés d'AyBar", "version", Act::Open(Panel::News)),
 ];
 fn todos_file() -> std::path::PathBuf { config::dir().join("taches.json") }
 
@@ -540,7 +540,7 @@ impl Core {
                 if act == Act::PlaceMap { self.map_down(m, r); return true; }
                 if let Act::TileRow(i) = act { self.a.tile_drag = Some(i); }
                 if let Act::TwitchRow(i) = act { self.a.channel_drag = self.a.cfg.top_channels().get(i).cloned(); self.dirty(); return true; }
-                if let Act::Focus(f @ (Field::Note | Field::Postit)) = act { self.a.focus = Some(f); self.note_point(r, m, unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0); self.text = Some(r); return true; }
+                if let Act::Focus(f @ (Field::Note | Field::Postit | Field::Idea)) = act { self.a.focus = Some(f); self.note_point(r, m, unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0); self.text = Some(r); return true; }
                 if act == Act::Canvas { self.a.focus = None; self.pen_down(r, m); return true; }
                 if let Act::Slide(s) = act { self.grab = Some((s, r)); self.slide(m.0); }
                 if self.bars.iter().any(|b| b.v.h.0 as isize == h) { self.tip = None; }
@@ -903,7 +903,7 @@ impl Core {
                     if id == "obs" { l.push(it(ic::FILM_STRIP, "Mes clips", Act::Open(Panel::Obs))); if let Some(p) = &self.a.obs.last { l.push(it(ic::FOLDER_OPEN, "Voir le dernier clip", Act::Reveal(p.replace('/', "\\")))); } l.push(line()); }
                     if id == "tidy" { l.extend([it(ic::SPARKLE, "Tout faire", Act::TidyAll), it(ic::FOLDER_SIMPLE, "Ranger maintenant", Act::TidyGo), it(ic::BROOM, "Nettoyer maintenant", Act::TidyClean), line()]); }
                 }
-                l.extend([it(ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)), it(ic::SQUARES_FOUR, "Choisir les tuiles", Act::Tab(1)), it(ic::CHART_BAR, "Gestionnaire des tâches", Act::Run("taskmgr.exe".into())), it(ic::STACK, "Vue des tâches", Act::TaskView), it(ic::DESKTOP, "Afficher le bureau", Act::Desktop), it(ic::LAYOUT, "Où s'ouvrent les apps", Act::Open(Panel::Places)), it(ic::CHAT_TEXT, "Ça bug ?", Act::Open(Panel::Bug)), line(), it(ic::X, "Quitter AyBar", Act::Quit)]);
+                l.extend([it(ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)), it(ic::SQUARES_FOUR, "Choisir les tuiles", Act::Tab(1)), it(ic::CHART_BAR, "Gestionnaire des tâches", Act::Run("taskmgr.exe".into())), it(ic::STACK, "Vue des tâches", Act::TaskView), it(ic::DESKTOP, "Afficher le bureau", Act::Desktop), it(ic::LAYOUT, "Où s'ouvrent les apps", Act::Open(Panel::Places)), it(ic::CHAT_TEXT, "Ça bug ?", Act::Open(Panel::Bug)), it(ic::LIGHTBULB, "Une idée ?", Act::Open(Panel::Idea)), line(), it(ic::X, "Quitter AyBar", Act::Quit)]);
                 Some(l)
             }
             _ => None,
@@ -1003,11 +1003,12 @@ impl Core {
     }
 
     // ---------- clavier ----------
-    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Serie => Some(&mut self.a.serie), Field::Bug => Some(&mut self.a.bug), Field::Stop => Some(&mut self.a.stop), Field::Channel => Some(&mut self.a.channel), Field::Search => Some(&mut self.a.search), Field::Chat => Some(&mut self.a.chat_text), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::SortName => Some(&mut self.a.sort_name), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret), Field::Note => Some(&mut self.a.note_text), Field::Postit => Some(&mut self.a.postit), Field::Time => Some(&mut self.a.when), Field::NoteTitle => Some(&mut self.a.note_title) } }
+    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Serie => Some(&mut self.a.serie), Field::Bug => Some(&mut self.a.bug), Field::Idea => Some(&mut self.a.idea), Field::Stop => Some(&mut self.a.stop), Field::Channel => Some(&mut self.a.channel), Field::Search => Some(&mut self.a.search), Field::Chat => Some(&mut self.a.chat_text), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::SortName => Some(&mut self.a.sort_name), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret), Field::Note => Some(&mut self.a.note_text), Field::Postit => Some(&mut self.a.postit), Field::Time => Some(&mut self.a.when), Field::NoteTitle => Some(&mut self.a.note_title) } }
     fn typed(&mut self) { if self.a.focus == Some(Field::Search) { self.a.sel = 0; self.find(true); }
         if matches!(self.a.focus, Some(Field::DeckName | Field::DeckValue)) { self.deck_typed(); }
         if self.a.focus == Some(Field::Note) { self.note_typed(); }
         if self.a.focus == Some(Field::Postit) { self.save_postit(); }
+        if self.a.focus == Some(Field::Idea) { self.a.copied = false; }
         self.dirty(); }
     fn char(&mut self, c: char) {
         if c.is_control() || self.pop.as_ref().is_none_or(|p| p.closing) { return; }
@@ -1025,7 +1026,7 @@ impl Core {
             VK_DOWN if n > 0 => { self.a.sel = (self.a.sel + 1) % n; self.follow(); self.dirty(); return; }
             VK_UP if n > 0 => { self.a.sel = (self.a.sel + n - 1) % n; self.follow(); self.dirty(); return; }
             VK_RETURN => { self.enter(); return; }
-            VK_UP | VK_DOWN | VK_HOME | VK_END | VK_PRIOR | VK_NEXT if matches!(self.a.focus, Some(Field::Note | Field::Postit)) => { self.note_go(VIRTUAL_KEY(k), ctrl, shift); return; }
+            VK_UP | VK_DOWN | VK_HOME | VK_END | VK_PRIOR | VK_NEXT if matches!(self.a.focus, Some(Field::Note | Field::Postit | Field::Idea)) => { self.note_go(VIRTUAL_KEY(k), ctrl, shift); return; }
             _ => {}
         }
         if self.a.focus.is_none() && self.pen_key(VIRTUAL_KEY(k), ctrl, shift) { return; }
@@ -1085,6 +1086,7 @@ impl Core {
             }
             Some(Field::Serie) => self.series_find(),
             Some(Field::Bug) => self.play_act(Act::Report),
+            Some(Field::Idea) => { self.a.idea.insert("\n"); self.typed(); }
             Some(Field::Channel) => { let id = crate::core::twitch::find(&self.a.twitch.all, &self.a.channel.text).first().map(|c| c.id.clone()); if let Some(id) = id { let (x, b) = self.pop.as_ref().map(|p| (p.x, p.bar)).unwrap_or_default(); self.act(Act::TwitchTop(id), x, b); } }
             Some(Field::Stop) => self.transit_find(),
             Some(Field::Team) => { let q = self.a.team.text.trim().to_string(); if q.len() > 1 { self.a.teams = None; let _ = self.work.foot.send(Match::Find(q)); } }
@@ -1182,7 +1184,7 @@ impl Core {
             Act::RunAdmin(p) => { self.close(); apps::run(&p, true); }
             Act::Reveal(p) => { self.close(); apps::reveal(&p); }
             Act::OpenUrl(u) => { self.close(); apps::run(&u, false); }
-            Act::Focus(Field::Note | Field::Postit) => {} // posé dès l'appui, au bon endroit
+            Act::Focus(Field::Note | Field::Postit | Field::Idea) => {} // posé dès l'appui, au bon endroit
             Act::Focus(f) => { self.a.focus = Some(f); if let Some(e) = self.edit() { e.end(true, false); } }
             Act::Pin(path, name) => { self.a.cfg.pins.push(Pin::App(PinApp { path, name })); self.pins_changed(); self.close(); }
             Act::Unpin(k) => { Core::take(&mut self.a.cfg.pins, &k); self.pins_changed(); self.close(); }

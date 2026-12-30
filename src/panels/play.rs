@@ -144,3 +144,18 @@ pub fn bug(ui: &mut Ui, a: &App, c: R) -> f32 {
     }
     b.bottom() + P
 }
+
+/// Proposer un ajout : on écrit, on copie, on colle à qui s'occupe d'AyBar.
+pub fn idea(ui: &mut Ui, a: &App, c: R) -> f32 {
+    let t = ui.t;
+    let mut y = ui.head(c, "Une idée ?", "");
+    ui.text("Qu'est-ce qui te manque, ou t'agace ?", r(c.x + 2., y, c.w, 20.), Font::Strong, 13.5, t.ink);
+    y += 26.;
+    ui.area(r(c.x, y, c.w, 130.), &a.idea, a.focus == Some(Field::Idea), "Je voudrais voir l'heure de mon bus sans sortir mon téléphone", Field::Idea);
+    y += 130. + S3;
+    let ready = !a.idea.text.trim().is_empty();
+    ui.button(r(c.x, y, c.w, 42.), if a.copied { "Copiée : colle-la avec Ctrl+V" } else { "Copier mon idée" }, Some(if a.copied { ic::CHECK } else { ic::COPY }), if ready { Kind::Main } else { Kind::Soft }, if ready { Act::IdeaCopy } else { Act::None });
+    y += 42. + S2;
+    ui.c.text("Envoie-la ensuite à Ayman, sur Discord par exemple.", r(c.x, y, c.w, 20.), Font::Text, 12.5, t.muted, Al::M);
+    y + 20. + P
+}

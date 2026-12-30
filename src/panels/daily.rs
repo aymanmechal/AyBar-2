@@ -1,7 +1,7 @@
 //! Au quotidien : En ce moment, agenda et météo, presse-papiers.
 use super::*;
 use super::start::hue_of;
-use crate::core::{paint::{Paint, Tool}, time::*};
+use crate::core::{paint::{Paint, Tool}, time::*, weather::deg};
 
 /// Ce qui sonne : arrêter, ou cinq minutes de plus.
 pub fn ringing(ui: &mut Ui, a: &App, c: R, y: f32) -> f32 {
@@ -159,18 +159,21 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
     if let Some(w) = a.weather.as_ref().filter(|_| !writing) {
         let b = r(c.x, y, c.w, 134.);
         ui.card(b);
+        ui.row_bg(key("wx", 0), b, false);
         ui.c.tinted(wx_icon(w.code, w.day), b.x + 34., b.y + 36., 38., &wx_tint(w.code, w.day), t.ink.a(0.8));
-        ui.text(&format!("{:.0}°", w.temp), r(b.x + 64., b.y + 12., 80., 34.), Font::Title, 30., t.ink);
+        ui.text(&deg(w.temp), r(b.x + 64., b.y + 12., 80., 34.), Font::Title, 30., t.ink);
         let city = a.cfg.city.as_ref().map(|x| x.name.as_str()).unwrap_or("");
-        ui.text(&format!("{} · ressenti {:.0}°", wx_label(w.code), w.feels), r(b.x + 64., b.y + 45., b.w - 74., 16.), Font::Text, 12., t.muted);
-        ui.c.text(city, r(b.x + 130., b.y + 14., b.w - 142., 18.), Font::Strong, 12.5, t.muted, Al::R);
+        ui.text(&format!("{} · ressenti {}", wx_label(w.code), deg(w.feels)), r(b.x + 64., b.y + 45., b.w - 74., 16.), Font::Text, 12., t.muted);
+        ui.c.text(city, r(b.x + 130., b.y + 14., b.w - 158., 18.), Font::Strong, 12.5, t.muted, Al::R);
+        ui.c.icon(ic::CARET_RIGHT, b.right() - 17., b.y + 23.5, 13., t.muted);
+        ui.hit_tip(b, Act::Open(Panel::Weather), "Toute la météo");
         let cw = (b.w - 16.) / 6.;
-        for (i, (h, temp, code)) in w.hours.iter().take(6).enumerate() {
+        for (i, h) in w.hours.iter().take(6).enumerate() {
             let x = b.x + 8. + i as f32 * cw;
-            ui.c.text(&format!("{h} h"), r(x, b.y + 72., cw, 14.), Font::Text, 11., t.muted, Al::M);
-            let day = (7..21).contains(h);
-            ui.c.tinted(wx_icon(*code, day), x + cw / 2., b.y + 96., 18., &wx_tint(*code, day), t.ink.a(0.8));
-            ui.c.text(&format!("{temp:.0}°"), r(x, b.y + 107., cw, 18.), Font::Strong, 12., t.ink, Al::M);
+            ui.c.text(&format!("{} h", h.h), r(x, b.y + 72., cw, 14.), Font::Text, 11., t.muted, Al::M);
+            let (code, day) = (h.code, h.light);
+            ui.c.tinted(wx_icon(code, day), x + cw / 2., b.y + 96., 18., &wx_tint(code, day), t.ink.a(0.8));
+            ui.c.text(&deg(h.temp), r(x, b.y + 107., cw, 18.), Font::Strong, 12., t.ink, Al::M);
         }
         y += 134. + S4;
     }

@@ -16,6 +16,7 @@ mod play;
 mod space;
 mod transit;
 mod twitch;
+mod weather;
 pub use places::{map_order, map_rect, map_scale};
 pub use start::{cell_at, cell_in};
 pub use settings::WAITING;
@@ -82,6 +83,8 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Obs => play::obs(ui, a, c),
         Panel::Games => play::games(ui, a, c),
         Panel::Bug => play::bug(ui, a, c),
+        Panel::Idea => play::idea(ui, a, c),
+        Panel::Weather => weather::weather(ui, a, c),
         Panel::Week => evening::week(ui, a, c),
         Panel::Deck => more::deck(ui, a, c),
         Panel::Spaces => space::models(ui, a, c),

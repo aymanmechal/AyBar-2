@@ -535,6 +535,16 @@ u.PostMessageW(dest, 16, 0, 0); time.sleep(0.6); go('Open(Shelf)', 'barre'); go(
 # « ça bug » : le rapport arrive dans le presse-papiers, sans le nom de la personne
 go('Open(Start)', 'barre'); text('signaler'); time.sleep(0.8); key(13); go('Focus(Bug)'); text('essai du rapport'); go('Report'); import tkinter; tk = tkinter.Tk(); tk.withdraw(); rep = until(lambda: (lambda s: 'Journal' in s and s)(tk.clipboard_get()), 5) or ''; tk.destroy()
 check('ça bug : rapport copié', 'essai du rapport' in rep and rep.startswith('AyBar 2.0.0') and 'Windows' in rep, rep[:400]); check('ça bug : rien de personnel', os.environ['USERNAME'].lower() not in rep.lower(), rep[-600:]); (OUT / 'rapport.txt').write_text(rep, encoding='utf8'); shot('135-bug'); close()
+# une idée : écrite sur deux lignes, copiée, brouillon gardé
+close() if panel() else None
+go('Open(Start)', 'barre'); text('proposer'); time.sleep(0.8); key(13); check('idée : panneau ouvert', until(lambda: zone('Focus(Idea)', 'panneau'), 5)); text('une manette'); key(13); text('et sa batterie'); shot('155-idee'); go('IdeaCopy'); tk = tkinter.Tk(); tk.withdraw(); rep_ = until(lambda: (lambda s: 'manette' in s and s)(tk.clipboard_get()), 5) or ''; tk.destroy()
+check('idée : copiée avec la version', rep_.startswith('Idée pour AyBar (2.') and rep_.replace('\r', '').endswith('une manette\net sa batterie'), rep_); close()
+# météo complète : depuis l'agenda, un autre jour, puis retour
+go('Open(Agenda)', 'barre'); wx_ = until(lambda: zone('Open(Weather)', 'panneau'), 15)
+if wx_:
+    click(wx_); check('météo : sept jours', until(lambda: zone('Sky(6)', 'panneau'), 5), zones()[-9:]); go('Sky(2)'); time.sleep(0.5); shot('156-meteo'); go('Open(Agenda)', 'panneau'); check('météo : retour à l\'agenda', until(lambda: zone('Focus(Plan)', 'panneau'), 5))
+else: print('météo : le service n\'a pas répondu, rien à essayer')
+close()
 # espace de travail : retient les fenêtres, les rouvre à leur place
 box = lambda h: (lambda r: (u.GetWindowRect(h, ctypes.byref(r)), (r.left, r.top, r.right - r.left, r.bottom - r.top))[1])(ctypes.wintypes.RECT())
 paint = lambda: next((h for h in tops() if exe(h).endswith('mspaint.exe') and box(h)[2] > 400), 0)

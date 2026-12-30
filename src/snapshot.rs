@@ -80,7 +80,12 @@ pub fn demo(real: bool) -> App {
     let d = a.now.day;
     let td = |id, text: &str, due, min| Todo { id, text: text.into(), due, min, done: false, rung: false, on: None, prio: (id == 2) as u8 + 2 * (id == 3) as u8, every: String::new() };
     a.todos = vec![td(1, "Rendre le livre à la bibliothèque", Some(d.add(-1)), None), td(2, "Dentiste", Some(d.add(1)), Some(900)), td(3, "Appeler mamie", Some(d), Some(1080)), td(4, "Trier les photos", None, None)];
-    a.weather = Some(Weather { temp: 7., feels: 4., code: 2, day: true, hours: (15..21).map(|h| (h, 8. - (h as f32 - 15.) * 0.7, [2, 3, 61, 61, 3, 1][h as usize - 15])).collect(), days: vec![] });
+    {
+        use crate::core::weather::{Hour, Sky};
+        let sky = |i: i64, min, max, code, rain, mm| Sky { day: d.add(i), min, max, code, rain, mm, wind: 18. + i as f32 * 4., gust: 34. + i as f32 * 7., uv: 1.2, rise: "08:22".into(), set: "17:02".into() };
+        let hours = (15..168).map(|n: u32| { let h = n % 24; Hour { day: d.add(n as i64 / 24), h, temp: 4. + 4. * ((h as f32 - 9.) / 24. * std::f32::consts::TAU).sin() - n as f32 / 60., code: match n { 17..=19 => 61, 40..=50 => 73, _ => [2, 3, 3, 1][n as usize / 2 % 4] }, light: (8..17).contains(&h), rain: match n { 17..=19 => 70, 40..=50 => 55, _ => n * 7 % 23 } } }).collect();
+        a.weather = Some(Weather { temp: 7., feels: 4., code: 2, day: true, hours, days: vec![sky(0, 1., 8., 61, 70, 2.4), sky(1, -1., 5., 73, 55, 4.), sky(2, -4., 3., 3, 15, 0.), sky(3, -2., 6., 1, 0, 0.), sky(4, 2., 9., 2, 5, 0.), sky(5, 4., 11., 80, 80, 12.), sky(6, 3., 8., 3, 20, 0.3)] });
+    }
     a.cfg.city = Some(City { name: "Lyon".into(), lat: 45.7, lon: 4.8 });
     let lim = |l: &str, u, rs, sp| Limit { label: l.into(), used: u, reset: rs, span: sp, idle: false };
     a.accounts = vec![Account { dir: "a".into(), name: "Perso".into(), plan: "Max 5x".into(), limits: vec![lim("Session", 0.42, 7800, 18000), lim("Semaine", 0.71, 190000, 604800)], error: String::new() }, Account { dir: "b".into(), name: "Compte 2".into(), plan: "Pro".into(), limits: vec![lim("Session", 0.08, 15000, 18000), lim("Semaine", 0.93, 86400 * 3, 604800)], error: String::new() }];
@@ -272,6 +277,10 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.timer = Default::default();
         a.postit.clear();
         s.panel(&format!("{mode}-agenda"), &mut a, Panel::Agenda, None);
+        s.panel(&format!("{mode}-meteo"), &mut a, Panel::Weather, None);
+        a.sky = 1;
+        s.panel(&format!("{mode}-meteo-demain"), &mut a, Panel::Weather, None);
+        a.sky = 0;
         { let was = (a.day, a.month); a.day = crate::sys::shell::local(a.foot[0].next[1].start).0; a.month = a.day; s.panel(&format!("{mode}-agenda-match"), &mut a, Panel::Agenda, None); (a.day, a.month) = was; }
         a.plan.set("Dîner chez Léa 28/12 20h");
         a.cal_edit = a.cal.events.get(1).cloned().map(Box::new);
@@ -467,6 +476,11 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             s.panel(&format!("{mode}-jeux"), &mut a, Panel::Games, None);
             (a.game_open, a.cfg.stop_at) = (None, 0);
             s.panel(&format!("{mode}-bug"), &mut a, Panel::Bug, None);
+            s.panel(&format!("{mode}-idee-vide"), &mut a, Panel::Idea, None);
+            (a.idea, a.focus) = (Edit::lines(), Some(Field::Idea));
+            a.idea.set("Voir le niveau de batterie de ma manette dans la barre, avec une alerte à 10 %");
+            s.panel(&format!("{mode}-idee"), &mut a, Panel::Idea, None);
+            (a.idea, a.focus) = (Edit::lines(), None);
             use crate::core::series::{Ep, Show};
             let now = a.unix;
             let ep = |id, season, number, h: i64| Some(Ep { id, season, number, at: now + h * 3600 });

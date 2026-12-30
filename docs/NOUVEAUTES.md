@@ -1,5 +1,11 @@
 # AyBar 2
 
+## 2.0.0-alpha.32 · 30 décembre 2026
+
+- Météo complète : clique sur la météo de l'agenda. Quand il va pleuvoir, les 24 heures à venir, le vent, les UV, le soleil et sept jours. Clique sur un jour pour voir ses heures.
+- « Une idée ? » : clic droit sur la barre, ou Réglages. Écris ce qui te manque, copie, envoie.
+- Météo de l'agenda : la lune remplace le soleil dès qu'il fait nuit.
+
 ## 2.0.0-alpha.31 · 30 décembre 2026
 
 - Transports, nouvelle tuile : ton prochain train, métro ou bus, en direct. Voie, retard et suppressions compris. Donne ton temps à pied, et la barre te dit quand partir.

@@ -231,7 +231,7 @@ impl Core {
         }
         if week { l.push(it(ic::CHART_BAR, "Ton bilan de la semaine est prêt".into(), Act::Open(Panel::Week))); }
         if l.is_empty() { return l; }
-        if let Some(d) = a.weather.as_ref().and_then(|w| w.days.iter().find(|d| d.0 == a.now.day)) { l.push(it(wx_icon(d.3, true), format!("{}, {:.0}° à {:.0}°", wx_label(d.3), d.1.min(d.2), d.1.max(d.2)), Act::Open(Panel::Agenda))); }
+        if let Some(d) = a.weather.as_ref().and_then(|w| w.days.iter().find(|d| d.day == a.now.day)) { l.push(it(wx_icon(d.code, true), format!("{}, {:.0}° à {:.0}°", wx_label(d.code), d.min, d.max), Act::Open(Panel::Weather))); }
         l.insert(0, it(' ', "Aujourd'hui".into(), Act::None));
         l
     }
