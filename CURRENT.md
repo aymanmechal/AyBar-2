@@ -2,8 +2,9 @@
 
 Mis à jour le 29 décembre 2026. Dernière version publiée : **2.0.0-alpha.22**. Moins de 80 lignes : retire ce qui est terminé.
 
-**Tout juste sortie, l'alpha.22** : panneaux épinglés, chaînes Twitch prioritaires,
-icônes cachées à la suite, place de la barre. Il attend d'être sûr avant de la proposer à ses amis.
+**En cours** : publication de l'alpha.23 : vocal en tout petit, clips OBS, réglages par jeu, heure d'arrêt, « Ça bug ». Ayman
+attend d'être sûr avant de la proposer à ses amis. Signature : le Microsoft Store est la seule voie sans avertissement (voir
+microsoft.com, « code signing options ») ; reporté, un vrai chantier (MSIX, mises à jour, certification).
 
 **Prochaine action** : Ayman essaie les connexions Discord et Twitch, invite ses amis comme testeurs de l'app Discord, puis donne
 le guide (`docs/AyBar-2-guide.pdf`) à un premier ami. Plus tard : une tuile de streamer (spectateurs, durée du direct, micro), et
@@ -42,11 +43,11 @@ Un point raté : note ici l'action faite et ce que tu as vu.
 
 ## État de référence
 
-Relevé sur le PC d'Ayman le 29 décembre 2026, alpha.21 pas encore publiée, sans ouvrir de fenêtre.
+Relevé sur le PC d'Ayman le 29 décembre 2026, alpha.23, sans ouvrir de fenêtre.
 
 | Contrôle | Résultat |
 | --- | --- |
 | `cargo clippy` | aucune erreur |
-| `cargo test` | 98 tests réussis |
+| `cargo test` | 100 tests réussis |
 | `--captures` | dessinées sans erreur |
 | Essais réels, un et deux écrans | sur GitHub : [dernier passage](https://github.com/aymanmechal/AyBar-2/actions/workflows/ci.yml) |

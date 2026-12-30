@@ -125,7 +125,7 @@ impl Core {
         self.play.told = true;
         let hm = |m: u32| format!("{}:{:02}", m / 60, m % 60);
         let it = |icon, label: String, act| Item { icon, label, act, danger: false };
-        let l = vec![it(' ', format!("Il est {}, tu voulais arrêter à {}", hm(self.a.now.min), hm(shell::local(t).1)), Act::None), it(ic::MOON_STARS, "J'arrête là".into(), Act::StopIn(0)), it(ic::GAME_CONTROLLER, "Encore une, puis j'arrête".into(), Act::StopLater)];
+        let l = vec![it(' ', format!("Tu voulais arrêter à {}", hm(shell::local(t).1)), Act::None), it(ic::MOON_STARS, "J'arrête là".into(), Act::StopIn(0)), it(ic::GAME_CONTROLLER, "Encore une, puis j'arrête".into(), Act::StopLater)];
         let b = &self.bars[0];
         let x = (b.screen.left + b.screen.right) / 2;
         self.show(Panel::Menu(l), x, 0);

@@ -700,12 +700,12 @@ def seen(act, name):  # le panneau change-t-il l'image, là où il est ouvert ?
     move(700, 300); time.sleep(0.6); a = ImageGrab.grab().convert('RGB'); go(act, 'barre'); ok = until(panel, 5); time.sleep(0.8); b = ImageGrab.grab().convert('RGB'); shot(name)
     l = [(int(x), int(y)) for n, _, x, y in zones() if n == 'panneau']; close()
     return bool(ok and l) and sum(a.getpixel(p) != b.getpixel(p) for p in l) > len(l) / 2
-q = subprocess.Popen([str(obs), '-n', '300', '127.0.0.1'], stdout=subprocess.DEVNULL); time.sleep(8)
+OLOG = OBS / 'logs' / '2026-12-29 23-00-00.txt'; olog('==== Replay Buffer Start ===='); q = subprocess.Popen([str(obs), '-n', '300', '127.0.0.1'], stdout=subprocess.DEVNULL); time.sleep(12)  # un OBS en bonne santé : aucune alerte ne décale la barre
 check('direct : rien de caché sans le demander', not mine()['stream'] and orange() > 200 and seen('Open(Agenda)', '115-direct-sans'))
 go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(0)'); go('Set("stream"'); check('direct : réglage gardé', until(lambda: mine()['stream'], 4)); close()
 check('direct : agenda absent de l\'image', not seen('Open(Agenda)', '116-direct-agenda')); check('direct : barre et Twitch à l\'image', orange() > 200 and seen('Open(Twitch)', '117-direct-twitch'))
 go('Open(Agenda)', 'barre'); check('direct : l\'agenda marche toujours', until(panel, 5)); close()
-q.kill(); time.sleep(8); check('direct fini : agenda à l\'image', seen('Open(Agenda)', '118-direct-fini'))
+olog('==== Shutting down ===='); q.kill(); time.sleep(12); check('direct fini : agenda à l\'image', seen('Open(Agenda)', '118-direct-fini'))
 # Everything : installé tout seul, puis relancé s'il se ferme
 ev = lambda: u.FindWindowW('EVERYTHING_TASKBAR_NOTIFICATION', None); move(700, 300)
 def wait_ev(s): return until(lambda: move(700 + int(time.time()) % 9, 300) or ev(), s)
