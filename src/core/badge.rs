@@ -32,12 +32,31 @@ pub fn label(n: u8) -> String { match n { 0 => String::new(), 10.. => "9+".into(
 pub fn text(n: u8) -> String { match n { 0 => "Messages dans tes serveurs, sans mention".into(), 1 => "1 mention ou message privé".into(), n => format!("{} mentions ou messages privés", label(n)) } }
 /// Nombre écrit par Discord dans la description de sa pastille (« 3 notifications ») ; sans nombre, un point.
 pub fn from_text(s: &str) -> u8 { s.split(|c: char| !c.is_ascii_digit()).find(|x| !x.is_empty()).map_or(0, |x| x.parse::<u32>().unwrap_or(99).clamp(1, 10) as u8) }
+/// Conversation non lue, lue dans la fenêtre de Discord : personne ou serveur, et combien.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sender { pub who: String, pub n: u32, pub server: bool }
+fn number(s: &str) -> Option<u32> { s.split_whitespace().next()?.parse().ok().filter(|n| *n > 0) }
+/// « Léa , 2 messages non lus ».
+pub fn dm(s: &str) -> Option<Sender> { let (who, n) = s.rsplit_once(',')?; Some(Sender { who: Some(who.trim()).filter(|w| !w.is_empty())?.into(), n: number(n)?, server: false }) }
+/// « 2 mentions, Les potes », dans un sens ou dans l'autre.
+pub fn server(s: &str) -> Option<Sender> {
+    let l: Vec<&str> = s.split(',').map(str::trim).collect();
+    let i = l.iter().position(|x| x.to_lowercase().contains("mention") && number(x).is_some())?;
+    let who = l.iter().enumerate().find(|(j, x)| *j != i && !x.is_empty() && !["non lu", "non lus", "unread"].contains(&x.to_lowercase().as_str()))?.1;
+    Some(Sender { who: who.to_string(), n: number(l[i])?, server: true })
+}
 /// « (3) Discord | #général » : ancien titre de sa fenêtre.
 pub fn from_title(s: &str) -> Option<u8> { s.strip_prefix('(')?.split_once(')')?.0.parse::<u32>().ok().map(|n| n.clamp(1, 10) as u8) }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn expediteurs() {
+        let s = |w: &str, n, server| Some(Sender { who: w.into(), n, server });
+        assert_eq!((dm("Léa , 1 message non lu"), dm("Tom, le vrai, 12 unread messages"), dm("Messages privés"), dm(", 3 messages")), (s("Léa", 1, false), s("Tom, le vrai", 12, false), None, None));
+        assert_eq!((server("2 mentions, Les potes"), server("non lu, Les potes, 1 mention"), server("non lu, Les potes"), server("mention, 3 amis")), (s("Les potes", 2, true), s("Les potes", 1, true), None, None));
+    }
     #[test]
     fn numbers() {
         assert_eq!((from_text("3 notifications"), from_text("Unread messages"), from_text("120 notifications")), (3, 0, 10));

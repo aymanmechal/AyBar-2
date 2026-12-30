@@ -521,6 +521,7 @@ impl Core {
             a @ (Act::TwitchLogin | Act::TwitchLogout | Act::TwitchPage | Act::TwitchBell(_) | Act::TwitchTop(_)) => self.twitch_act(a),
             Act::DcOpen(c) => self.a.dc_open = if self.a.dc_open == c { String::new() } else { c },
             Act::DcShow(c) => { let _ = self.work.voice.send(discord::Ask::Show(c)); self.act(Act::DiscordShow, x, bar); }
+            Act::DcFrom(who) => { if let Some(w) = self.a.discord() { crate::sys::worker::enter(w.hwnd, who); } self.act(Act::DiscordShow, x, bar); }
             Act::DiscordShow => {
                 self.close();
                 if let Some(w) = self.a.discord() { wins::show(w.hwnd); return; }

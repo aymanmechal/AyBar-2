@@ -13,7 +13,8 @@ pub enum Msg {
     /// Everything : installation finie, ou `None` pour un simple lancement.
     Everything(Option<Result<(), &'static str>>), GlowSeen(Option<&'static str>, Option<&'static str>), GlowGot(Result<(), &'static str>),
     /// Messages non lus de Discord, par fenêtre.
-    Unread(isize, Option<u8>), /// Apps coupées pour n'entendre que Discord ; `None` : Discord ne fait pas de son.
+    Unread(isize, Option<u8>), /// Qui a écrit, lu dans la fenêtre de Discord.
+    Senders(Vec<crate::core::badge::Sender>), /// Apps coupées pour n'entendre que Discord ; `None` : Discord ne fait pas de son.
     Solo(Option<Vec<String>>),
     /// Nouveau volume de ce qui joue ; `None` : lecteur introuvable, et le changement demandé.
     MediaVol(Option<f32>, f32), MediaMuted(Option<bool>), /// Lancée, refusée (`true`) ou introuvable.
@@ -69,6 +70,16 @@ pub fn tray(w: &Work) {
     }));
 }
 
+/// Qui a écrit : la pastille change un peu avant la liste de Discord, d'où plusieurs lectures.
+pub fn senders(w: &Work, h: isize) {
+    let o = w.out.clone();
+    thread(move || for ms in [300, 1200, 3500] {
+        std::thread::sleep(Duration::from_millis(ms));
+        let l = super::badge::senders(h);
+        if !l.is_empty() { o.send(Msg::Senders(l)); }
+    });
+}
+pub fn enter(h: isize, who: String) { thread(move || super::badge::enter(h, &who)); }
 /// Fichiers récents, pour le prochain clic droit.
 pub fn recents(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Recents(super::recent::list()))); }
 /// Appareils Bluetooth ; avec `link`, relie ou coupe d'abord, puis relit deux fois : la réponse prend quelques secondes.

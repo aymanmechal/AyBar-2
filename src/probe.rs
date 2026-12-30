@@ -14,6 +14,7 @@ pub fn run() -> String {
     let w = windows::list();
     p("fenêtres", format!("{}", w.len()));
     for x in &w { p("", format!("{} · {} caractères de titre", x.key, x.title.chars().count())); }
+    for x in w.iter().filter(|x| badge::ours(&x.exe)) { let t = std::time::Instant::now(); let l = badge::senders(x.hwnd); p("discord", format!("{} non lus {:?} en {:?}", l.len(), l.iter().map(|s| (s.who.chars().count(), s.n, s.server)).collect::<Vec<_>>(), t.elapsed())); }
     let a = audio::Sound::new().map(|s| s.read(true));
     p("son", format!("{a:?}"));
     p("musique", media::Player::new().map(|mut m| { let (x, art) = m.read(); format!("{:?} pochette {:?}", x.map(|x| (x.app, x.playing, x.dur > 0.)), art.flatten().map(|a| (a.0, a.1))) }).unwrap_or("indisponible".into()));

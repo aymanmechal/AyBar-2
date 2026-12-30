@@ -364,6 +364,7 @@ impl Core {
             Msg::Update(r) => self.updated(r),
             Msg::Everything(r) => { self.got_everything(r); return; }
             Msg::Unread(h, n) => self.unread(h, n),
+            Msg::Senders(l) => if a.held.is_some_and(|n| n > 0) { a.senders = l; },
             Msg::Solo(r) => self.solo(r),
             Msg::MediaVol(v, d) => {
                 // lecteur absent du mélangeur : le volume général

@@ -109,7 +109,7 @@ fn inbox(ui: &mut Ui, a: &App, c: R, mut y: f32) -> f32 {
         if a.unread().is_none() && v.channel.is_some() && !v.asking && !v.refused { return y; }
         let b = r(c.x, y, c.w, 58.);
         ui.card(b);
-        let (n, h) = if v.asking { ("Clique sur « Autoriser »", "La demande est affichée dans Discord") } else if v.refused { ("Discord n'a pas accepté", "Le vocal marche toujours") } else { ("Voir qui t'écrit", "Noms et messages, ici") };
+        let (n, h) = if v.asking { ("Clique sur « Autoriser »", "La demande est affichée dans Discord") } else if v.refused { ("Discord n'a pas accepté", "Le vocal marche toujours") } else { ("Lire les messages ici", "Sauf en « Ne pas déranger »") };
         ui.text(n, r(b.x + S4, b.y + 10., b.w - 120., 20.), Font::Strong, 13.5, t.ink);
         ui.text(h, r(b.x + S4, b.y + 30., b.w - 120., 18.), Font::Text, 12.5, t.muted);
         if !v.asking { ui.button(r(b.right() - 100., b.cy() - 16., 88., 32.), if v.refused { "Réessayer" } else { "Activer" }, None, Kind::Soft, Act::Voice(Ask::Notes)); }
@@ -166,20 +166,34 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
     ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::GEAR_SIX, "Pastilles et réglages", Act::Open(Panel::DiscordSet));
     ui.icon_btn(r(c.right() - 66., c.y, 32., 32.), ic::ARROW_SQUARE_OUT, "Afficher Discord", Act::DiscordShow);
     if v.status == Status::Ready { ui.icon_btn(r(c.right() - 100., c.y, 32., 32.), ic::ARROWS_IN, "En tout petit, toujours visible", Act::Mini(true)); }
-    if let Some(n) = a.unread().filter(|_| v.inbox.is_empty()) {
-        // arrivés avant la connexion : Discord n'annonce que les nouveaux
-        let old = v.notes && n > 0;
-        let b = r(c.x, y, c.w, if old { 64. } else { 48. });
+    // ceux dont le message est déjà affiché plus bas n'ont pas besoin d'une seconde ligne
+    let l: Vec<_> = a.senders.iter().filter(|_| a.unread().is_some()).filter(|s| s.server || !v.inbox.iter().any(|n| n.place.is_empty() && n.who == s.who)).collect();
+    if !l.is_empty() {
+        const ROW: f32 = 50.;
+        let b = r(c.x, y, c.w, l.len().min(4) as f32 * ROW);
+        ui.card(b);
+        ui.scroll("senders", b, l.len() as f32 * ROW, |ui, y0| for (i, s) in l.iter().enumerate() {
+            let q = r(b.x, y0 + i as f32 * ROW, b.w - 4., ROW);
+            if i > 0 { ui.filet(q.x + 54., q.y, q.w - 54. - S4); }
+            ui.row_bg(key("sender", i), q.pad(2., 2.), false);
+            let k = r(q.x + 10., q.cy() - 17., 34., 34.);
+            ui.c.circle(k.cx(), k.cy(), 17., t.accent_soft);
+            ui.c.text(&s.who.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), k, Font::Strong, 14., t.ink, Al::M);
+            ui.text(&s.who, r(q.x + 54., q.y + 7., q.w - 100., 19.), Font::Strong, 13.5, t.ink);
+            let (what, more) = (if s.server { "mention" } else { "message" }, if s.n > 1 { "s" } else { "" });
+            ui.text(&format!("{} {what}{more}", s.n), r(q.x + 54., q.y + 26., q.w - 100., 17.), Font::Text, 12.5, t.muted);
+            ui.c.glyph(ic::ARROW_SQUARE_OUT, q.right() - 24., q.cy(), 17., t.muted, Font::Icon);
+            ui.hit(q, if s.server { Act::DiscordShow } else { Act::DcFrom(s.who.clone()) });
+        });
+        y = b.bottom() + S2;
+    } else if let Some(n) = a.unread().filter(|_| v.inbox.is_empty()) {
+        let b = r(c.x, y, c.w, 48.);
         ui.card(b);
         let g = &a.cfg.discord;
         badge(ui.c, &t, g, (b.x + 26., b.cy()), Some(n), 1.1);
         let gone = a.unread.values().max() != Some(&n);
-        let q = r(b.x + 46., b.y, b.w - if gone { 140. } else { 60. }, b.h);
-        if old {
-            ui.text(&text(n), r(q.x, b.y + 12., q.w, 20.), Font::Strong, 13., t.ink);
-            ui.text("Les prochains s'afficheront ici.", r(q.x, b.y + 33., q.w, 18.), Font::Text, 12., t.muted);
-            ui.hit(b, Act::DiscordShow);
-        } else { ui.text(&text(n), q, Font::Strong, 13., t.ink); }
+        ui.text(&text(n), r(b.x + 46., b.y, b.w - if gone { 140. } else { 60. }, b.h), Font::Strong, 13., t.ink);
+        ui.hit(b, Act::DiscordShow);
         if gone { let w = ui.button_w("Effacer", false); ui.button(r(b.right() - w - 8., b.cy() - 16., w, 32.), "Effacer", None, Kind::Ghost, Act::DcSeen); }
         y = b.bottom() + S2;
     }

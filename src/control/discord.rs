@@ -9,12 +9,16 @@ impl Core {
         match n { Some(n) => { self.a.unread.insert(h, n); } None => { self.a.unread.remove(&h); } }
         let live = self.a.unread.values().max().copied();
         self.a.held = if self.discord_front() { live } else { self.a.held.max(live) };
+        if n.is_some_and(|n| n > 0) { crate::sys::worker::senders(&self.work, h); }
+        self.forget_senders();
     }
+    fn forget_senders(&mut self) { if self.a.held.is_none_or(|n| n == 0) { self.a.senders.clear(); } }
     /// Discord ouvert devant : il montre lui-même ses messages, la pastille gardée repart de la sienne.
     pub(super) fn discord_seen(&mut self) {
         self.a.unread.retain(|h, _| unsafe { IsWindow(Some(wins::hw(*h))).as_bool() });
         if self.discord_front() {
             self.a.held = self.a.unread.values().max().copied();
+            self.forget_senders();
             if !self.a.voice.inbox.is_empty() { self.a.voice.inbox.clear(); let _ = self.work.voice.send(discord::Ask::Read(String::new())); }
         }
     }
@@ -38,7 +42,7 @@ impl Core {
     pub(super) fn discord_act(&mut self, a: Act) {
         match a {
             Act::Dc(k, v) => { self.a.cfg.discord.set(k, v); self.save(); }
-            Act::DcSeen => { self.a.held = self.a.unread.values().max().copied(); self.close(); }
+            Act::DcSeen => { self.a.held = self.a.unread.values().max().copied(); self.forget_senders(); self.close(); }
             Act::Solo => { let l = Some(self.a.cfg.solo.clone()).filter(|l| !l.is_empty()); let _ = self.work.ask.send(Ask::Solo(l)); }
             _ => {}
         }

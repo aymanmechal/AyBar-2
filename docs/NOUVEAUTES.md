@@ -1,5 +1,9 @@
 # AyBar 2
 
+## 2.0.0-alpha.30 · 30 décembre 2026
+
+- Discord : le widget montre qui t'a écrit et combien de messages t'attendent, même en « Ne pas déranger », même sans relier ton compte. Un clic ouvre la conversation.
+
 ## 2.0.0-alpha.29 · 30 décembre 2026
 
 - Espaces : six modèles tout prêts (Jouer, Film ou série, Entre amis, Cours et devoirs, Créer, Faire un live). Chacun se remplit avec les apps de ton PC, et tu changes ce que tu veux.

@@ -151,7 +151,9 @@ Tourner règle le curseur sous la souris, ou celui de sa ligne si rien ne défil
 
 ## Qui t'écrit
 
-Événement `NOTIFICATION_CREATE` de Discord, avec l'autorisation `rpc.notifications.read`, demandée à part (`Notes`) : un refus laisse le vocal tel quel. Discord ne donne que ce qui arrive pendant qu'AyBar tourne, et ne permet pas de répondre par cette voie. Quarante messages au plus, en mémoire seulement, vidés dès que Discord passe devant. Jamais dans le journal ni dans le rapport « Ça bug ».
+Deux sources. **Qui a écrit** (`senders` dans `src/sys/badge.rs`) : quand la pastille change, AyBar lit par l'accessibilité de Windows la liste des messages privés non lus dans la fenêtre de Discord (`guild-list-unread-dms`), et les mentions des serveurs. Marche en « Ne pas déranger » et sans compte relié ; donne le nom et le nombre, pas le texte. Rien n'est écrit ni envoyé. Si Discord change sa page, on retombe sur le simple nombre.
+
+**Le texte** : événement `NOTIFICATION_CREATE` de Discord, avec l'autorisation `rpc.notifications.read`, demandée à part (`Notes`) : un refus laisse le vocal tel quel. En « Ne pas déranger », ou notifications de bureau coupées dans Discord, il n'envoie rien. Discord ne donne que ce qui arrive pendant qu'AyBar tourne, et ne permet pas de répondre par cette voie. Quarante messages au plus, en mémoire seulement, vidés dès que Discord passe devant. Jamais dans le journal ni dans le rapport « Ça bug ».
 
 ## Amis en vocal
 

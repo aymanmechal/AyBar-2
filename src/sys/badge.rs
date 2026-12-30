@@ -4,9 +4,43 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 use windows::core::PCWSTR;
+use crate::core::badge::{dm, server, Sender};
+use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 pub fn ours(exe: &str) -> bool { exe.to_lowercase().rsplit('\\').next().is_some_and(|f| matches!(f, "discord.exe" | "discordptb.exe" | "discordcanary.exe")) }
+
+/// Qui attend une réponse, lu dans la fenêtre de Discord par l'accessibilité : marche aussi en « Ne pas déranger », sans connexion.
+/// Discord construit cet arbre à la première demande : le premier essai peut ne rien voir.
+pub fn senders(h: isize) -> Vec<Sender> { read(h, None).unwrap_or_default() }
+/// Ouvre la conversation de cette personne, comme un clic dans Discord.
+pub fn enter(h: isize, who: &str) { let _ = read(h, Some(who)); }
+fn read(h: isize, open: Option<&str>) -> windows::core::Result<Vec<Sender>> {
+    unsafe {
+        let ui: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
+        let is = |k, v: VARIANT| ui.CreatePropertyCondition(k, &v);
+        let (text, item) = (is(UIA_ControlTypePropertyId, VARIANT::from(UIA_TextControlTypeId.0))?, is(UIA_ControlTypePropertyId, VARIANT::from(UIA_TreeItemControlTypeId.0))?);
+        let cache = ui.CreateCacheRequest()?;
+        cache.AddProperty(UIA_NamePropertyId)?;
+        let root = ui.ElementFromHandle(super::windows::hw(h))?;
+        let mut l = vec![];
+        if let Ok(g) = root.FindFirst(TreeScope_Descendants, &is(UIA_AutomationIdPropertyId, VARIANT::from("guild-list-unread-dms"))?) {
+            let all = g.FindAllBuildCache(TreeScope_Descendants, &text, &cache)?;
+            for i in 0..all.Length()? {
+                let e = all.GetElement(i)?;
+                let Some(s) = dm(&e.CachedName()?.to_string()) else { continue };
+                if open == Some(s.who.as_str()) { ui.ControlViewWalker()?.GetParentElement(&e)?.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)?.Invoke()?; return Ok(l); }
+                l.push(s);
+            }
+        }
+        if open.is_some() { return Ok(l); }
+        let all = root.FindAllBuildCache(TreeScope_Descendants, &item, &cache)?;
+        for i in 0..all.Length()? { if let Some(s) = server(&all.GetElement(i)?.CachedName()?.to_string()) { l.push(s); } }
+        Ok(l)
+    }
+}
 
 fn small((w, h, px): &Px) -> Vec<u8> { if (*w, *h) == (16, 16) { px.clone() } else { crate::ui::canvas::resize(px, (*w, *h), (16, 16)) } }
 /// Les onze pastilles de Discord : 1 à 9, « 9+ », puis le point.
