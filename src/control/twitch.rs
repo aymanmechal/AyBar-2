@@ -40,7 +40,7 @@ impl Core {
         sort(&mut s.live, self.a.cfg.top_channels());
         let old = &self.a.twitch;
         // la première liste dit ce qui est déjà commencé : rien à annoncer
-        if old.read && s.read && !(self.a.cfg.evening.on && self.a.cfg.evening.quiet) { if let Some(x) = fresh(&old.live, &s.live, &self.a.cfg.bells()).first() { self.a.notice = Some((format!("{} est en direct", x.name), if x.game.is_empty() { "Twitch".into() } else { x.game.clone() }, self.a.clock + 15.)); } }
+        if old.read && s.read && !self.a.cfg.calm() && !(self.a.cfg.evening.on && self.a.cfg.evening.quiet) { if let Some(x) = fresh(&old.live, &s.live, &self.a.cfg.bells()).first() { self.a.notice = Some((format!("{} est en direct", x.name), if x.game.is_empty() { "Twitch".into() } else { x.game.clone() }, self.a.clock + 15.)); } }
         let page = s.status == Status::Code && old.status != Status::Code;
         self.a.twitch = s;
         if page { self.twitch_act(Act::TwitchPage); }

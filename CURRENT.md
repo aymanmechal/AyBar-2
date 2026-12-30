@@ -1,13 +1,13 @@
 # AyBar 2 : où on en est
 
-Mis à jour le 30 décembre 2026. Dernière version publiée : **2.0.0-alpha.32**. Moins de 80 lignes : retire ce qui est terminé.
+Mis à jour le 31 décembre 2026. Dernière version publiée : **2.0.0-alpha.32**. Moins de 80 lignes : retire ce qui est terminé.
 
-**En cours** : l'alpha.32 ajoute la météo complète (depuis l'agenda) et « Une idée ? ». Essais verts, sauf la météo : Open-Meteo n'avait pas
-répondu au banc ; une fausse météo (`AYBAR_METEO`) la fait essayer depuis. Coupure d'Internet jamais essayée en vrai, Ayman verra plus
-tard. Mentions d'un serveur Discord : format supposé. Ayman attend d'être sûr avant de proposer AyBar à ses amis. Signature : seul le
-Microsoft Store évite l'avertissement ; reporté.
+**En cours** : l'alpha.34 réunit les profils de barre (huit modèles), la photo Discord et tout l'alpha.33, jamais publiée : ses deux
+passages ont échoué sur des défauts des essais (clic avant l'affichage, annonce confondue), corrigés. Aucune vraie photo Discord vue
+encore. Coupure d'Internet jamais essayée en vrai, Ayman verra plus tard. Mentions d'un serveur Discord : format supposé. Ayman attend
+d'être sûr avant de proposer AyBar à ses amis. Signature : seul le Microsoft Store évite l'avertissement ; reporté.
 
-**Prochaine action** : Ayman essaie Transports et la météo, puis son espace Fifa (posé dans ses réglages, jamais lancé). Ensuite : inviter ses
+**Prochaine action** : Ayman essaie les profils et dit quels modèles garder ou changer, puis Transports, la météo, puis son espace Fifa (posé dans ses réglages, jamais lancé). Ensuite : inviter ses
 amis comme testeurs de l'app Discord et donner le guide (`docs/AyBar-2-guide.pdf`) à un premier ami. Plus tard : une tuile de
 streamer (spectateurs, durée du direct, micro), et le découpage de `src/control.rs` ([PLAN.md](PLAN.md), étape 3) s'il le veut.
 

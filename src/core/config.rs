@@ -40,6 +40,9 @@ pub const TILES: [(&str, &str, &str); 23] = [
     ("desktop", "Bureau", "Un clic au bord pour voir le bureau"),
 ];
 
+/// Parmi elles, celles qui ont aussi une très grande taille.
+pub const GRAND: [&str; 2] = ["ai", "timer"];
+
 /// Barre des autres écrans pendant qu'un jeu ou un film remplit le principal. Rangée avec les barres par écran, à une place qu'aucun écran n'a.
 pub const RELAY: (i32, i32) = (i32::MIN, 0);
 pub fn place_key(at: (i32, i32)) -> String { if at == (0, 0) { String::new() } else { format!("{},{}", at.0, at.1) } }
@@ -173,6 +176,8 @@ pub struct Config {
     /// Apps du démarrage coupées par AyBar, pour tout rendre d'un clic.
     pub cut: Vec<String>,
     /// Étagère : fichiers posés sur la barre. Ils restent à leur place sur le disque.
+    /// Profils de barre, celui en cours, et les notifications d'avant s'il les coupe.
+    pub profiles: Vec<super::profile::Profile>, pub profile: String, pub hushed: Option<String>,
     pub shelf: Vec<String>, /// Montrer un moment le fichier qui vient d'être téléchargé.
     pub got: bool, /// Prévenir avant la pluie.
     pub rain: bool, /// Événements dont on compte les jours : titre et date.
@@ -248,7 +253,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            tidy_auto: false, tidy_at: 0, playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], got: true, rain: false, counts: Default::default(), tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, morning: true, morning_at: String::new(), stream: false, twitch: vec![], twitch_top: None, series: vec![], room: None, room_bell: true, evening: Default::default(), games: vec![], before: None, stop_at: 0, obs_alert: true, stuck: vec![], live: None, used: Default::default(), pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], transit: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            tidy_auto: false, tidy_at: 0, playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], profiles: vec![], profile: String::new(), hushed: None, got: true, rain: false, counts: Default::default(), tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, morning: true, morning_at: String::new(), stream: false, twitch: vec![], twitch_top: None, series: vec![], room: None, room_bell: true, evening: Default::default(), games: vec![], before: None, stop_at: 0, obs_alert: true, stuck: vec![], live: None, used: Default::default(), pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], transit: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
         }
     }
 }
@@ -288,17 +293,17 @@ impl Config {
         on_bar(&self.small, at).map_or(&[], |l| l)
     }
     pub fn flip_small(&mut self, at: (i32, i32), id: &str) { let l = self.small_at(at).to_vec(); flip(&mut self.small, l, at, id); }
-    /// Taille des limites d'IA : 0 petite, 1 moyenne, 2 grande. Une barre réglée à part ne suit pas la principale.
-    pub fn ai_size(&self, at: (i32, i32)) -> usize {
-        let has = |l: &[String]| l.iter().any(|t| t == "ai");
-        let big = self.large.as_ref().and_then(|m| match near(m, at) { Some(k) if at != (0, 0) => m.get(k), _ if at == (0, 0) || !self.own_bar(at) => m.get(""), _ => None });
-        if has(self.small_at(at)) { 0 } else if big.is_some_and(|l| has(l)) { 2 } else { 1 }
-    }
-    pub fn set_ai_size(&mut self, at: (i32, i32), n: usize) {
-        if (self.ai_size(at) == 0) != (n == 0) { self.flip_small(at, "ai"); }
+    /// Taille d'une tuile de `GRAND` : 0 petite, 1 moyenne, 2 grande. Une barre réglée à part ne suit pas la principale.
+    pub fn size_at(&self, at: (i32, i32), id: &str) -> usize { if self.small_at(at).iter().any(|t| t == id) { 0 } else if self.large_at(at).iter().any(|t| t == id) { 2 } else { 1 } }
+    fn large_at(&self, at: (i32, i32)) -> &[String] { self.large.as_ref().and_then(|m| match near(m, at) { Some(k) if at != (0, 0) => m.get(k), _ if at == (0, 0) || !self.own_bar(at) => m.get(""), _ => None }).map_or(&[], |l| l) }
+    pub fn set_size(&mut self, at: (i32, i32), id: &str, n: usize) {
+        if (self.size_at(at, id) == 0) != (n == 0) { self.flip_small(at, id); }
+        let mut l = self.large_at(at).to_vec();
+        l.retain(|t| t != id);
+        if n == 2 { l.push(id.into()); }
         let m = self.large.get_or_insert_default();
         let k = if at == (0, 0) { String::new() } else { near(m, at).cloned().unwrap_or(place_key(at)) };
-        m.insert(k, if n == 2 { vec!["ai".into()] } else { vec![] });
+        m.insert(k, l);
     }
     pub fn gauges_at(&self, at: (i32, i32)) -> Vec<String> { on_bar(&self.gauges, at).cloned().unwrap_or_else(|| vec!["cpu".into(), "ram".into()]) }
     pub fn flip_gauge(&mut self, at: (i32, i32), id: &str) { let l = self.gauges_at(at); flip(&mut self.gauges, l, at, id); }
@@ -332,13 +337,13 @@ impl Config {
     /// Avant un premier changement : la barre de relais part de ce qu'elle montrait.
     pub fn own_relay(&mut self, at: (i32, i32)) {
         if self.has_relay() { return; }
-        let big = self.ai_size(at) == 2;
+        let big = GRAND.into_iter().filter(|t| self.size_at(at, t) == 2).map(String::from).collect();
         let (t, s, g, d) = (self.relay_tiles(at), self.small_at(at).to_vec(), self.gauges_at(at), on_bar(&self.bar_decks, at).cloned().unwrap_or_default());
         self.bar_decks.get_or_insert_default().insert(place_key(RELAY), d);
         self.bars.insert(place_key(RELAY), t);
         self.small.get_or_insert_default().insert(place_key(RELAY), s);
         self.gauges.get_or_insert_default().insert(place_key(RELAY), g);
-        self.large.get_or_insert_default().insert(place_key(RELAY), if big { vec!["ai".into()] } else { vec![] });
+        self.large.get_or_insert_default().insert(place_key(RELAY), big);
     }
     pub fn reset_relay(&mut self) { let k = place_key(RELAY); self.bars.remove(&k); for m in [&mut self.small, &mut self.gauges, &mut self.bar_decks, &mut self.large].into_iter().flatten() { m.remove(&k); } }
     /// Tuiles montrées sur l'écran `at`, et la barre dont suivre les tailles et les jauges.

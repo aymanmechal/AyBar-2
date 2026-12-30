@@ -1,6 +1,6 @@
 [package]
 name = "aybar"
-version = "2.0.0-alpha.33"
+version = "2.0.0-alpha.34"
 edition = "2021"
 description = "La barre des tâches d'Ayman, en natif"
 license = "MIT"
@@ -67,6 +67,7 @@ features = [
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Accessibility",
   "Win32_Storage_FileSystem",
+  "Win32_Storage_Xps",
   "Win32_Storage_Packaging_Appx",
   "Win32_Storage_EnhancedStorage",
   "Win32_Networking_WinHttp",

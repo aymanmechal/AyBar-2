@@ -234,7 +234,11 @@ impl Core {
             // en début de semaine, c'est celle d'avant qu'on veut voir
             Panel::Week => { self.a.week = 0; self.a.week = if self.a.monday().add(2) > crate::core::usage::today(self.a.now.day, self.a.now.min, self.a.cfg.day_end) { -1 } else { 0 }; self.a.copied = false; }
             Panel::Twitch => { self.a.channel.clear(); self.more.twitch_at = Instant::now(); }
-            Panel::Discord => self.a.own_app = false,
+            Panel::Discord => {
+                self.a.own_app = false;
+                // Discord était réduit quand le message est arrivé : nouvel essai
+                if self.a.senders.iter().any(|s| self.a.face_of(s).is_none()) { if let Some((h, _)) = self.a.unread.iter().max_by_key(|x| *x.1) { crate::sys::worker::senders(&self.work, *h); } }
+            }
             Panel::Tidy => self.tidy_look(),
             Panel::Big => self.big_look(),
             Panel::Sort => self.sort_look(),
@@ -245,6 +249,7 @@ impl Core {
             Panel::Lueur => { self.a.glow = None; self.more.glow_at = Instant::now(); if !self.a.lueur.installed { crate::sys::worker::glow_look(&self.work); } }
             Panel::Foot => { self.a.team.clear(); self.a.teams = None; }
             Panel::Transit => self.transit_open(),
+            Panel::Profile(id) => { let n = self.a.cfg.profiles.iter().find(|p| p.id == *id).map(|p| p.name.clone()).unwrap_or_default(); self.a.profile_name.set(&n); }
             Panel::DeckEdit(id) => { (self.a.step, self.a.space_tab) = (0, 0); self.a.space_found.clear(); self.load_button(&id.clone()); }
             _ => {}
         }
@@ -580,13 +585,14 @@ impl Core {
             }
             a @ (Act::TidyGo | Act::TidyAll | Act::TidyBack | Act::TidyClean | Act::TidyKind(_) | Act::TidyLine(_) | Act::TidyBin) => self.tidy_act(a),
             a @ (Act::ShelfItem(_) | Act::ShelfDel(_) | Act::ShelfAll | Act::ShelfClear) => self.shelf_act(a),
+            a @ (Act::Profile(_) | Act::ProfileNew(_) | Act::ProfileDel(_) | Act::ProfileSet(..) | Act::ProfileIcon(..) | Act::ProfileColor(..) | Act::ProfileHide(..)) => self.profile_act(a, from, bar),
             a @ (Act::Lag | Act::LagAgain | Act::LagBack | Act::NoticeGo | Act::ShelfUp(_) | Act::GotItem(_) | Act::GotKeep(_) | Act::Paper(_) | Act::TripOpen(_) | Act::TripTime(..) | Act::TripDay(..) | Act::TripOff(_) | Act::PlanCount) => self.alert_act(a, from, bar),
             a @ (Act::TidyAuto | Act::BigShow(_) | Act::BigAsk(_) | Act::BigBin(_)) => self.big_act(a),
             a @ (Act::SortOn(_) | Act::SortOpen(_) | Act::SortName(_) | Act::SortTick(_) | Act::SortTickAll(_) | Act::SortPick(_) | Act::SortTo(_) | Act::SortNew | Act::SortGo) => self.sort_act(a, from, bar),
             Act::ReadText => self.read_text(),
             a @ (Act::TransitStop(_) | Act::TransitPick(_) | Act::TransitBack | Act::TransitDel(_) | Act::TransitWalk(_) | Act::TransitUp(_)) => self.transit_act(a),
             Act::WifiAgain => { self.a.fault = None; crate::sys::worker::net_again(self.a.net.name.clone()); self.more.net_at = Instant::now() + Duration::from_secs(8); }
-            a @ (Act::SpaceNew | Act::SpaceFrom(_) | Act::SpaceAgain | Act::SpaceDel(_) | Act::SpaceUp(_) | Act::SpaceLow(_) | Act::SpaceAdd(_) | Act::SpaceTab(_) | Act::SpaceVeil(_) | Act::SpaceGlow(_) | Act::SpacePin(_) | Act::SpaceQuiet | Act::SpaceChain) => self.space_act(a, from, bar),
+            a @ (Act::SpaceNew | Act::SpaceFrom(_) | Act::SpaceAgain | Act::SpaceDel(_) | Act::SpaceUp(_) | Act::SpaceLow(_) | Act::SpaceAdd(_) | Act::SpaceTab(_) | Act::SpaceBar(_) | Act::SpaceVeil(_) | Act::SpaceGlow(_) | Act::SpacePin(_) | Act::SpaceQuiet | Act::SpaceChain) => self.space_act(a, from, bar),
             a @ (Act::GlowGet | Act::GlowNo | Act::GlowFull) => self.glow_act(a),
             Act::LueurOpen => { self.close(); if let Some(e) = lueur::exe() { apps::run(&e.to_string_lossy(), false); } self.more.glow_at = Instant::now() + Duration::from_secs(3); }
             Act::TeamAdd(i) => { if let Some(t) = self.a.teams.take().and_then(|l| l.into_iter().nth(i)) { if !self.a.cfg.teams.iter().any(|x| x.id == t.id) { self.a.cfg.teams.push(t); } } self.a.team.clear(); self.a.focus = None; self.save(); self.foot_soon(60); }

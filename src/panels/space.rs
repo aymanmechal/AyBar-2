@@ -41,7 +41,7 @@ pub fn edit(ui: &mut Ui, a: &App, c: R, b: &Button) -> f32 {
     ui.segments(r(c.x, c.y, c.w, 36.), "space", &[("Apps", None), ("Ambiance", None), ("Allure", None)], a.space_tab, Act::SpaceTab);
     let c = r(c.x, c.y + 36. + S3, c.w, 0.);
     let m = b.mood.clone().unwrap_or_default();
-    let y = match a.space_tab { 0 => list(ui, a, c, b, &m), 1 => mood(ui, a, c, &m), _ => super::more::look(ui, c, b) } + S3;
+    let y = match a.space_tab { 0 => list(ui, a, c, b, &m), 1 => mood(ui, a, c, &m), _ => super::more::button_look(ui, c, b) } + S3;
     ui.button(r(c.x, y, c.w, 38.), if on { "Quitter cet espace" } else { "Lancer cet espace" }, Some(if on { ic::X } else { ic::PLAY }), Kind::Main, Act::Deck(b.id.clone()));
     y + 38. + P
 }
@@ -107,6 +107,13 @@ fn mood(ui: &mut Ui, a: &App, c: R, m: &Mood) -> f32 {
         y = ui.section(c.x, y, c.w, "Lueur");
         ui.segments(r(c.x, y, c.w, 36.), "sglow", &GLOWS.map(|g| (g.1, None)), GLOWS.iter().position(|g| g.0 == m.glow).unwrap_or(0), |i| Act::SpaceGlow(GLOWS[i].0));
         y += 36. + S4;
+    }
+    if !a.cfg.profiles.is_empty() {
+        y = ui.section(c.x, y, c.w, "Barre");
+        let l: Vec<(&str, &str)> = std::iter::once(("", "Inchangée")).chain(a.cfg.profiles.iter().map(|p| (p.id.as_str(), p.name.as_str()))).collect();
+        let w = (c.w - 2. * 6.) / 3.;
+        for (i, (id, name)) in l.iter().enumerate() { ui.button(r(c.x + (i % 3) as f32 * (w + 6.), y + (i / 3) as f32 * 38., w, 32.), name, None, if m.bar == *id { Kind::Main } else { Kind::Soft }, Act::SpaceBar(id.to_string())); }
+        y += l.len().div_ceil(3) as f32 * 38. + S2;
     }
     y = ui.section(c.x, y, c.w, "Panneaux épinglés");
     let w = (c.w - 3. * 6.) / 4.;

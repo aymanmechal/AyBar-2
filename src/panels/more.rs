@@ -187,9 +187,10 @@ pub fn foot(ui: &mut Ui, a: &App, c: R) -> f32 {
     y + P
 }
 
-pub const DECK_ICONS: [(&str, char, &str); 16] = [
+pub const DECK_ICONS: [(&str, char, &str); 24] = [
     ("eclair", ic::LIGHTNING, "Éclair"), ("note", ic::NOTE, "Note"), ("film", ic::FILM_STRIP, "Vidéo"), ("dossier", ic::FOLDER_SIMPLE, "Dossier"), ("manette", ic::GAME_CONTROLLER, "Jeu"), ("musique", ic::MUSIC_NOTE, "Musique"), ("globe", ic::GLOBE, "Site"), ("clavier", ic::KEYBOARD, "Clavier"),
     ("balle", ic::SOCCER_BALL, "Foot"), ("lampe", ic::LIGHTBULB, "Lumière"), ("micro", ic::MICROPHONE, "Micro"), ("ecran", ic::MONITOR, "Écran"), ("coeur", ic::HEART, "Cœur"), ("etoile", ic::STAR, "Étoile"), ("menage", ic::TRASH, "Ménage"), ("code", ic::COMMAND, "Commande"),
+    ("maison", ic::HOUSE, "Maison"), ("diplome", ic::GRADUATION_CAP, "Étude"), ("mallette", ic::BRIEFCASE, "Travail"), ("popcorn", ic::POPCORN, "Popcorn"), ("palette", ic::PALETTE, "Palette"), ("antenne", ic::BROADCAST, "Direct"), ("plume", ic::FEATHER, "Plume"), ("cafe", ic::COFFEE, "Café"),
 ];
 /// Icône d'un raccourci ; celles d'AyBar 1 sont rapprochées des nôtres.
 pub fn deck_icon(s: &str) -> char {
@@ -231,16 +232,17 @@ pub fn deck(ui: &mut Ui, a: &App, c: R) -> f32 {
     y + 20. + P - 4.
 }
 
-/// Icône et couleur d'un bouton.
-pub fn look(ui: &mut Ui, c: R, b: &crate::core::deck::Button) -> f32 {
-    let (t, id) = (ui.t, &b.id);
+pub fn button_look(ui: &mut Ui, c: R, b: &crate::core::deck::Button) -> f32 { look(ui, c, &b.icon, &b.color, |i| Act::DeckIcon(b.id.clone(), i), |h| Act::DeckColor(b.id.clone(), h)) }
+/// Icône et couleur, au choix.
+pub fn look(ui: &mut Ui, c: R, icon: &str, color: &str, on_icon: impl Fn(usize) -> Act, on_color: impl Fn(String) -> Act) -> f32 {
+    let t = ui.t;
     let w = c.w / 8.;
     for (i, (_, ch, name)) in DECK_ICONS.iter().enumerate() {
         let k = r(c.x + (i % 8) as f32 * w + w / 2. - 17., c.y + (i / 8) as f32 * 38., 34., 34.);
-        if deck_icon(&b.icon) == *ch { ui.c.rect(k, R_CTL, t.accent_soft); }
-        ui.icon_btn_c(k, *ch, name, t.muted, Font::Icon, Act::DeckIcon(id.clone(), i));
+        if deck_icon(icon) == *ch { ui.c.rect(k, R_CTL, t.accent_soft); }
+        ui.icon_btn_c(k, *ch, name, t.muted, Font::Icon, on_icon(i));
     }
-    swatches(ui, r(c.x, c.y + 76. + S2, c.w, 0.), &b.color, |h| Act::DeckColor(id.clone(), h), None)
+    swatches(ui, r(c.x, c.y + DECK_ICONS.len().div_ceil(8) as f32 * 38. + S2, c.w, 0.), color, on_color, None)
 }
 pub fn deck_edit(ui: &mut Ui, a: &App, c: R, id: &str) -> f32 {
     let t = ui.t;
@@ -255,7 +257,7 @@ pub fn deck_edit(ui: &mut Ui, a: &App, c: R, id: &str) -> f32 {
     ui.field(r(c.x + 48., y, c.w - 48., 40.), None, &a.deck_name, a.focus == Some(Field::DeckName), "Nom du bouton", Field::DeckName);
     y += 40. + S3;
     if b.space() { return super::space::edit(ui, a, r(c.x, y, c.w, 0.), b); }
-    y = look(ui, r(c.x, y, c.w, 0.), b) + S2;
+    y = button_look(ui, r(c.x, y, c.w, 0.), b) + S2;
     y = ui.section(c.x, y, c.w, if b.steps.len() > 1 { "Étapes, dans l'ordre" } else { "Ce qu'il fait" });
     let i = a.step.min(b.steps.len().saturating_sub(1));
     let mut x = c.x;

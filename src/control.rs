@@ -21,6 +21,7 @@ mod glow;
 mod more;
 mod places;
 mod play;
+mod profile;
 mod tidy;
 mod timer;
 mod transit;
@@ -50,11 +51,11 @@ pub struct Core {
     settled: bool,
 }
 /// Réglages et panneaux qu'on trouve depuis Démarrer : nom, autres mots, où ça mène.
-const PLACES: [(&str, &str, Act); 25] = [
+const PLACES: [(&str, &str, Act); 26] = [
     ("Couleur et thème d'AyBar", "sombre clair accent taille effets résumé matin", Act::Tab(0)), ("Cacher mes infos perso en direct", "obs stream live twitch privé", Act::Tab(0)), ("Tuiles de la barre", "widgets écran", Act::Tab(1)), ("Comportement de la barre", "démarrage mise à jour sauvegarde ville", Act::Tab(2)),
     ("Pastilles de Discord", "notifications messages", Act::Open(Panel::DiscordSet)), ("Où s'ouvrent les apps", "fenêtres place écran", Act::Open(Panel::Places)), ("Alléger ce PC", "démarrage lent jeu", Act::Open(Panel::Lighten)),
     ("Ménage", "ranger nettoyer corbeille", Act::Open(Panel::Tidy)), ("Luminosité des écrans", "cinéma", Act::Open(Panel::Screens)), ("Bluetooth", "casque manette", Act::Open(Panel::Bluetooth)),
-    ("Calendriers", "icloud agenda google", Act::Open(Panel::Calendars)), ("Twitch", "direct live stream chaînes", Act::Open(Panel::Twitch)), ("Séries et animes", "épisode sortie", Act::Open(Panel::Series)), ("Mode soirée", "film notifications cinéma ne pas déranger", Act::Open(Panel::Evening)), ("Signaler un problème", "bug ça bug rapport aide erreur", Act::Open(Panel::Bug)), ("Pourquoi ça rame ?", "lent lag saccade ping chauffe", Act::Lag), ("Réunir ou alléger des PDF", "photo scan papiers étagère téléchargement compresser fusionner", Act::Open(Panel::Shelf)), ("Batterie de la manette", "souris casque bluetooth", Act::Open(Panel::Bluetooth)), ("Proposer une idée", "suggestion ajout amélioration avis demande", Act::Open(Panel::Idea)), ("Météo", "pluie vent température prévisions uv temps", Act::Open(Panel::Weather)), ("Clips OBS", "sauver relecture replay enregistrer", Act::Open(Panel::Obs)), ("Réglages par jeu", "arrêter de jouer heure son sortie", Act::Open(Panel::Games)), ("Bilan de la semaine", "temps écran wrapped", Act::Open(Panel::Week)), ("Presse-papiers", "copier coller historique", Act::Open(Panel::Clip)), ("Nouveautés d'AyBar", "version", Act::Open(Panel::News)),
+    ("Calendriers", "icloud agenda google", Act::Open(Panel::Calendars)), ("Twitch", "direct live stream chaînes", Act::Open(Panel::Twitch)), ("Séries et animes", "épisode sortie", Act::Open(Panel::Series)), ("Mode soirée", "film notifications cinéma ne pas déranger", Act::Open(Panel::Evening)), ("Signaler un problème", "bug ça bug rapport aide erreur", Act::Open(Panel::Bug)), ("Pourquoi ça rame ?", "lent lag saccade ping chauffe", Act::Lag), ("Réunir ou alléger des PDF", "photo scan papiers étagère téléchargement compresser fusionner", Act::Open(Panel::Shelf)), ("Batterie de la manette", "souris casque bluetooth", Act::Open(Panel::Bluetooth)), ("Nouveau profil de barre", "mode étude travail jeu tuiles", Act::Open(Panel::Profiles)), ("Proposer une idée", "suggestion ajout amélioration avis demande", Act::Open(Panel::Idea)), ("Météo", "pluie vent température prévisions uv temps", Act::Open(Panel::Weather)), ("Clips OBS", "sauver relecture replay enregistrer", Act::Open(Panel::Obs)), ("Réglages par jeu", "arrêter de jouer heure son sortie", Act::Open(Panel::Games)), ("Bilan de la semaine", "temps écran wrapped", Act::Open(Panel::Week)), ("Presse-papiers", "copier coller historique", Act::Open(Panel::Clip)), ("Nouveautés d'AyBar", "version", Act::Open(Panel::News)),
 ];
 fn todos_file() -> std::path::PathBuf { config::dir().join("taches.json") }
 
@@ -119,6 +120,7 @@ impl Core {
         c.timer_back();
         c.place_keys();
         c.text_key();
+        c.profile_start();
         c.rewatch();
         c.screens();
         c.stuck_back();
@@ -901,7 +903,7 @@ impl Core {
                 if let (Some(id), Some(b)) = (tile_of(act), on.and_then(|i| self.bars.get(i))) {
                     let at = self.look_at(b);
                     l.push(it(' ', TILES.iter().find(|t| t.0 == id).map_or("", |t| t.1), Act::None));
-                    if id == "ai" { let n = self.a.cfg.ai_size(at); for (i, s) in ["Petite : le logo", "Moyenne : la plus utilisée", "Grande : session et semaine"].into_iter().enumerate() { l.push(it(if n == i { ic::CHECK } else { ' ' }, s, Act::AiSize(i))); } l.push(line()); }
+                    if config::GRAND.contains(&id) { let n = self.a.cfg.size_at(at, id); for (i, s) in if id == "ai" { ["Petite : le logo", "Moyenne : la plus utilisée", "Grande : session et semaine"] } else { ["Petite : l'icône", "Moyenne : le temps", "Grande : lancer et arrêter d'ici"] }.into_iter().enumerate() { l.push(it(if n == i { ic::CHECK } else { ' ' }, s, Act::TileSize(id.into(), i))); } l.push(line()); }
                     else if config::SIZED.contains(&id) { l.push(if self.a.cfg.small_at(at).iter().any(|t| t == id) { it(ic::ARROWS_OUT, "Afficher en grand", Act::Small(id.into())) } else { it(ic::ARROWS_IN, "Icône seule", Act::Small(id.into())) }); }
                     let now = config::blocks(self.a.cfg.tiles_at(at)).iter().position(|b| b.iter().any(|t| t == id));
                     for (i, (icon, name)) in [(ic::ARROW_LEFT, "Mettre à gauche"), (ic::COLUMNS, "Mettre au milieu"), (ic::ARROW_RIGHT, "Mettre à droite")].into_iter().enumerate() { if now != Some(i) { l.push(it(icon, name, Act::Side(id.into(), i))); } }
@@ -911,6 +913,10 @@ impl Core {
                     if id == "obs" { l.push(it(ic::FILM_STRIP, "Mes clips", Act::Open(Panel::Obs))); if let Some(p) = &self.a.obs.last { l.push(it(ic::FOLDER_OPEN, "Voir le dernier clip", Act::Reveal(p.replace('/', "\\")))); } l.push(line()); }
                     if id == "tidy" { l.extend([it(ic::SPARKLE, "Tout faire", Act::TidyAll), it(ic::FOLDER_SIMPLE, "Ranger maintenant", Act::TidyGo), it(ic::BROOM, "Nettoyer maintenant", Act::TidyClean), line()]); }
                 }
+                // d'abord les profils : c'est le plus court chemin pour changer de barre
+                for p in &self.a.cfg.profiles { l.push(it(if p.id == self.a.cfg.profile { ic::CHECK } else { crate::panels::deck_icon(&p.icon) }, &p.name, Act::Profile(p.id.clone()))); }
+                l.push(it(if self.a.cfg.profiles.is_empty() { ic::LAYOUT } else { ic::PLUS }, if self.a.cfg.profiles.is_empty() { "Créer un profil de barre" } else { "Nouveau profil" }, Act::Open(Panel::Profiles)));
+                l.push(line());
                 l.extend([it(ic::GEAR_SIX, "Réglages", Act::Open(Panel::Settings)), it(ic::SQUARES_FOUR, "Choisir les tuiles", Act::Tab(1)), it(ic::CHART_BAR, "Gestionnaire des tâches", Act::Run("taskmgr.exe".into())), it(ic::STACK, "Vue des tâches", Act::TaskView), it(ic::DESKTOP, "Afficher le bureau", Act::Desktop), it(ic::LAYOUT, "Où s'ouvrent les apps", Act::Open(Panel::Places)), it(ic::CHAT_TEXT, "Ça bug ?", Act::Open(Panel::Bug)), it(ic::LIGHTBULB, "Une idée ?", Act::Open(Panel::Idea)), line(), it(ic::X, "Quitter AyBar", Act::Quit)]);
                 Some(l)
             }
@@ -1011,9 +1017,10 @@ impl Core {
     }
 
     // ---------- clavier ----------
-    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Serie => Some(&mut self.a.serie), Field::Bug => Some(&mut self.a.bug), Field::Idea => Some(&mut self.a.idea), Field::Stop => Some(&mut self.a.stop), Field::Channel => Some(&mut self.a.channel), Field::Search => Some(&mut self.a.search), Field::Chat => Some(&mut self.a.chat_text), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::SortName => Some(&mut self.a.sort_name), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret), Field::Note => Some(&mut self.a.note_text), Field::Postit => Some(&mut self.a.postit), Field::Time => Some(&mut self.a.when), Field::NoteTitle => Some(&mut self.a.note_title) } }
+    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Serie => Some(&mut self.a.serie), Field::Bug => Some(&mut self.a.bug), Field::Idea => Some(&mut self.a.idea), Field::ProfileName => Some(&mut self.a.profile_name), Field::Stop => Some(&mut self.a.stop), Field::Channel => Some(&mut self.a.channel), Field::Search => Some(&mut self.a.search), Field::Chat => Some(&mut self.a.chat_text), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::SortName => Some(&mut self.a.sort_name), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret), Field::Note => Some(&mut self.a.note_text), Field::Postit => Some(&mut self.a.postit), Field::Time => Some(&mut self.a.when), Field::NoteTitle => Some(&mut self.a.note_title) } }
     fn typed(&mut self) { if self.a.focus == Some(Field::Search) { self.a.sel = 0; self.find(true); }
         if matches!(self.a.focus, Some(Field::DeckName | Field::DeckValue)) { self.deck_typed(); }
+        if self.a.focus == Some(Field::ProfileName) { self.profile_typed(); }
         if self.a.focus == Some(Field::Note) { self.note_typed(); }
         if self.a.focus == Some(Field::Postit) { self.save_postit(); }
         if self.a.focus == Some(Field::Idea) { self.a.copied = false; }
@@ -1114,6 +1121,7 @@ impl Core {
             Some(Field::Pass) => self.act(Act::CalLogin, x, b),
             Some(f @ (Field::Plan | Field::Feed)) => self.planned(f),
             Some(Field::DeckName) => self.a.focus = Some(Field::DeckValue),
+            Some(Field::ProfileName) => self.a.focus = None,
             Some(Field::DeckValue) if !self.a.space_found.is_empty() => self.act(Act::SpaceAdd(0), x, b),
             Some(Field::DeckValue) => self.a.focus = None,
             Some(Field::SortName) => self.sort_named(),
@@ -1157,7 +1165,8 @@ impl Core {
         let mut seen = vec![];
         for (_, name, path) in l { let k = name.to_lowercase(); if seen.contains(&k) { continue; } seen.push(k); o.push(Found::App { name, path }); if seen.len() == 6 { break; } }
         // ce qui est dans AyBar : réglages, tâches, notes
-        let mut l: Vec<(u32, Found)> = PLACES.iter().map(|(n, words, a)| (score(n, &q).max(score(words, &q)), Found::Place(n, a.clone()))).collect();
+        let mut l: Vec<(u32, Found)> = PLACES.iter().map(|(n, words, a)| (score(n, &q).max(score(words, &q)), Found::Place(n.to_string(), a.clone()))).collect();
+        l.extend(self.a.cfg.profiles.iter().filter(|p| p.id != self.a.cfg.profile).map(|p| (score(&p.name, &q).max(score("profil barre mode", &q)), Found::Place(format!("Passer à {}", p.name), Act::Profile(p.id.clone())))));
         l.extend(self.a.open_todos().into_iter().map(|t| (score(&t.text, &q), Found::Task(t.text.clone(), t.when(self.a.now.day)))));
         l.extend(self.a.notes.iter().map(|n| (score(&n.title, &q), Found::Note(n.path.clone(), n.title.clone()))));
         l.retain(|x| x.0 > 0 && q.chars().count() > 2);
@@ -1339,10 +1348,11 @@ impl Core {
                 self.close();
             }
             Act::Small(id) => { if let Some(at) = self.edit_at(bar) { self.a.cfg.flip_small(at, &id); } self.save(); self.close(); }
-            Act::AiSize(n) => { if let Some(at) = self.edit_at(bar) { self.a.cfg.set_ai_size(at, n); } self.save(); self.close(); }
+            Act::TileSize(t, n) => { if let Some(at) = self.edit_at(bar) { self.a.cfg.set_size(at, &t, n); } self.save(); self.close(); }
             Act::SmallAt(i) => {
                 let at = self.tile_edit().unwrap_or_default();
-                if TILES[i].0 == "ai" { let n = self.a.cfg.ai_size(at); self.a.cfg.set_ai_size(at, (n + 1) % 3); } else { self.a.cfg.flip_small(at, TILES[i].0); }
+                let id = TILES[i].0;
+                if config::GRAND.contains(&id) { let n = self.a.cfg.size_at(at, id); self.a.cfg.set_size(at, id, (n + 1) % 3); } else { self.a.cfg.flip_small(at, TILES[i].0); }
                 self.save();
             }
             Act::Tile(i) => { let id = TILES[i].0; let at = self.tile_edit(); let l = self.a.cfg.edit_tiles(at); if l.iter().any(|t| t == id) { l.retain(|t| t != id); } else { config::place(l, id, config::block_of(id), usize::MAX); } self.save(); }
@@ -1443,6 +1453,7 @@ impl Core {
         self.end_note();
         self.evening_end();
         self.space_end();
+        self.profile_end();
         self.rules_end();
         self.desk_end();
         self.solo_end();

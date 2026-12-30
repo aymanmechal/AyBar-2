@@ -12,7 +12,8 @@ pub enum Panel { Start, Folder(String), Media, Timer, Todos, Agenda, System, Mon
     Week, Evening, /// Vocal en tout petit, clips, jeux, rapport.
     Voice, Obs, Games, Bug, /// Proposer un ajout.
     Idea, /// Météo complète, depuis l'agenda.
-    Weather, Deck, DeckEdit(String), /// Modèles d'espace.
+    Weather, /// Profils de barre : en créer un, le régler.
+    Profiles, Profile(String), Deck, DeckEdit(String), /// Modèles d'espace.
     Spaces, Calendars, Discord, /// Réglages de Discord.
     DiscordSet, Notes, Lighten, Tidy, Sort, Big, Shelf, /// Où s'ouvrent les apps.
     Places, /// Pense-bête : on écrit, rien à enregistrer.
@@ -40,7 +41,7 @@ pub enum Sl { Game(usize), Evening, Volume, Mic, Hue, Ink, Seek, Glow, Mixer(usi
     Chime, Dawn }
 impl From<Sl> for usize { fn from(s: Sl) -> usize { match s { Sl::Game(i) => 400 + i, Sl::Evening => 9, Sl::Volume => 0, Sl::Mic => 1, Sl::Hue => 2, Sl::Ink => 5, Sl::Seek => 6, Sl::Glow => 3, Sl::Mixer(i) => 10 + i, Sl::Voice(i) => 100 + i, Sl::Dim => 4, Sl::Chime => 7, Sl::Dawn => 8, Sl::Light(i) => 200 + i, Sl::Shade(i) => 300 + i } } }
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Field { Bug, Idea, Stop, Channel, Serie, Search, Todo, City, Name, Team, DeckName, DeckValue, SortName, Plan, User, Pass, Feed, ClientId, ClientSecret, Note, NoteTitle, Chat, Postit, Time }
+pub enum Field { Bug, Idea, ProfileName, Stop, Channel, Serie, Search, Todo, City, Name, Team, DeckName, DeckValue, SortName, Plan, User, Pass, Feed, ClientId, ClientSecret, Note, NoteTitle, Chat, Postit, Time }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Act {
@@ -56,7 +57,8 @@ pub enum Act {
     News(usize), OldNews, /// Barre conseillée : demander, puis refaire.
     ArrangeAsk, Arrange, /// Tuile en icône seule ou en grand, sur la barre du clic ; `SmallAt` : depuis les réglages.
     Small(String), SmallAt(usize), /// Limites d'IA : 0 petite, 1 moyenne, 2 grande.
-    AiSize(usize), /// Accueil : usage du PC, voulu ou non (`setup::group`).
+    TileSize(String, usize), /// Profil : le mettre, en créer un (modèle), le retirer, option, icône, couleur, épingle cachée.
+    Profile(String), ProfileNew(Option<usize>), ProfileDel(String), ProfileSet(String, &'static str), ProfileIcon(String, usize), ProfileColor(String, String), ProfileHide(String, String), /// Accueil : usage du PC, voulu ou non (`setup::group`).
     Want(String), /// Changer de bloc sur la barre du clic : 0 gauche, 1 milieu, 2 droite. Dans les réglages : ligne à glisser, et titre d'un bloc.
     /// Places des fenêtres : retenir (clé d'app), oublier, choisir, poser (moitiés, agrandie), tout ranger, carte, reprendre l'ancien script.
     PlaceKeep(String), PlaceForget(usize), PlaceSel(usize), PlaceTo(usize), PlaceAll, PlaceMap, PlaceImport,
@@ -76,7 +78,7 @@ pub enum Act {
     TransitStop(usize), TransitPick(usize), TransitBack, TransitDel(usize), TransitWalk(usize), TransitUp(usize), WifiAgain,
     SpaceNew, /// Créer à partir d'un modèle.
     SpaceFrom(usize), SpaceAgain, SpaceDel(usize), SpaceUp(usize), /// Réduite dès qu'elle est ouverte, ou à sa place.
-    SpaceLow(usize), SpaceAdd(usize), SpaceTab(usize), SpaceVeil(u8), SpaceGlow(&'static str), SpacePin(&'static str), SpaceQuiet, SpaceChain,
+    SpaceLow(usize), SpaceAdd(usize), SpaceTab(usize), SpaceBar(String), SpaceVeil(u8), SpaceGlow(&'static str), SpacePin(&'static str), SpaceQuiet, SpaceChain,
     Relay(bool), Side(String, usize), TileRow(usize), TileHead(usize), /// Jauge montrée ou non sur cette barre.
     Gauge(String),
     /// Alléger ce PC : une app du démarrage, toutes les conseillées, tout rendre, transparence, animations.
@@ -219,7 +221,7 @@ pub enum Clip { Text(String), Image(Rc<Img>) }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Found { App { name: String, path: String }, File { name: String, dir: String, folder: bool }, Calc(String), Timer(u32), Chrono, Web(String), Ask(String), Todo(String), /// Note ou dessin ; tâche notée ; réglage ou panneau d'AyBar.
-    Note(PathBuf, String), Task(String, String), Place(&'static str, Act) }
+    Note(PathBuf, String), Task(String, String), Place(String, Act) }
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Timer { pub total: u32, pub left: f32, pub on: bool, /// Chronomètre : `left` monte depuis zéro.
@@ -336,7 +338,7 @@ pub struct App {
     pub ids: (String, String), pub own_app: bool, /// Conversation dépliée dans le panneau Discord.
     pub dc_open: String, pub twitch: crate::sys::twitch::State, /// Série cherchée, réponses ; semaine montrée (0 : en cours), et si son image vient d'être copiée.
     pub obs: crate::core::obs::State, pub obs_busy: bool, /// Jeu déplié dans la liste.
-    pub game_open: Option<String>, pub bug: Edit, pub idea: Edit, pub sky: usize, pub channel: Edit, pub serie: Edit, pub series: Option<Vec<crate::core::series::Show>>, /// Tous les épisodes de chaque série suivie ; série dépliée ; animes du moment ; recherche en cours.
+    pub game_open: Option<String>, pub bug: Edit, pub idea: Edit, pub profile_name: Edit, pub sky: usize, pub channel: Edit, pub serie: Edit, pub series: Option<Vec<crate::core::series::Show>>, /// Tous les épisodes de chaque série suivie ; série dépliée ; animes du moment ; recherche en cours.
     pub episodes: HashMap<i64, Vec<crate::core::series::Ep>>, pub serie_open: Option<i64>, pub trending: Vec<String>, pub serie_busy: bool, pub week: i64, pub copied: bool, /// OBS ou un autre logiciel de direct est lancé.
     pub streaming: bool,
     pub voice: VoiceState, pub client: Edit, pub client_secret: Edit,
@@ -353,7 +355,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, still: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, tint: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, indexing: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            relaying: false, preview: false, tile_drag: None, channel_drag: None, place_sel: None, script: None, pop_at: (0, 0), media_vol: (0., -1.), media_cut: false, dc_vol: (0., -1.), voice_turn: (0, -1.), glow: None, glow_busy: false, glow_rival: None, glow_new: false, plan_opt: (0, 10, false), plan_count: false, lag: Default::default(), cells: vec![], got: vec![], paper: false, trip: None, notice_to: None, drag_on: None, todo_pick: None, todo_edit: None, awake_until: 0, clock_tab: 0, laps: vec![], form: Form { min: 480, repeat: crate::core::alarm::Repeat::Once, edit: None }, unread: HashMap::new(), held: None, senders: vec![], transit: Default::default(), stop: Default::default(), fault: None, cut: 0, lift: None, editing: false, every_busy: false, light: None, cut_now: vec![], tidy: None, tidy_busy: false, tidy_bin: false, tidy_said: String::new(), sort: None, sort_open: None, sort_edit: None, sort_name: Edit::default(), sort_sel: Default::default(), sort_pick: false, big: None, big_ask: None, big_out: 0., focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, arranging: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", ids: crate::core::ids::ids(), own_app: false, dc_open: String::new(), twitch: Default::default(), obs: Default::default(), obs_busy: false, game_open: None, bug: Default::default(), idea: Edit::lines(), sky: 0, channel: Default::default(), serie: Default::default(), series: None, episodes: Default::default(), serie_open: None, trending: vec![], serie_busy: false, week: 0, copied: false, streaming: false, voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, space_tab: 0, space_found: vec![], unix: 0,
+            relaying: false, preview: false, tile_drag: None, channel_drag: None, place_sel: None, script: None, pop_at: (0, 0), media_vol: (0., -1.), media_cut: false, dc_vol: (0., -1.), voice_turn: (0, -1.), glow: None, glow_busy: false, glow_rival: None, glow_new: false, plan_opt: (0, 10, false), plan_count: false, lag: Default::default(), cells: vec![], got: vec![], paper: false, trip: None, notice_to: None, drag_on: None, todo_pick: None, todo_edit: None, awake_until: 0, clock_tab: 0, laps: vec![], form: Form { min: 480, repeat: crate::core::alarm::Repeat::Once, edit: None }, unread: HashMap::new(), held: None, senders: vec![], transit: Default::default(), stop: Default::default(), fault: None, cut: 0, lift: None, editing: false, every_busy: false, light: None, cut_now: vec![], tidy: None, tidy_busy: false, tidy_bin: false, tidy_said: String::new(), sort: None, sort_open: None, sort_edit: None, sort_name: Edit::default(), sort_sel: Default::default(), sort_pick: false, big: None, big_ask: None, big_out: 0., focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, arranging: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", ids: crate::core::ids::ids(), own_app: false, dc_open: String::new(), twitch: Default::default(), obs: Default::default(), obs_busy: false, game_open: None, bug: Default::default(), idea: Edit::lines(), profile_name: Default::default(), sky: 0, channel: Default::default(), serie: Default::default(), series: None, episodes: Default::default(), serie_open: None, trending: vec![], serie_busy: false, week: 0, copied: false, streaming: false, voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, space_tab: 0, space_found: vec![], unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }
@@ -374,7 +376,8 @@ impl App {
     pub fn keys_in(f: &Folder) -> Vec<String> { let mut l = vec![]; crate::bar::flat(&f.apps, &mut l); l.iter().map(|x| crate::sys::apps::key_of(&x.path)).collect() }
     /// Rangée d'apps : épingles et dossiers, puis apps ouvertes qui ne sont rangées nulle part.
     pub fn rebuild(&mut self) {
-        let mut o: Vec<Slot> = self.cfg.pins.iter().map(|p| match p {
+        let shown = |p: &&Pin| !self.cfg.hidden(&match p { Pin::App(x) => crate::sys::apps::key_of(&x.path), Pin::Folder(f) => f.id.clone() });
+        let mut o: Vec<Slot> = self.cfg.pins.iter().filter(shown).map(|p| match p {
             Pin::App(x) => { let key = crate::sys::apps::key_of(&x.path); Slot::App { name: self.named(&key, &x.name), key, path: x.path.clone(), pinned: true } }
             Pin::Folder(f) => Slot::Folder(f.clone()),
         }).collect();
@@ -449,6 +452,12 @@ impl App {
     /// Événement de l'agenda dans moins de 30 minutes, ou qui vient de commencer.
     pub fn soon(&self) -> Option<(&str, i64)> {
         self.cal.events.iter().filter(|e| e.day == self.now.day && !self.cfg.event(e.key()).1).filter_map(|e| Some((e.title.as_str(), e.min? as i64 - self.now.min as i64))).filter(|x| (-5..=30).contains(&x.1)).min_by_key(|x| x.1)
+    }
+    /// Photo de qui écrit : celle prise dans Discord, sinon celle du vocal ou d'un message reçu, au même nom.
+    pub fn face_of(&self, s: &crate::core::badge::Sender) -> Option<&Rc<Img>> {
+        let v = &self.voice;
+        let known = || v.members.iter().chain(v.there.iter().flatten()).find(|m| m.name == s.who).map(|m| &m.face).or_else(|| v.inbox.iter().find(|n| n.who == s.who).map(|n| &n.face)).and_then(|f| self.crests.get(f));
+        self.crests.get(&format!("dc:{}", s.who)).or_else(|| if s.server { None } else { known() })
     }
     /// Prochain jour compté : titre, et jours restants.
     pub fn countdown(&self) -> Option<(&str, i64)> { self.cfg.counts.values().map(|(t, d)| (t.as_str(), d.num() - self.now.day.num())).filter(|x| x.1 >= 0).min_by_key(|x| x.1) }

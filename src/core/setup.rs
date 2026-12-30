@@ -169,12 +169,12 @@ mod tests {
     fn tailles_claude() {
         let mut c = Config::default();
         tiles(&mut c, Has { discord: true, screens: 2 }, &ASKED);
-        assert_eq!([c.ai_size((0, 0)), c.ai_size((-1920, 0)), c.ai_size(RELAY)], [0, 1, 1]);
-        c.set_ai_size((0, 0), 2);
-        assert_eq!([c.ai_size((0, 0)), c.ai_size((-1920, 0)), c.ai_size(RELAY)], [2, 1, 1]);
-        c.set_ai_size(RELAY, 2);
-        c.set_ai_size((0, 0), 1);
-        assert_eq!([c.ai_size((0, 0)), c.ai_size(RELAY)], [1, 2]);
+        assert_eq!([c.size_at((0, 0), "ai"), c.size_at((-1920, 0), "ai"), c.size_at(RELAY, "ai")], [0, 1, 1]);
+        c.set_size((0, 0), "ai", 2);
+        assert_eq!([c.size_at((0, 0), "ai"), c.size_at((-1920, 0), "ai"), c.size_at(RELAY, "ai")], [2, 1, 1]);
+        c.set_size(RELAY, "ai", 2);
+        c.set_size((0, 0), "ai", 1);
+        assert_eq!([c.size_at((0, 0), "ai"), c.size_at(RELAY, "ai")], [1, 2]);
         assert_eq!(c.small_at((0, 0)), ["todos"]);
     }
 }

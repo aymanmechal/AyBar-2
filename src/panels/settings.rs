@@ -229,8 +229,9 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
         }
         1 => {
             // chaque écran peut avoir sa propre barre
+            y = super::profile::strip(ui, a, r(c.x, y, c.w, 0.));
             let several = g.all_screens && a.screens.len() > 1;
-            use crate::core::config::RELAY;
+            use crate::core::config::{GRAND, RELAY};
             let relay = several && a.tile_screen == a.screens.len();
             // aucun : l'écran principal
             let cur = if relay { Some(RELAY) } else { a.screens.get(a.tile_screen).filter(|s| several && !s.main).map(|s| s.at) };
@@ -266,7 +267,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             let last = l.iter().rev().find(|x| x.1 < 3).and_then(|x| x.0);
             const ROW: f32 = 50.;
             const HEAD: f32 = 32.;
-            let vh = if relay { 320. } else if several { 390. } else { 440. };
+            let vh = if relay { 320. } else if several { 390. } else { 440. } - if a.cfg.profiles.len() > 4 { 40. } else { 0. };
             let total: f32 = l.iter().map(|x| if x.0.is_some() { ROW } else { HEAD }).sum();
             ui.card(r(c.x, y, c.w, vh));
             ui.scroll("tiles", r(c.x, y, c.w, vh), total, |ui, y0| {
@@ -299,7 +300,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
                     if two {
                         let at = if relay && !own { a.screens.iter().find(|s| !s.main).map_or((0, 0), |s| s.at) } else { cur.unwrap_or_default() };
                         let small = a.cfg.small_at(at).iter().any(|t| t == id);
-                        let (icon, tip) = match (id, a.cfg.ai_size(at)) { ("ai", 0) => (ic::ARROWS_OUT, "Taille moyenne"), ("ai", 1) => (ic::ARROWS_OUT, "En grand : session et semaine"), _ if small => (ic::ARROWS_OUT, "Afficher en grand"), _ => (ic::ARROWS_IN, "Icône seule") };
+                        let (icon, tip) = match (GRAND.contains(&id), a.cfg.size_at(at, id)) { (true, 0) => (ic::ARROWS_OUT, "Taille moyenne"), (true, 1) => (ic::ARROWS_OUT, if id == "ai" { "En grand : session et semaine" } else { "En très grand" }), _ if small => (ic::ARROWS_OUT, "Afficher en grand"), _ => (ic::ARROWS_IN, "Icône seule") };
                         ui.icon_btn(r(e.x - 34., k.cy() - 16., 32., 32.), icon, tip, Act::SmallAt(*i));
                     }
                     if on && (Some(*i) != first || *g > 0) { ui.icon_btn(r(e.x, k.cy() - 16., 32., 32.), ic::CARET_UP, "Avancer", Act::TileMove(*i, -1)); }

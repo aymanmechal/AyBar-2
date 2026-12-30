@@ -17,8 +17,9 @@ pub struct Mood { /// Autres écrans : 0 inchangés, 1 sombres, 2 noirs.
     pub veil: u8, /// Lueur : vide (inchangée), un de ses profils, ou « off ».
     pub glow: String, /// Panneaux épinglés : tuile et place.
     pub panels: Vec<(String, i32, i32)>, pub quiet: bool, /// Une app après l'autre : la fenêtre d'avant est là.
-    pub chain: bool }
-impl Mood { pub fn changes(&self) -> bool { self.veil > 0 || self.quiet || !self.glow.is_empty() || !self.panels.is_empty() } }
+    pub chain: bool, /// Profil de barre à mettre ; vide : inchangée.
+    #[serde(skip_serializing_if = "String::is_empty")] pub bar: String }
+impl Mood { pub fn changes(&self) -> bool { !self.bar.is_empty() || self.veil > 0 || self.quiet || !self.glow.is_empty() || !self.panels.is_empty() } }
 /// Modèle d'espace. `apps` : pour chaque ligne, la première installée est prise ; réduite ou non.
 pub struct Model { pub name: &'static str, pub line: &'static str, pub icon: &'static str, pub color: &'static str, veil: u8, glow: &'static str, panels: &'static [&'static str], quiet: bool, apps: &'static [(&'static [&'static str], bool)] }
 pub const MODELS: [Model; 6] = [
@@ -35,7 +36,7 @@ impl Model {
         let is = |n: &str, want: &str| n.eq_ignore_ascii_case(want) || n.get(..want.len()).is_some_and(|s| s.eq_ignore_ascii_case(want)) && n[want.len()..].strip_prefix(' ').is_some_and(|r| r.bytes().all(|b| b.is_ascii_digit()));
         self.apps.iter().filter_map(|(l, low)| l.iter().find_map(|w| index.iter().find(|x| is(&x.0, w))).map(|x| (x.0.as_str(), x.1.as_str(), *low))).collect()
     }
-    pub fn mood(&self) -> Mood { Mood { veil: self.veil, glow: self.glow.into(), panels: self.panels.iter().map(|p| (p.to_string(), 0, 0)).collect(), quiet: self.quiet, chain: true } }
+    pub fn mood(&self) -> Mood { Mood { veil: self.veil, glow: self.glow.into(), panels: self.panels.iter().map(|p| (p.to_string(), 0, 0)).collect(), quiet: self.quiet, chain: true, bar: String::new() } }
 }
 /// Espace en cours, et de quoi rendre le PC comme il était.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -43,7 +44,8 @@ impl Model {
 pub struct Live { pub id: String, /// Lueur avant : mode et profil.
     pub glow: Option<(String, String)>, /// Panneaux épinglés par l'espace.
     pub panels: Vec<String>, /// Notifications avant.
-    pub profile: Option<String> }
+    pub profile: Option<String>, /// Profil de barre avant.
+    pub bar: String }
 
 pub const KINDS: [(&str, &str, &str); 7] = [
     ("app", "App", "Chemin d'une app, d'un fichier ou d'un dossier"), ("url", "Lien", "https://…"), ("keys", "Touches", "Ctrl+Maj+M"), ("text", "Texte", "Texte à taper"),

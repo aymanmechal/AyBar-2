@@ -217,4 +217,7 @@ pub const TRAM: char = '\u{e9ec}';
 pub const BUS: char = '\u{e106}';
 pub const BOAT: char = '\u{e786}';
 pub const MAP_PIN: char = '\u{e316}';
+pub const BRIEFCASE: char = '\u{e0ee}';
+pub const POPCORN: char = '\u{eb4e}';
+pub const FEATHER: char = '\u{e9c0}';
 pub const CLAUDE_LOGO: char = '\u{f8f0}';

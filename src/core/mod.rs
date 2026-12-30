@@ -15,6 +15,7 @@ pub mod paint;
 pub mod places;
 pub mod obs;
 pub mod pods;
+pub mod profile;
 pub mod quick;
 pub mod report;
 pub mod search;

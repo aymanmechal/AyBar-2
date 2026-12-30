@@ -13,6 +13,7 @@ mod tidy;
 mod timer;
 mod evening;
 mod play;
+mod profile;
 mod space;
 mod transit;
 mod twitch;
@@ -26,7 +27,7 @@ pub use space::PINS;
 pub use transit::plate;
 pub use system::trouble;
 pub use twitch::face;
-pub use more::{pick, when, DECK_ICONS};
+pub use more::{deck_icon, on, pick, when, DECK_ICONS};
 use crate::app::*;
 use crate::ui::{icons as ic, *};
 
@@ -85,6 +86,8 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Bug => play::bug(ui, a, c),
         Panel::Idea => play::idea(ui, a, c),
         Panel::Weather => weather::weather(ui, a, c),
+        Panel::Profiles => profile::models(ui, a, c),
+        Panel::Profile(id) => profile::edit(ui, a, c, id),
         Panel::Week => evening::week(ui, a, c),
         Panel::Deck => more::deck(ui, a, c),
         Panel::Spaces => space::models(ui, a, c),

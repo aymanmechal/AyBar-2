@@ -45,6 +45,25 @@ pub fn server(s: &str) -> Option<Sender> {
     let who = l.iter().enumerate().find(|(j, x)| *j != i && !x.is_empty() && !["non lu", "non lus", "unread"].contains(&x.to_lowercase().as_str()))?.1;
     Some(Sender { who: who.to_string(), n: number(l[i])?, server: true })
 }
+/// Photo carrée de côté `n`, telle que Discord la dessine pour un message non lu : sa pastille rouge en bas à droite. Sans elle, l'image est ancienne.
+/// Rend de quoi reconnaître la photo : seize couleurs moyennes, prises hors de la pastille.
+pub fn face(px: &[u8], n: usize) -> Option<Vec<u8>> {
+    if n < 16 || px.len() < n * n * 4 { return None; }
+    let at = |x: usize, y: usize| { let i = (y * n + x) * 4; (px[i + 2], px[i + 1], px[i]) };
+    let h = n / 2;
+    let red = (h..n).flat_map(|y| (h..n).map(move |x| (x, y))).filter(|p| { let (r, g, b) = at(p.0, p.1); r > 190 && g < 95 && b < 105 }).count();
+    // au moins un vingtième du quart, et pas toute la photo
+    if red * 20 < h * h || (0..h).filter(|i| { let (r, g, b) = at(h / 2 + i / 2, h / 2); r > 190 && g < 95 && b < 105 }).count() * 2 > h { return None; }
+    let k = n / 6;
+    Some((0..4).flat_map(|j| (0..4).map(move |i| (i, j))).filter(|(i, j)| i + j < 5).flat_map(|(i, j)| {
+        let (x0, y0) = (k + i * k, k + j * k);
+        let mut s = [0u32; 3];
+        for y in y0..y0 + k { for x in x0..x0 + k { let c = at(x, y); s[0] += c.0 as u32; s[1] += c.1 as u32; s[2] += c.2 as u32; } }
+        s.map(|v| (v / (k * k) as u32) as u8)
+    }).collect())
+}
+/// Deux fois la même photo, au lissage près.
+pub fn same(a: &[u8], b: &[u8]) -> bool { a.len() == b.len() && a.iter().zip(b).map(|(a, b)| a.abs_diff(*b) as u32).sum::<u32>() < 4 * a.len() as u32 }
 /// « (3) Discord | #général » : ancien titre de sa fenêtre.
 pub fn from_title(s: &str) -> Option<u8> { s.strip_prefix('(')?.split_once(')')?.0.parse::<u32>().ok().map(|n| n.clamp(1, 10) as u8) }
 
@@ -56,6 +75,14 @@ mod tests {
         let s = |w: &str, n, server| Some(Sender { who: w.into(), n, server });
         assert_eq!((dm("Léa , 1 message non lu"), dm("Tom, le vrai, 12 unread messages"), dm("Messages privés"), dm(", 3 messages")), (s("Léa", 1, false), s("Tom, le vrai", 12, false), None, None));
         assert_eq!((server("2 mentions, Les potes"), server("non lu, Les potes, 1 mention"), server("non lu, Les potes"), server("mention, 3 amis")), (s("Les potes", 2, true), s("Les potes", 1, true), None, None));
+    }
+    #[test]
+    fn photo_du_bon_expediteur() {
+        let pic = |tint: u8, badge: bool| (0..48 * 48).flat_map(|i| { let (x, y) = (i % 48, i / 48); if badge && x > 31 && y > 31 { [60, 63, 242, 255] } else { [tint, (x * 4) as u8, (y * 4) as u8, 255] } }).collect::<Vec<u8>>();
+        let (a, b) = (face(&pic(40, true), 48).unwrap(), face(&pic(160, true), 48).unwrap());
+        assert!(same(&a, &a) && !same(&a, &b));
+        assert!(face(&pic(40, false), 48).is_none(), "sans pastille, l'image date d'avant le message");
+        assert!(face(&[60, 63, 242, 255].repeat(48 * 48), 48).is_none());
     }
     #[test]
     fn numbers() {

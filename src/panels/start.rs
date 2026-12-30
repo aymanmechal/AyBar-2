@@ -37,7 +37,7 @@ pub fn start(ui: &mut Ui, a: &App, c: R) -> f32 {
                     Found::Todo(s) => (ic::LIST_CHECKS, format!("Ajouter « {s} »"), "Tâche".into()),
                     Found::Note(_, n) => (ic::NOTE, n.clone(), "Tes notes".into()),
                     Found::Task(n, when) => (ic::CHECK_SQUARE, n.clone(), if when.is_empty() { "Tes tâches".into() } else { format!("Tes tâches · {when}") }),
-                    Found::Place(n, _) => (ic::GEAR_SIX, n.to_string(), "AyBar".into()),
+                    Found::Place(n, _) => (ic::GEAR_SIX, n.clone(), "AyBar".into()),
                     Found::Ask(q) => (ic::SPARKLE, format!("Demander à Gemini : « {q} »"), "Mode IA de Google, dans ton navigateur".into()),
                     Found::Web(q) => (ic::GLOBE, format!("Chercher « {q} » sur le web"), "Recherche Google classique".into()),
                 };

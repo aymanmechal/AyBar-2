@@ -42,7 +42,7 @@ impl Core {
     /// Ambiance du moment, pour un nouvel espace : seulement ce qui sort de l'ordinaire.
     fn mood_now(&self) -> Mood {
         Mood { veil: self.a.screens.iter().filter(|s| !s.main).map(|s| s.veil).max().unwrap_or(0), glow: if self.a.lueur.lit() && self.a.lueur.mode == "ambilight" && self.a.lueur.profile == "cine" { "cine".into() } else { String::new() },
-            panels: self.a.cfg.stuck.iter().filter(|s| crate::panels::PINS.iter().any(|p| p.0 == s.0)).cloned().collect(), quiet: false, chain: true }
+            panels: self.a.cfg.stuck.iter().filter(|s| crate::panels::PINS.iter().any(|p| p.0 == s.0)).cloned().collect(), quiet: false, chain: true, bar: String::new() }
     }
     pub(super) fn space_act(&mut self, act: Act, from: i32, bar: usize) {
         if matches!(act, Act::SpaceNew | Act::SpaceFrom(_)) {
@@ -86,6 +86,7 @@ impl Core {
                 self.a.deck_value.clear();
                 self.a.space_found.clear();
             }
+            Act::SpaceBar(ref b) => m.bar = b.clone(),
             Act::SpaceVeil(v) => m.veil = v,
             Act::SpaceGlow(g) => m.glow = g.into(),
             Act::SpaceQuiet => m.quiet = !m.quiet,
@@ -97,6 +98,7 @@ impl Core {
         // espace en cours : le réglage se voit tout de suite
         if live {
             match act {
+                Act::SpaceBar(_) => { if let Some(b) = self.a.cfg.live.as_mut().map(|l| std::mem::take(&mut l.bar)).filter(|b| !b.is_empty()) { self.wear(&b); } self.bar_to(&m.bar); }
                 Act::SpaceVeil(v) => self.dim_to(v),
                 Act::SpaceGlow("") => self.glow_back(),
                 Act::SpaceGlow(g) => self.glow_to(g),
@@ -202,10 +204,23 @@ impl Core {
     // ---------- ambiance ----------
     fn mood_on(&mut self, id: &str, m: &Mood) {
         self.a.cfg.live = Some(Live { id: id.into(), ..Default::default() });
+        self.bar_to(&m.bar);
         if m.veil > 0 { self.dim_to(m.veil); }
         if !m.glow.is_empty() { self.glow_to(&m.glow); }
         if m.quiet { worker::hush(&self.work); }
         self.pins_on(m);
+    }
+    fn bar_to(&mut self, id: &str) {
+        let was = self.a.cfg.profile.clone();
+        if id.is_empty() || id == was { return; }
+        self.wear(id);
+        if self.a.cfg.profile == id { if let Some(l) = &mut self.a.cfg.live { l.bar = was; } }
+    }
+    /// Rend la barre d'avant l'espace. Changée à la main entre-temps, elle reste.
+    fn bar_back(&mut self) {
+        let Some(was) = self.a.cfg.live.as_mut().map(|l| std::mem::take(&mut l.bar)).filter(|b| !b.is_empty()) else { return };
+        let ours = self.a.cfg.live.as_ref().and_then(|l| self.a.cfg.deck.iter().find(|b| b.id == l.id)).and_then(|b| b.mood.as_ref()).map(|m| m.bar.clone());
+        if ours.is_none_or(|b| b == self.a.cfg.profile) { self.wear(&was); }
     }
     fn glow_to(&mut self, g: &str) {
         let l = &self.a.lueur;
@@ -249,6 +264,7 @@ impl Core {
         self.stage = Stage::default();
         let Some(l) = self.a.cfg.live.clone() else { return };
         self.glow_back();
+        self.bar_back();
         self.pins_off(&l.panels);
         self.a.cfg.live = None;
         let b = self.a.cfg.deck.iter().find(|b| b.id == l.id).cloned().unwrap_or_default();
@@ -267,6 +283,7 @@ impl Core {
         }
         if let Some(p) = &l.profile { crate::sys::quiet::back(p); }
         self.a.cfg.stuck.retain(|s| !l.panels.contains(&s.0));
+        if !l.bar.is_empty() { self.a.cfg.wear(&l.bar); }
         config::write(&config::dir().join("reglages.json"), &self.a.cfg);
     }
 }

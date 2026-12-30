@@ -1,7 +1,12 @@
 # AyBar 2
 
-## 2.0.0-alpha.33 · 30 décembre 2026
+## 2.0.0-alpha.34 · 31 décembre 2026
 
+- Profils de barre : une barre pour étudier, une pour jouer, une pour tous les jours. Clic droit sur la barre pour en créer un ou en changer. Chacun garde ses tuiles, ses apps et ses options, et met son icône à la place du logo.
+- Huit modèles de barre pour commencer : Étude, Travail, Jeu, Soirée, Création, Foot, Stream et Léger.
+- Minuteur en très grand : lance et arrête un Focus sans rien ouvrir. Clic droit sur la tuile pour choisir sa taille.
+- Un espace peut mettre son profil de barre, et rendre l'autre quand tu le quittes.
+- Discord : la photo de la personne qui t'écrit, même en « Ne pas déranger ». Si Discord est réduit, tu vois son initiale.
 - « Pourquoi ça rame ? », dans Ressources : AyBar dit si c'est la mémoire, une app, la chaleur, le disque ou la connexion. Il mesure aussi pendant ta partie.
 - Papiers : pose des photos ou des PDF sur la barre, puis fais-en un seul PDF, ou allège-les pour les envoyer.
 - Téléchargements : le fichier qui vient d'arriver se montre dans la barre, prêt à ouvrir ou à glisser.

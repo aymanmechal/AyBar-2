@@ -75,11 +75,18 @@ pub fn tray(w: &Work) {
 /// Qui a écrit : la pastille change un peu avant la liste de Discord, d'où plusieurs lectures.
 pub fn senders(w: &Work, h: isize) {
     let o = w.out.clone();
-    thread(move || for ms in [300, 1200, 3500] {
+    thread(move || { let mut said = String::new(); for ms in [300, 1200, 3500] {
         std::thread::sleep(Duration::from_millis(ms));
         let l = super::badge::senders(h);
-        if !l.is_empty() { o.send(Msg::Senders(l)); }
-    });
+        if l.is_empty() { continue; }
+        let n = l.len();
+        o.send(Msg::Senders(l));
+        let f = super::badge::faces(h);
+        // des nombres seulement, jamais un nom
+        let s = format!("Discord : {n} non lu(s), {} photo(s)", f.len());
+        if s != said { super::log(&s); said = s; }
+        for (who, px) in f { o.send(Msg::Crest(format!("dc:{who}"), Some(px))); }
+    } });
 }
 pub fn enter(h: isize, who: String) { thread(move || super::badge::enter(h, &who)); }
 pub fn net_check(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Fault(net::check()))); }

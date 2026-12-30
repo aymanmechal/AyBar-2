@@ -5,7 +5,7 @@ use crate::sys::{ai::unix, discord, worker};
 impl Core {
     /// Annonce qui n'est pas urgente : pas pendant la soirée, et jamais par-dessus une autre.
     fn tell(&mut self, title: String, sub: String) -> bool {
-        if self.a.notice.is_some() || self.a.cfg.evening.on && self.a.cfg.evening.quiet { return false; }
+        if self.a.notice.is_some() || self.a.cfg.calm() || self.a.cfg.evening.on && self.a.cfg.evening.quiet { return false; }
         self.a.notice = Some((title, sub, self.a.clock + 15.));
         self.dirty();
         true
@@ -68,6 +68,7 @@ impl Core {
         match p {
             Some(p) if self.a.cfg.evening.on => { self.a.cfg.evening.profile = Some(p); self.save(); }
             Some(p) if self.a.cfg.live.is_some() => { if let Some(l) = &mut self.a.cfg.live { l.profile = Some(p); } self.save(); }
+            Some(p) if self.a.cfg.profile().is_some_and(|x| x.quiet) => { self.a.cfg.hushed.get_or_insert(p); self.save(); }
             // finie avant la réponse de Windows
             Some(p) => worker::unhush(p),
             None => crate::sys::log("soirée : Windows a refusé de couper les notifications"),

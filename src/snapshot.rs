@@ -224,7 +224,7 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.bar_on(&format!("{mode}-barre-ressources-icone"), &mut a, (1920., &["start", "apps", "media", "monitor", "sound", "clock"].map(String::from)), false, None);
         (a.cfg.gauges, a.cfg.small) = (None, None);
         s.bar_on(&format!("{mode}-barre-claude"), &mut a, (1920., &["start", "apps", "media", "ai", "monitor", "sound", "clock"].map(String::from)), false, None);
-        a.cfg.set_ai_size((0, 0), 2);
+        a.cfg.set_size((0, 0), "ai", 2);
         s.bar_on(&format!("{mode}-barre-claude-grand"), &mut a, (1920., &["start", "apps", "ai", "monitor", "sound", "clock"].map(String::from)), false, None);
         a.cfg.ai_solo = true;
         s.bar_on(&format!("{mode}-barre-claude-grand-seul"), &mut a, (1920., &["start", "apps", "ai", "monitor", "sound", "clock"].map(String::from)), false, None);
@@ -403,7 +403,11 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.panel(&format!("{mode}-discord"), &mut a, Panel::Discord, None);
         let from = |who: &str, n, server| crate::core::badge::Sender { who: who.into(), n, server };
         (a.voice.notes, a.senders) = (true, vec![from("Léa", 2, false), from("Les potes", 1, true)]);
+        // une photo comme Discord la donne, sa pastille rouge comprise
+        let px = (0..48 * 48).flat_map(|i| { let (x, y) = (i % 48, i / 48); let d = ((x as f32 - 39.).powi(2) + (y as f32 - 39.).powi(2)).sqrt(); let (hx, hy) = (x as f32 - 24., y as f32 - 20.); if d < 8. { [60, 63, 242, 255] } else if d < 12. { [40, 34, 32, 255] } else if hx * hx + hy * hy < 90. || (y > 32 && hx.abs() < 15.) { [120, 170, 225, 255] } else { [150, 110, (60 + y) as u8, 255] } }).collect();
+        a.crests.insert("dc:Léa".into(), Img::new(48, 48, px));
         s.panel(&format!("{mode}-discord-qui"), &mut a, Panel::Discord, None);
+        a.crests.remove("dc:Léa");
         (a.voice.notes, a.senders) = (false, vec![]);
         a.cfg.discord.unread = true;
         s.panel(&format!("{mode}-discord-pastilles"), &mut a, Panel::DiscordSet, None);
@@ -500,6 +504,33 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             s.panel(&format!("{mode}-jeux"), &mut a, Panel::Games, None);
             (a.game_open, a.cfg.stop_at) = (None, 0);
             s.panel(&format!("{mode}-bug"), &mut a, Panel::Bug, None);
+            {
+                use crate::core::profile::MODELS;
+                let was = a.cfg.clone();
+                let timer = a.timer;
+                s.panel(&format!("{mode}-profils-modeles"), &mut a, Panel::Profiles, None);
+                for (i, m) in MODELS.iter().enumerate() {
+                    let id = format!("m{i}");
+                    a.cfg.add_profile(id.clone(), Some(m));
+                    a.cfg.wear(&id);
+                    a.rebuild();
+                    a.timer = Default::default();
+                    s.bar(&format!("{mode}-barre-profil-{i}"), &mut a, false, None);
+                    if i == 0 {
+                        a.timer = crate::app::Timer { total: 1500, left: 1104., on: true, up: false, focus: 1 };
+                        s.bar(&format!("{mode}-barre-profil-focus"), &mut a, false, None);
+                    }
+                }
+                a.cfg.wear("m0");
+                a.rebuild();
+                a.profile_name.set("Étude");
+                s.panel(&format!("{mode}-profil"), &mut a, Panel::Profile("m0".into()), None);
+                let tab = std::mem::replace(&mut a.tab, 1);
+                s.panel(&format!("{mode}-reglages-profils"), &mut a, Panel::Settings, None);
+                a.tab = tab;
+                (a.cfg, a.timer) = (was, timer);
+                a.rebuild();
+            }
             s.panel(&format!("{mode}-idee-vide"), &mut a, Panel::Idea, None);
             (a.idea, a.focus) = (Edit::lines(), Some(Field::Idea));
             a.idea.set("Voir le niveau de batterie de ma manette dans la barre, avec une alerte à 10 %");
@@ -565,7 +596,7 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             {
                 let b = a.cfg.deck.last_mut().unwrap();
                 b.wins.insert(0, Place { name: "EA app".into(), low: true, ..Default::default() });
-                b.mood = Some(crate::core::deck::Mood { veil: 1, glow: "cine".into(), panels: ["sound", "media", "discord"].map(|t| (t.into(), 0, 0)).to_vec(), quiet: false, chain: true });
+                b.mood = Some(crate::core::deck::Mood { veil: 1, glow: "cine".into(), bar: String::new(), panels: ["sound", "media", "discord"].map(|t| (t.into(), 0, 0)).to_vec(), quiet: false, chain: true });
             }
             a.deck_name.set("Stream");
             for (i, n) in ["espace", "espace-ambiance", "espace-allure"].iter().enumerate() { a.space_tab = i; s.panel(&format!("{mode}-{n}"), &mut a, Panel::DeckEdit("esp".into()), None); }
@@ -626,7 +657,7 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.bar_on(&format!("{mode}-barre-relais"), &mut a, (1920., &t), false, None);
         a.cfg.second.clear();
         a.search.set("calc");
-        a.found = vec![Found::App { name: "Calculatrice".into(), path: "x:calc".into() }, Found::Calc("1\u{202f}250,5".into()), Found::Note("x".into(), "Calcul du loyer".into()), Found::Place("Calendriers", Act::Close), Found::File { name: "calcul loyer.xlsx".into(), dir: "C:\\Users\\ayman\\Documents".into(), folder: false }, Found::Ask("calc".into()), Found::Web("calc".into())];
+        a.found = vec![Found::App { name: "Calculatrice".into(), path: "x:calc".into() }, Found::Calc("1\u{202f}250,5".into()), Found::Note("x".into(), "Calcul du loyer".into()), Found::Place("Calendriers".into(), Act::Close), Found::File { name: "calcul loyer.xlsx".into(), dir: "C:\\Users\\ayman\\Documents".into(), folder: false }, Found::Ask("calc".into()), Found::Web("calc".into())];
         s.panel(&format!("{mode}-recherche"), &mut a, Panel::Start, None);
         let it = |i, l: &str, act, danger| Item { icon: i, label: l.into(), act, danger };
         s.panel(&format!("{mode}-menu"), &mut a, Panel::Menu(vec![it(' ', "Discord", Act::None, false), it(icons::PLUS, "Nouvelle fenêtre", Act::Close, false), it(icons::PUSH_PIN, "Épingler à la barre", Act::Close, false), it(icons::FOLDER_SIMPLE, "Ranger dans JEUX", Act::Close, false), it(' ', "", Act::None, false), it(icons::X, "Fermer", Act::Close, true)]), None);

@@ -57,14 +57,14 @@ def move(x, y): u.SetCursorPos(x, y); u.mouse_event(1, 1, 0, 0, 0); u.mouse_even
 def click(p, right=False):
     move(*p); d, up = (8, 16) if right else (2, 4)
     u.mouse_event(d, 0, 0, 0, 0); time.sleep(0.05); u.mouse_event(up, 0, 0, 0, 0); time.sleep(0.7)
-def go(act, where='panneau'):  # attend que ce soit affiché, et que ça ne bouge plus
+def go(act, where='panneau', right=False):  # attend que ce soit affiché, et que ça ne bouge plus
     p = until(lambda: zone(act, where), 10)
     for _ in range(12):
         time.sleep(0.2); q = zone(act, where)
         if q and q == p: break
         p = q or p
     if not p: print('introuvable :', act, [z[1] for z in zones() if z[0] == where][:40]); shot('99-introuvable')
-    click(p)
+    click(p, right)
 def key(*k):
     for v in k: u.keybd_event(v, 0, 0, 0)
     for v in reversed(k): u.keybd_event(v, 0, 2, 0)
@@ -230,7 +230,7 @@ check('test de débit, ou refus du serveur', until(lambda: done() or zone('Speed
 print('MESURE débit :', tests()[-1] if (DIR / 'debits.json').exists() else 'refusé par le serveur')
 # réveil : même champ, puis il sonne à la minute suivante
 soon = time.localtime(time.time() + 90); click(zone('Open(Timer)', 'barre')); text(f'alarme {soon.tm_hour}h{soon.tm_min:02}'); key(13); time.sleep(0.8); shot('49-reveil')
-click(zone('Alarm(0)', 'panneau'), right=True); shot('60-menu-reveil'); go('AlarmWake(0)'); click(zone('Open(Timer)', 'barre')); click(zone('Alarm(0)', 'panneau'), right=True); go('AlarmSure(0)')
+go('Alarm(0)', right=True); shot('60-menu-reveil'); go('AlarmWake(0)'); click(zone('Open(Timer)', 'barre')); go('Alarm(0)', right=True); go('AlarmSure(0)')
 click(zone('Open(Timer)', 'barre')); go('ClockTab(2)'); go('Focus25'); time.sleep(1.2); shot('61-focus'); ok = until(lambda: zone('TimerToggle', 'panneau')); go('TimerStop'); check('Focus', ok); close()
 click(zone('Open(System)', 'barre')); go('Open(Bluetooth)'); time.sleep(1); shot('62-bluetooth'); check('panneau Bluetooth', zone('Set("pods_pause"', 'panneau')); close()
 al = json.loads((DIR / 'reveils.json').read_text(encoding='utf8')); check('réveil ajouté', len(al) == 1 and al[0]['min'] == soon.tm_hour * 60 + soon.tm_min and al[0]['sure'] and al[0]['wake'], al)
@@ -361,9 +361,9 @@ check('tuile en icône seule', until(lambda: wide() < w0 - 60, 4) and json.loads
 click(zone('Open(Todos)', 'barre'), right=True); go('Small("todos")'); check('tuile en grand', until(lambda: abs(wide() - w0) < 12, 5), (w0, wide())); time.sleep(0.5)
 # limites de Claude en trois tailles
 large = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8')); w0 = wide()
-click(zone('Open(Ai)', 'barre'), right=True); shot('108-claude-tailles'); go('AiSize(2)'); check('Claude en grand', until(lambda: large()['large'][''] == ['ai'], 5)); time.sleep(1); shot('109-claude-grand')
-click(zone('Open(Ai)', 'barre'), right=True); go('AiSize(0)'); check('Claude en petit', until(lambda: 'ai' in large()['small'][''] and not large()['large'][''], 5), large()['small']); time.sleep(0.8)
-click(zone('Open(Ai)', 'barre'), right=True); go('AiSize(1)'); check('Claude en moyen', until(lambda: 'ai' not in large()['small'][''], 5), large()['small']); time.sleep(0.8)
+click(zone('Open(Ai)', 'barre'), right=True); shot('108-claude-tailles'); go('TileSize("ai", 2)'); check('Claude en grand', until(lambda: large()['large'][''] == ['ai'], 5)); time.sleep(1); shot('109-claude-grand')
+click(zone('Open(Ai)', 'barre'), right=True); go('TileSize("ai", 0)'); check('Claude en petit', until(lambda: 'ai' in large()['small'][''] and not large()['large'][''], 5), large()['small']); time.sleep(0.8)
+click(zone('Open(Ai)', 'barre'), right=True); go('TileSize("ai", 1)'); check('Claude en moyen', until(lambda: 'ai' not in large()['small'][''], 5), large()['small']); time.sleep(0.8)
 # trois blocs : clic droit, puis une ligne glissée dans les réglages
 tl = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['tiles']; back = tl(); x0 = zone('Open(Foot)', 'barre')[0]
 click(zone('Open(Foot)', 'barre'), right=True); shot('93-blocs-menu'); go('Side("foot", 2)'); check('tuile mise à droite', until(lambda: '|' in tl() and tl().index('foot') > len(tl()) - tl()[::-1].index('|') - 1, 5), tl()); time.sleep(0.8); check('elle a bougé', zone('Open(Foot)', 'barre')[0] > x0 + 60); shot('94-a-droite')
@@ -405,7 +405,7 @@ r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r))
 u.ShowWindow(h, 9); u.PostMessageW(h, 16, 0, 0); time.sleep(1)
 # supprimer un raccourci, puis changer d'avis
 decks = lambda: len(json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))['deck'])
-click(zone('Open(Deck)', 'barre')); time.sleep(0.4); click(zone('Deck("r1")', 'panneau'), right=True); go('DeckDel("r1")'); close()
+click(zone('Open(Deck)', 'barre')); time.sleep(0.4); go('Deck("r1")', right=True); go('DeckDel("r1")'); close()
 check('raccourci supprimé', until(lambda: decks() == 1, 4), decks()); shot('51-annuler')
 click(zone('Restore', 'barre')); check('suppression annulée', until(lambda: decks() == 2, 4), decks())
 # petit chat (faux Claude) : deux questions, la seconde reprend la discussion
@@ -575,7 +575,7 @@ u.PostMessageW(h, 16, 0, 0); check('espace : Paint fermé', until(lambda: not pa
 click(zone('Open(Deck)', 'barre')); go(f'Deck("{space()["id"]}")'); check('espace : Paint rouvert à sa place', until(lambda: paint() and all(abs(a - b) < 12 for a, b in zip(box(paint()), at)), 20), (box(paint()) if paint() else 0, at)); shot('114-espace-ouvert'); subprocess.run(['taskkill', '/f', '/im', 'mspaint.exe'], capture_output=True); time.sleep(1)
 # espace : ambiance, app réduite, app ajoutée ; un second clic rend tout
 sid = space()['id']; mine_ = lambda: next(b for b in conf()['deck'] if b['id'] == sid); pins = lambda: {z[1] for z in zones() if z[0] == 'epingle'}
-click(zone('Open(Deck)', 'barre')); click(zone(f'Deck("{sid}")', 'panneau'), right=True); go(f'Open(DeckEdit("{sid}"))')
+click(zone('Open(Deck)', 'barre')); go(f'Deck("{sid}")', right=True); go(f'Open(DeckEdit("{sid}"))')
 while len(mine_()['wins']) > 1: n = len(mine_()['wins']); go(f'SpaceDel({0 if mine_()["wins"][0]["app"] != "mspaint.exe" else 1})'); until(lambda: len(mine_()['wins']) < n, 4) or sys.exit('SpaceDel sans effet')
 if not mine_()['wins'][0].get('low'): go('SpaceLow(0)')
 go('Focus(DeckValue)'); text('notepad'); time.sleep(0.6); shot('145-espace-ajout'); key(13); check('espace : app ajoutée', until(lambda: len(mine_()['wins']) == 2, 4), mine_()['wins'])
@@ -759,6 +759,12 @@ def nudge(): move(700 + int(time.time() * 5) % 9, 300); return zone('NoticeGo', 
 check('trajet : train supprimé annoncé', until(nudge, 40)); shot('164-trajet-supprime'); z = zone('NoticeGo', 'barre'); z and click(z); check('trajet : l\'annonce ouvre Transports', until(lambda: zone('TripOpen(0)', 'panneau'), 6)); close()
 # jours comptés jusqu'à un événement
 d_ = time.localtime(time.time() + 5 * 86400); go('Open(Agenda)', 'barre'); go('Focus(Plan)'); text(f'Partiel {d_.tm_mday}/{d_.tm_mon:02}'); go('PlanCount'); key(13); check('jours : comptés', until(lambda: [(v[0], v[1]['d']) for v in mine()['counts'].values()] == [('Partiel', d_.tm_mday)], 6), mine()['counts']); time.sleep(0.6); close(); shot('165-jours')
+# profils de barre : un modèle, son grand minuteur, retour à la barre d'avant, au clavier, puis supprimé
+before = mine()['tiles']; click(zone('Open(Agenda)', 'barre'), right=True); go('Open(Profiles)'); shot('166-profils'); go('ProfileNew(Some(0))'); check('profil : Étude mis', until(lambda: len(mine()['profiles']) == 2 and mine()['profile'] != 'habituel' and 'timer' in mine()['tiles'] and 'twitch' not in mine()['tiles'], 6), mine()['tiles'])
+text('Revision'); check('profil : nommé', until(lambda: mine()['profiles'][1]['name'] == 'Revision', 4), mine()['profiles'][1]['name']); shot('167-profil'); close(); check('profil : grand minuteur', until(lambda: zone('Focus25', 'barre'), 5), zones()[-12:]); go('Focus25', 'barre'); check('profil : Focus lancé de la barre', until(lambda: zone('TimerStop', 'barre'), 5)); time.sleep(1); shot('168-profil-focus'); go('TimerStop', 'barre')
+click(zone('Open(Agenda)', 'barre'), right=True); shot('169-profil-menu'); go('Profile("habituel")'); check('profil : barre d\'avant rendue', until(lambda: mine()['tiles'] == before and mine()['profile'] == 'habituel', 5), mine()['tiles']); time.sleep(1.5)
+key(17, 18, 16, 80); check('profil : changé au clavier', until(lambda: mine()['profile'] != 'habituel', 5), mine()['profile']); time.sleep(3.5)
+click(zone('Open(Agenda)', 'barre'), right=True); go('Tab(1)'); go('Open(Profile('); go('ProfileDel('); check('profil : supprimé, barre d\'avant intacte', until(lambda: mine()['profiles'] == [] and mine()['tiles'] == before, 6), (mine()['profile'], mine()['tiles'])); close()
 go('Open(Transit)', 'barre'); go('TransitDel(0)'); check('transports : retirée', until(lambda: not mine()['transit'], 4), mine()['transit']); close()
 # recherche d'un réglage, puis boutons au clavier
 go('Open(Start)', 'barre'); text('pastilles'); time.sleep(0.8); shot('113-recherche-reglage'); key(13); check('recherche : réglage ouvert', until(lambda: zone('Dc(', 'panneau'), 5), zones()[:5]); time.sleep(0.6)
@@ -767,7 +773,8 @@ key(9); time.sleep(0.3); shot('114-clavier'); key(13); check('clavier : Tab puis
 sortie[0] = time.time() + 30; go('Open(Series)', 'barre'); check('série : animes du moment', until(lambda: zone('SeriesTry(', 'panneau'), 8)); go('Focus(Serie)'); text('atelier'); key(13); check('série : titre français trouvé', until(lambda: zone('SeriesAdd(0)', 'panneau'), 8)); shot('122-serie-francais'); go('SeriesAdd(0)'); check('série : suivie', until(lambda: [(s['name'], s['seen']) for s in mine()['series']] == [('Severance', 1)], 8), mine()['series']); shot('122-serie'); close(); move(700, 300)
 time.sleep(max(0, sortie[0] - time.time() - 3)); s, had_ = zone('Open(Start)', 'barre'), bool(zone('NoticeOff', 'barre')); i = 0
 while time.time() < sortie[0] + 4: i += 1; move(s[0] + i % 2 * 3, s[1])
-check('annonce : attend la fin du geste', bool(zone('NoticeOff', 'barre')) == had_ and zone('Open(Start)', 'barre') == s, (mine()['series'], s, zone('Open(Start)', 'barre'))); move(700, 300)
+# pas encore annoncée, même si une autre annonce est passée entre-temps
+check('annonce : attend la fin du geste', (mine()['series'][0]['told'] == 1 or bool(zone('NoticeOff', 'barre')) == had_) and zone('Open(Start)', 'barre') == s, (mine()['series'], s, zone('Open(Start)', 'barre'))); move(700, 300)
 check('série : annoncée à la sortie', until(lambda: mine()['series'][0]['told'] == 2 and zone('NoticeOff', 'barre'), 20), mine()['series']); time.sleep(0.6); shot('123-serie-sortie'); go('Open(Series)', 'barre'); go('SeriesStep(7, 1)'); check('série : vue', until(lambda: mine()['series'][0]['seen'] == 2, 4), mine()['series']); go('SeriesOpen(7)'); go('SeriesStep(7, -1)'); go('SeriesStep(7, -1)'); check('série : on peut reculer', until(lambda: mine()['series'][0]['seen'] == 8, 4), mine()['series']); shot('123-serie-ouverte'); go('SeriesSeen(7)'); check('série : tout vu', until(lambda: mine()['series'][0]['seen'] == 2, 4), mine()['series']); close(); move(700, 300); until(lambda: not zone('NoticeOff', 'barre'), 25); time.sleep(0.8)
 # panneau épinglé : il reste, on s'en sert, on le déplace, puis il redevient normal
 go('Open(Twitch)', 'barre'); move(*until(lambda: zone('TwitchBell("1")', 'panneau'), 6)); go('Stick'); check('épinglé : retenu', until(lambda: [s[0] for s in mine()['stuck']] == ['twitch'], 4), mine()['stuck']); click((700, 200)); time.sleep(0.8); check('épinglé : reste ouvert', zone('TwitchBell("1")', 'epingle') and not panel(), zones()[-6:]); shot('126-epingle')

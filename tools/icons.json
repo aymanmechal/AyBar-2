@@ -215,5 +215,8 @@
 "tram": "e9ec",
 "bus": "e106",
 "boat": "e786",
-"map-pin": "e316"
+"map-pin": "e316",
+"briefcase": "e0ee",
+"popcorn": "eb4e",
+"feather": "e9c0"
 }

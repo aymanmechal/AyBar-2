@@ -14,7 +14,7 @@ impl Core {
     /// Ctrl+Alt+Maj+T : lire un texte à l'écran.
     pub(super) fn text_key(&self) { unsafe { let _ = RegisterHotKey(Some(self.hub), 4, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, b'T' as u32); } }
     pub(super) fn place_key(&mut self, i: i32) {
-        match i { 4 => self.read_text(), 1 => self.keep_place(wins::front()), 2 => { let f = wins::front(); if let Some(i) = self.a.wins.iter().find(|w| w.hwnd == f).and_then(|w| self.rule(w)) { self.forget_place(i); } } _ => self.all_places() }
+        match i { 5 => self.profile_next(), 4 => self.read_text(), 1 => self.keep_place(wins::front()), 2 => { let f = wins::front(); if let Some(i) = self.a.wins.iter().find(|w| w.hwnd == f).and_then(|w| self.rule(w)) { self.forget_place(i); } } _ => self.all_places() }
     }
     /// Fenêtres apparues depuis la dernière lecture. L'app replace parfois la sienne juste après : deux passages.
     pub(super) fn place_new(&mut self, was: &[Win]) {

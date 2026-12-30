@@ -177,8 +177,19 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
             if i > 0 { ui.filet(q.x + 54., q.y, q.w - 54. - S4); }
             ui.row_bg(key("sender", i), q.pad(2., 2.), false);
             let k = r(q.x + 10., q.cy() - 17., 34., 34.);
-            ui.c.circle(k.cx(), k.cy(), 17., t.accent_soft);
-            ui.c.text(&s.who.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), k, Font::Strong, 14., t.ink, Al::M);
+            match a.face_of(s) {
+                Some(im) => {
+                    ui.c.image(im, k, 17., 1.);
+                    // le nombre tombe là où Discord a mis le sien
+                    let n = s.n.min(99).to_string();
+                    let w = 11. + 6.5 * n.len() as f32;
+                    let q = r(k.right() + 3. - w, k.bottom() - 14.5, w, 17.5);
+                    ui.c.rect(q.pad(-2., -2.), 11., t.surface);
+                    ui.c.rect(q, 9., t.accent);
+                    ui.c.text(&n, q, Font::Strong, 11., t.on_accent, Al::M);
+                }
+                None => { ui.c.circle(k.cx(), k.cy(), 17., t.accent_soft); ui.c.text(&s.who.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), k, Font::Strong, 14., t.ink, Al::M); }
+            }
             ui.text(&s.who, r(q.x + 54., q.y + 7., q.w - 100., 19.), Font::Strong, 13.5, t.ink);
             let (what, more) = (if s.server { "mention" } else { "message" }, if s.n > 1 { "s" } else { "" });
             ui.text(&format!("{} {what}{more}", s.n), r(q.x + 54., q.y + 26., q.w - 100., 17.), Font::Text, 12.5, t.muted);

@@ -103,6 +103,15 @@ Dans Ressources. `src/core/lag.rs` (les causes), `src/sys/lag.rs` (trois seconde
 
 `src/sys/power.rs`, toutes les cinq minutes, montrées dans Bluetooth. Appareils Bluetooth : le pourcentage que Windows connaît. Manette Xbox avec son adaptateur : quatre paliers. Manette PlayStation : seulement si Windows donne sa batterie, souvent non. Faible en plein jeu : un son bref, l'annonce attend le retour de la barre.
 
+## Profils de barre
+
+`src/core/profile.rs`, `src/control/profile.rs`, `src/panels/profile.rs`. Un profil garde toute la barre : tuiles, tailles, jauges et raccourcis, sur chaque écran. La barre portée vit dans les réglages comme avant (`tiles`, `bars`, `small`…) ; en changer range celle-ci dans son profil et sort l'autre. Tout réglage fait pendant un profil lui reste donc, sans bouton « Enregistrer ». « Habituel » est la barre d'avant : elle ne se supprime pas.
+
+- **Options** : notifications de Windows coupées, « Rien pour me distraire » (pastille Discord, lives, séries, vocal), Focus lancé à l'arrivée, apps et dossiers cachés. Une app cachée mais ouverte reste visible.
+- **Changer** : clic droit sur la barre, réglages des tuiles, Démarrer (« étude »), Ctrl+Alt+Maj+P, ou un espace qui l'emporte avec lui et rend la barre d'avant en partant.
+- **Sur Démarrer** : l'icône et la couleur du profil remplacent le logo. « Habituel » garde le logo.
+- **Modèles** : `MODELS`, huit au départ ; douze profils au plus. Une tuile en très grand vient de `GRAND` (limites d'IA, minuteur).
+
 ## Espaces
 
 Un raccourci avec des apps (`wins`) et une ambiance (`mood`) au lieu d'étapes. Code : `src/control/space.rs`, `src/panels/space.rs`.
@@ -185,6 +194,8 @@ Tourner règle le curseur sous la souris, ou celui de sa ligne si rien ne défil
 ## Qui t'écrit
 
 Deux sources. **Qui a écrit** (`senders` dans `src/sys/badge.rs`) : quand la pastille change, AyBar lit par l'accessibilité de Windows la liste des messages privés non lus dans la fenêtre de Discord (`guild-list-unread-dms`), et les mentions des serveurs. Marche en « Ne pas déranger » et sans compte relié ; donne le nom et le nombre, pas le texte. Rien n'est écrit ni envoyé. Si Discord change sa page, on retombe sur le simple nombre.
+
+**La photo** : Discord ne donne pas l'adresse des photos par l'accessibilité. Elle est donc relue dans l'image de sa fenêtre (`faces` dans `src/sys/badge.rs`), même derrière une autre. Fenêtre réduite : pas d'image, l'initiale reste, ou la photo déjà connue du vocal. Recouverte, la fenêtre peut garder une image ancienne : sans la pastille rouge à sa place, ou si la photo est déjà celle d'un autre, elle est refusée. En mémoire seulement.
 
 **Le texte** : événement `NOTIFICATION_CREATE` de Discord, avec l'autorisation `rpc.notifications.read`, demandée à part (`Notes`) : un refus laisse le vocal tel quel. En « Ne pas déranger », ou notifications de bureau coupées dans Discord, il n'envoie rien. Discord ne donne que ce qui arrive pendant qu'AyBar tourne, et ne permet pas de répondre par cette voie. Quarante messages au plus, en mémoire seulement, vidés dès que Discord passe devant. Jamais dans le journal ni dans le rapport « Ça bug ».
 

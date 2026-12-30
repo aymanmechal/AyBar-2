@@ -8,6 +8,7 @@ La barre des tâches d'Ayman, réécrite en natif (Rust). Un seul programme, san
 
 ## Ce qu'elle fait
 
+- **Profils** : une barre par moment (étude, jeu, tous les jours), changée d'un clic.
 - **Apps** : épingles, dossiers en couleur (23 couleurs et une teinte libre), aperçus des fenêtres, glisser pour ranger.
 - **Démarrer et rechercher** au même endroit : apps, fichiers (Everything), calculs, conversions, « minuteur 10 », web.
 - **Musique, Minuteur, Tâches** : trois tuiles qui s'utilisent sans rien ouvrir. « Dentiste demain 15h » crée la tâche et son rappel.

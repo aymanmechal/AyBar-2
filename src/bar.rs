@@ -11,6 +11,8 @@ pub const HEAD: f32 = 40.;
 const PAD: f32 = 6.;
 /// Place du compte à rebours, à gauche de la météo.
 const COUNT: f32 = 66.;
+/// Place du temps en très grand : minutes, puis heures.
+const BIG: [f32; 2] = [78., 104.];
 
 pub fn height(size: &str) -> f32 { match size { "s" => 46., "l" => 62., _ => 54. } }
 pub fn window_h(size: &str) -> f32 { height(size) + GAP + HEAD }
@@ -28,7 +30,7 @@ struct Bar<'a, 'b> { ui: &'a mut Ui<'b>, a: &'a App, it: f32, y: f32, top: bool,
     cell: f32, /// Tuiles que tu veux en icône seule.
     small: &'a [String], decks: Vec<&'a crate::core::deck::Button>, /// Jauges de cette barre.
     shown: Vec<String>, /// Limites d'IA en grand.
-    big: bool }
+    clock: bool, big: bool }
 /// Une jauge de la tuile Ressources. `free` : place libre d'un disque ; `text` : largeur de sa valeur.
 struct Gauge { id: String, name: String, v: f32, icon: Option<char>, free: Option<f64>, text: f32 }
 
@@ -47,7 +49,7 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], at: (i32, i32), w: f32, full
         ui.hit(e, Act::None);
         return e;
     }
-    let mut b = Bar { big: a.cfg.ai_size(at) == 2, ui, a, it: h - 2. * PAD, y: y0 + PAD, top, tight: 0, small: a.cfg.small_at(at), decks: a.cfg.decks_at(at), shown: a.cfg.gauges_at(at), host: a.host(tiles), cell: h - 2. * PAD + 2. };
+    let mut b = Bar { big: a.cfg.size_at(at, "ai") == 2, clock: a.cfg.size_at(at, "timer") == 2, ui, a, it: h - 2. * PAD, y: y0 + PAD, top, tight: 0, small: a.cfg.small_at(at), decks: a.cfg.decks_at(at), shown: a.cfg.gauges_at(at), host: a.host(tiles), cell: h - 2. * PAD + 2. };
     // largeur de chaque groupe, et place entre les groupes
     let gap = |t: &str| if t == "start" || t == "desktop" { 4. } else { PAD };
     let sep = 13.;
@@ -141,6 +143,7 @@ impl Bar<'_, '_> {
             "apps" => a.slots.len() as f32 * self.cell - if a.slots.is_empty() { 0. } else { 2. },
             _ if self.host.is_some_and(|h| h.1 == id) => [206., 170., 160., 110., it][tight as usize],
             "media" => if a.media.is_some() { [206., 170., 150., it, it][tight as usize] } else { it },
+            "timer" if self.clock && tight < 3 => if a.timer.set() { it + BIG[(a.timer.shown() >= 3600) as usize] + 68. } else { it + 172. },
             "timer" => if a.timer.set() { if tight < 3 { it + if a.timer.shown() >= 3600 { 62. } else { 48. } } else { it } } else if tight < 2 && a.wake().is_some() { it + 38. } else { it },
             "todos" => if a.open_todos().is_empty() || a.discreet() { it } else { [190., 160., 130., it, it][tight as usize] },
             "sound" => it,
@@ -183,10 +186,13 @@ impl Bar<'_, '_> {
         if let Some((k, _)) = self.host.filter(|h| h.1 == id) { self.banner(id, k, b); return; }
         match id {
             "start" => {
-                let p = self.base(id, b, Act::Open(Panel::Start), "Démarrer et rechercher", false);
+                let pro = a.cfg.profile().filter(|p| p.id != crate::core::profile::HOME);
+                let p = self.base(id, b, Act::Open(Panel::Start), &pro.map_or("Démarrer et rechercher".into(), |p| format!("Démarrer · profil {}", p.name)), false);
                 let k = b.pad(5., 5.).zoom(p);
-                self.ui.c.rect(k, R_CTL, t.accent);
-                self.ui.c.glyph(ic::SQUARES_FOUR, k.cx(), k.cy(), k.h * 0.6, t.on_accent, Font::Fill);
+                // un profil met son icône à la place du logo
+                let (ch, col, ink) = pro.map_or((ic::SQUARES_FOUR, t.accent, t.on_accent), |p| { let c = parse(&p.color).unwrap_or(t.accent); (crate::panels::deck_icon(&p.icon), c, crate::panels::on(c)) });
+                self.ui.c.rect(k, R_CTL, col);
+                self.ui.c.glyph(ch, k.cx(), k.cy(), k.h * 0.6, ink, Font::Fill);
             }
             "apps" => self.apps(b),
             "media" => self.media(b),
@@ -297,7 +303,7 @@ impl Bar<'_, '_> {
                 let v = &a.voice;
                 let on = v.channel.is_some();
                 let muted = v.mute || v.deaf;
-                let (n, alone) = (a.unread(), !a.cfg.solo.is_empty());
+                let (n, alone) = (a.unread().filter(|_| !a.cfg.calm()), !a.cfg.solo.is_empty());
                 let mut tip = match &v.channel { Some((c, g)) => format!("{c}{}{g}", if g.is_empty() { "" } else { " · " }), None => "Discord".into() };
                 if let Some(n) = n { tip += &format!(" · {}", crate::core::badge::text(n)); }
                 if let Some(m) = v.inbox.last() { tip += &format!(" · {} : {}", m.who, m.text.lines().next().unwrap_or("").chars().take(60).collect::<String>()); }
@@ -630,6 +636,15 @@ impl Bar<'_, '_> {
     fn timer(&mut self, b: R) {
         let (t, a) = (self.ui.t, self.a);
         let tm = &a.timer;
+        let big = self.clock && self.tight < 3;
+        if !tm.set() && big {
+            let p = self.base("timer", b, Act::Open(Panel::Timer), "Minuteur, chronomètre, réveil", true);
+            self.ui.c.icon(ic::TIMER, b.x + self.it / 2., b.cy(), 22. * p, t.accent_ink);
+            let (y, h) = (b.cy() - 15., 30.);
+            self.ui.button(r(b.x + self.it - 2., y, 88., h), "Focus", Some(ic::PLAY), Kind::Main, Act::Focus25);
+            self.ui.button(r(b.x + self.it + 90., y, 76., h), &format!("{} min", a.cfg.minutes), None, Kind::Soft, Act::Timer(a.cfg.minutes));
+            return;
+        }
         if !tm.set() {
             let wake = a.wake().map(|w| format!("{}:{:02}", w.min / 60, w.min % 60));
             let p = self.base("timer", b, Act::Open(Panel::Timer), &wake.as_ref().map_or("Minuteur, chronomètre, réveil".into(), |w| format!("Réveil à {w}")), wake.is_some() && self.tight < 2);
@@ -640,10 +655,24 @@ impl Bar<'_, '_> {
         let rest = tm.focus > 0 && tm.focus % 2 == 0;
         let name = if rest { "Pause" } else if tm.focus > 0 { "Focus" } else if tm.up { "Chronomètre" } else { "Minuteur" };
         self.base("timer", b, Act::Open(Panel::Timer), &format!("{name} : {}", clock(tm.shown())), true);
+        if big && !tm.up {
+            // toute la tuile se vide avec le temps
+            let k = b.pad(3., 3.);
+            let v = (tm.left / tm.total.max(1) as f32).clamp(0., 1.);
+            self.ui.c.rect(r(k.x, k.y, (k.w * v).max(k.h), k.h), R_CARD - 3., if rest { t.mint } else { t.accent }.a(0.16));
+        }
         let d = self.it - 10.;
         let (cx, cy) = (b.x + self.it / 2., b.cy());
         self.ui.c.ring(cx, cy, d / 2. - 1.5, 3., if tm.up { (tm.left / 60.).fract() } else { tm.left / tm.total.max(1) as f32 }, t.sunk, if rest { t.mint } else if !tm.up && tm.left <= 60. { t.warn } else { t.accent });
         self.ui.icon_btn_c(r(cx - 11., cy - 11., 22., 22.), if tm.on { ic::PAUSE } else { ic::PLAY }, if tm.on { "Pause" } else { "Reprendre" }, t.ink, Font::Fill, Act::TimerToggle);
+        if big {
+            let w = BIG[(tm.shown() >= 3600) as usize];
+            self.ui.c.text(&clock(tm.shown()), r(b.x + self.it - 2., b.y, w, b.h), Font::Title, 23., if tm.on { t.ink } else { t.muted }, Al::M);
+            let k = |i: f32| r(b.right() - 6. - (2. - i) * 30., cy - 14., 28., 28.);
+            if tm.focus > 0 { self.ui.icon_btn(k(0.), ic::SKIP_FORWARD, if rest { "Reprendre le travail" } else { "Passer à la pause" }, Act::FocusSkip); } else if !tm.up { self.ui.icon_btn(k(0.), ic::PLUS, "5 min de plus", Act::TimerAdd(5)); }
+            self.ui.icon_btn(k(1.), ic::STOP, "Arrêter", Act::TimerStop);
+            return;
+        }
         if self.tight < 3 { self.ui.c.text(&clock(tm.shown()), r(b.x + self.it - 6., b.y, b.w - self.it - 4., b.h), Font::Strong, 14., if tm.on { t.ink } else { t.muted }, Al::R); }
     }
     /// L'anneau : ce qui est fait aujourd'hui. Puis la prochaine tâche, à cocher sans rien ouvrir.
