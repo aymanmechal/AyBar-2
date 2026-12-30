@@ -98,6 +98,66 @@ pub fn set(ui: &mut Ui, a: &App, c: R) -> f32 {
     y + 34. + P
 }
 
+/// Qui a écrit, par conversation, la plus récente en premier. Un clic la déplie ; répondre se fait dans Discord.
+fn inbox(ui: &mut Ui, a: &App, c: R, mut y: f32) -> f32 {
+    use crate::sys::discord::{Ask, Note, Status};
+    let t = ui.t;
+    let v = &a.voice;
+    if v.status != Status::Ready { return y; }
+    if !v.notes {
+        // en vocal, proposé seulement si un message attend : le salon passe d'abord
+        if a.unread().is_none() && v.channel.is_some() && !v.asking && !v.refused { return y; }
+        let b = r(c.x, y, c.w, 58.);
+        ui.card(b);
+        let (n, h) = if v.asking { ("Clique sur « Autoriser »", "La demande est affichée dans Discord") } else if v.refused { ("Discord n'a pas accepté", "Le vocal marche toujours") } else { ("Voir qui t'écrit", "Noms et messages, ici") };
+        ui.text(n, r(b.x + S4, b.y + 10., b.w - 120., 20.), Font::Strong, 13.5, t.ink);
+        ui.text(h, r(b.x + S4, b.y + 30., b.w - 120., 18.), Font::Text, 12.5, t.muted);
+        if !v.asking { ui.button(r(b.right() - 100., b.cy() - 16., 88., 32.), if v.refused { "Réessayer" } else { "Activer" }, None, Kind::Soft, Act::Voice(Ask::Notes)); }
+        return b.bottom() + S2;
+    }
+    let mut l: Vec<Vec<&Note>> = vec![];
+    for n in v.inbox.iter().rev() { match l.iter_mut().find(|g| g[0].channel == n.channel) { Some(g) => g.push(n), None => l.push(vec![n]) } }
+    if l.is_empty() { return y; }
+    const ROW: f32 = 54.;
+    let line = |ui: &Ui, s: &str, w: f32| (s.lines().map(|l| (ui.c.g.measure(l, Font::Text, 13.) / (w * 0.94)).ceil().max(1.)).sum::<f32>()).min(6.) * 18.;
+    let w = c.w - 2. * S4 - 4.;
+    let more = |ui: &Ui, g: &[&Note]| g.iter().take(4).map(|n| line(ui, &n.text, w) + if g.iter().any(|x| x.who != g[0].who) { 22. } else { 6. }).sum::<f32>() + 50.;
+    let full: f32 = l.iter().map(|g| ROW + if a.dc_open == g[0].channel { more(ui, g) } else { 0. }).sum();
+    let h = full.min(if a.dc_open.is_empty() { 3. * ROW + 14. } else if v.channel.is_some() { 226. } else { 280. });
+    ui.card(r(c.x, y, c.w, h));
+    ui.scroll("inbox", r(c.x, y, c.w, h), full, |ui, y0| {
+        let mut y = y0;
+        for (i, g) in l.iter().enumerate() {
+            let n = g[0];
+            let b = r(c.x, y, c.w - 4., ROW);
+            if i > 0 { ui.filet(b.x + S4, b.y, b.w - 2. * S4); }
+            ui.row_bg(key("inbox", i), b.pad(2., 2.), false);
+            let k = r(b.x + 10., b.cy() - 17., 34., 34.);
+            match a.crests.get(&n.face) { Some(im) => ui.c.image(im, k, 17., 1.), None => { ui.c.circle(k.cx(), k.cy(), 17., t.accent_soft); ui.c.text(&n.who.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), k, Font::Strong, 14., t.ink, Al::M); } }
+            let ago = (a.unix - n.at) / 60;
+            ui.c.text(&if ago < 1 { "maintenant".into() } else if ago < 60 { format!("{ago} min") } else { format!("{} h", ago / 60) }, r(b.right() - 84., b.y + 8., 72., 18.), Font::Text, 11.5, t.muted, Al::R);
+            ui.text(&if n.place.is_empty() { n.who.clone() } else { format!("{} · {}", n.who, n.place) }, r(b.x + 54., b.y + 8., b.w - 144., 19.), Font::Strong, 13.5, t.ink);
+            ui.text(&n.text.replace('\n', " "), r(b.x + 54., b.y + 27., b.w - 104., 18.), Font::Text, 12.5, t.muted);
+            if g.len() > 1 { let k = r(b.right() - 32., b.y + 27., 20., 18.); ui.c.rect(k, 9., t.accent); ui.c.text(&g.len().min(99).to_string(), k, Font::Strong, 11., t.on_accent, Al::M); }
+            ui.hit(b, Act::DcOpen(n.channel.clone()));
+            y += ROW;
+            if a.dc_open != n.channel { continue; }
+            // du plus ancien au plus récent, comme dans Discord
+            let several = g.iter().any(|x| x.who != n.who);
+            for m in g.iter().take(4).rev() {
+                if several { ui.text(&m.who, r(b.x + S4, y, w, 16.), Font::Strong, 11.5, t.accent_ink); y += 16.; }
+                let h = line(ui, &m.text, w);
+                ui.c.para(&m.text, r(b.x + S4, y, w, h), Font::Text, 13., t.ink);
+                y += h + 6.;
+            }
+            ui.button(r(b.x + S3, y + 4., b.w - 2. * S3 - 90., 34.), "Répondre dans Discord", Some(ic::ARROW_SQUARE_OUT), Kind::Main, Act::DcShow(n.channel.clone()));
+            ui.button(r(b.right() - S3 - 82., y + 4., 82., 34.), "Lu", None, Kind::Ghost, Act::Voice(Ask::Read(n.channel.clone())));
+            y += 50.;
+        }
+    });
+    y += h + S3;
+    y
+}
 pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
     use crate::sys::discord::{Ask, Status};
     let t = ui.t;
@@ -106,7 +166,7 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
     ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::GEAR_SIX, "Pastilles et réglages", Act::Open(Panel::DiscordSet));
     ui.icon_btn(r(c.right() - 66., c.y, 32., 32.), ic::ARROW_SQUARE_OUT, "Afficher Discord", Act::DiscordShow);
     if v.status == Status::Ready { ui.icon_btn(r(c.right() - 100., c.y, 32., 32.), ic::ARROWS_IN, "En tout petit, toujours visible", Act::Mini(true)); }
-    if let Some(n) = a.unread() {
+    if let Some(n) = a.unread().filter(|_| v.inbox.is_empty()) {
         let b = r(c.x, y, c.w, 48.);
         ui.card(b);
         let g = &a.cfg.discord;
@@ -116,6 +176,7 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
         if gone { let w = ui.button_w("Effacer", false); ui.button(r(b.right() - w - 8., b.cy() - 16., w, 32.), "Effacer", None, Kind::Ghost, Act::DcSeen); }
         y = b.bottom() + S2;
     }
+    y = inbox(ui, a, c, y);
     if let Some((name, guild)) = &v.channel {
         let b = r(c.x, y, c.w, 64.);
         ui.card(b);

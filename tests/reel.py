@@ -76,7 +76,7 @@ def panel(): return any(z[0] == 'panneau' for z in zones())
 def close(): key(27); time.sleep(0.6); (key(27), time.sleep(0.6)) if panel() else None
 
 # faux Discord : même tube, même protocole, un salon avec deux personnes
-heard, salon = [], []  # `salon` : qui y est quand on n'y est pas
+heard, salon, notifs = [], [], []  # `salon` : qui y est quand on n'y est pas
 def discord():
     k = ctypes.WinDLL('kernel32', use_last_error=True); k.CreateNamedPipeW.restype = wintypes.HANDLE
     h = wintypes.HANDLE(k.CreateNamedPipeW(r'\\.\pipe\discord-ipc-0', 3, 0, 1, 65536, 65536, 0, None)); k.ConnectNamedPipe(h, None)
@@ -101,9 +101,10 @@ def discord():
                     'GET_SELECTED_VOICE_CHANNEL': room([who('1', 'Essai'), who('2', 'Léa')]), 'GET_CHANNEL': room([who(str(i + 5), n) for i, n in enumerate(salon)]),
                     'SELECT_VOICE_CHANNEL': room([who('1', 'Essai'), who('5', 'Messi')]) if a.get('channel_id') else None}.get(c, {})
             send({'cmd': c, 'nonce': v['nonce'], 'data': data})
+            while notifs: send({'cmd': 'DISPATCH', 'evt': 'NOTIFICATION_CREATE', 'data': notifs.pop(0)})
     except EOFError: pass
 threading.Thread(target=discord, daemon=True).start()
-(OUT / 'codes.json').write_text(json.dumps({'id': '1' * 18, 'secret': 's', 'access': 'jeton', 'refresh': '', 'expires': int(time.time()) + 86400}), encoding='utf8')
+(OUT / 'codes.json').write_text(json.dumps({'id': '1' * 18, 'secret': 's', 'access': 'jeton', 'refresh': '', 'expires': int(time.time()) + 86400, 'notes': True}), encoding='utf8')
 subprocess.run(['powershell', '-NoProfile', '-Command', f"Add-Type -AssemblyName System.Security; [IO.File]::WriteAllBytes('{DIR / 'discord.bin'}', [Security.Cryptography.ProtectedData]::Protect([IO.File]::ReadAllBytes('{OUT / 'codes.json'}'), $null, 'CurrentUser'))"], check=True)
 
 # faux iCloud : un calendrier, un carnet d'adresses ; ce qu'AyBar envoie est gardé dans `ics`
@@ -277,6 +278,11 @@ go('Voice(Leave)'); check('Discord : salon quitté', until(lambda: any(c == 'SEL
 check('vocal : salon retenu', until(lambda: conf()['room'] == {'id': '9', 'name': 'Salon', 'guild': 'Serveur'}, 4), conf()['room']); n = len(heard); until(lambda: any(c == 'GET_CHANNEL' for c, _ in heard[n:]), 15); time.sleep(1); check('vocal : rien à dire d\'un salon vide', not zone('NoticeOff', 'barre'))
 salon[:] = ['Messi', 'Xavi']; check('vocal : prévenu', until(lambda: zone('NoticeOff', 'barre'), 15), heard[-3:]); shot('120-vocal-amis'); go('Open(Discord)', 'barre'); shot('121-vocal-panneau'); n = len(heard); go('Voice(Join(')
 check('vocal : rejoint', until(lambda: any(c == 'SELECT_VOICE_CHANNEL' and a.get('channel_id') == '9' for c, a in heard[n:]) and zone('Slide(Voice(1))', 'panneau'), 6), heard[-4:]); go('Voice(Leave)'); time.sleep(1); close(); salon.clear(); move(700, 300); until(lambda: not zone('NoticeOff', 'barre'), 25); time.sleep(0.8)  # l'avis qui part décale les tuiles
+# qui écrit : la conversation se lit ici, et s'ouvre dans Discord
+note = lambda ch, who, s: {'channel_id': ch, 'title': who, 'body': s, 'message': {'content': s, 'author': {'id': '77', 'username': who, 'avatar': None}}}
+check('messages : permission reprise', ('SUBSCRIBE', {}) in heard); notifs.extend([note('55', 'Messi (#général)', 'on lance une partie ?'), note('66', 'Xavi', 'tu regardes le match'), note('66', 'Xavi', 'ça commence dans dix minutes')])
+go('Open(Discord)', 'barre'); check('messages : deux conversations', until(lambda: zone('DcOpen("55")', 'panneau') and zone('DcOpen("66")', 'panneau'), 15), zones()[-9:]); shot('140-messages'); go('DcOpen("66")'); check('messages : conversation ouverte', until(lambda: zone('DcShow("66")', 'panneau'), 4)); shot('141-message-ouvert')
+go('Voice(Read("66"))'); check('messages : lue', until(lambda: not zone('DcOpen("66")') and zone('DcOpen("55")'), 5)); go('DcOpen("55")'); go('DcShow("55")'); check('messages : salon ouvert dans Discord', until(lambda: ('SELECT_TEXT_CHANNEL', {'channel_id': '55', 'timeout': 5}) in heard, 6), heard[-3:]); time.sleep(5); [subprocess.run(['taskkill', '/f', '/im', x], capture_output=True) for x in ('msedge.exe', 'chrome.exe')]; time.sleep(1.5); close() if panel() else None; move(700, 300)
 # vocal en tout petit : épinglé, il sert, il redevient grand
 go('Open(Discord)', 'barre'); go('Voice(Join('); time.sleep(1); go('Mini(true)'); check('vocal mini : épinglé', until(lambda: [s[0] for s in conf()['stuck']] == ['discord-mini'], 4), conf()['stuck']); click((700, 200)); time.sleep(0.8); shot('132-vocal-mini')
 go('Voice(Mute(false))', 'epingle') if zone('Voice(Mute(false))', 'epingle') else None; time.sleep(0.6); n = len(heard); go('Voice(Mute(true))', None); check('vocal mini : micro coupé', until(lambda: ('SET_VOICE_SETTINGS', {'mute': True}) in heard[n:], 4), heard[-3:]); go('Voice(Mute(false))', None); go('Mini(false)', None); check('vocal mini : en grand', until(lambda: zone('Mini(true)', 'panneau'), 5)); shot('133-vocal-grand')

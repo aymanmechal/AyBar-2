@@ -495,6 +495,8 @@ impl Core {
             a @ (Act::Mini(_) | Act::ObsSave | Act::ObsStart | Act::StopIn(_) | Act::StopLater | Act::GameOpen(_) | Act::GameSet(..) | Act::Report) => self.play_act(a),
             a @ (Act::SeriesAdd(_) | Act::SeriesDel(_) | Act::SeriesSeen(_) | Act::SeriesStep(..) | Act::SeriesOpen(_) | Act::SeriesTry(_) | Act::RoomBell | Act::Evening(_) | Act::WeekGo(_) | Act::WeekCopy) => self.evening_act(a),
             a @ (Act::TwitchLogin | Act::TwitchLogout | Act::TwitchPage | Act::TwitchBell(_) | Act::TwitchTop(_)) => self.twitch_act(a),
+            Act::DcOpen(c) => self.a.dc_open = if self.a.dc_open == c { String::new() } else { c },
+            Act::DcShow(c) => { let _ = self.work.voice.send(discord::Ask::Show(c)); self.act(Act::DiscordShow, x, bar); }
             Act::DiscordShow => {
                 self.close();
                 if let Some(w) = self.a.discord() { wins::show(w.hwnd); return; }

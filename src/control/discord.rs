@@ -13,7 +13,10 @@ impl Core {
     /// Discord ouvert devant : il montre lui-même ses messages, la pastille gardée repart de la sienne.
     pub(super) fn discord_seen(&mut self) {
         self.a.unread.retain(|h, _| unsafe { IsWindow(Some(wins::hw(*h))).as_bool() });
-        if self.discord_front() { self.a.held = self.a.unread.values().max().copied(); }
+        if self.discord_front() {
+            self.a.held = self.a.unread.values().max().copied();
+            if !self.a.voice.inbox.is_empty() { self.a.voice.inbox.clear(); let _ = self.work.voice.send(discord::Ask::Read(String::new())); }
+        }
     }
     pub(super) fn solo(&mut self, r: Option<Vec<String>>) {
         let was = !self.a.cfg.solo.is_empty();

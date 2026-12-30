@@ -413,6 +413,16 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             a.cfg.small = Some([(String::new(), vec!["twitch".to_string()])].into());
             s.bar_on(&format!("{mode}-barre-twitch-petit"), &mut a, (900., &["start", "twitch", "sound", "clock"].map(String::from)), false, None);
             a.cfg.small = None;
+            let nt = |c: &str, who: &str, place: &str, s: &str, m: i64| crate::sys::discord::Note { channel: c.into(), who: who.into(), place: place.into(), text: s.into(), face: String::new(), at: a.unix - m * 60 };
+            let (l, held) = (vec![nt("1", "Karim", "#général", "quelqu'un lance un LoL ce soir ?", 42), nt("2", "Léa", "", "t'es là ?", 9), nt("2", "Léa", "", "j'ai fini le visuel pour le site, dis-moi ce que tu en penses avant que je l'envoie", 8), nt("3", "Tom", "#foot", "BUUUT", 0)], a.held);
+            a.held = Some(2);
+            s.panel(&format!("{mode}-discord-proposer"), &mut a, Panel::Discord, None);
+            (a.voice.inbox, a.voice.notes) = (l, true);
+            s.panel(&format!("{mode}-discord-messages"), &mut a, Panel::Discord, None);
+            a.dc_open = "2".into();
+            s.panel(&format!("{mode}-discord-message-ouvert"), &mut a, Panel::Discord, None);
+            (a.dc_open, a.held) = (String::new(), held);
+            (a.voice.inbox, a.voice.notes) = (vec![], false);
             s.panel(&format!("{mode}-vocal-mini-epingle"), &mut a, Panel::Voice, None);
             a.obs = crate::core::obs::State { read: true, on: true, live: true, used: true, keys: vec![0x12, 0xde], secs: 60, last: Some("D:/Clips/Relecture 2026-12-29 23-57-19.mp4".into()), ..Default::default() };
             s.panel(&format!("{mode}-clips"), &mut a, Panel::Obs, None);

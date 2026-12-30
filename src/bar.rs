@@ -293,6 +293,7 @@ impl Bar<'_, '_> {
                 let (n, alone) = (a.unread(), !a.cfg.solo.is_empty());
                 let mut tip = match &v.channel { Some((c, g)) => format!("{c}{}{g}", if g.is_empty() { "" } else { " · " }), None => "Discord".into() };
                 if let Some(n) = n { tip += &format!(" · {}", crate::core::badge::text(n)); }
+                if let Some(m) = v.inbox.last() { tip += &format!(" · {} : {}", m.who, m.text.lines().next().unwrap_or("").chars().take(60).collect::<String>()); }
                 if alone { tip += " · les autres apps sont coupées"; }
                 let (there, seen) = (a.waiting(), a.cfg.room.as_ref().map_or("", |r| &r.name));
                 if !there.is_empty() { tip = format!("{} : {}", seen, crate::sys::discord::names(there)); }

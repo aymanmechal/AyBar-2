@@ -418,7 +418,7 @@ impl Core {
             Msg::Cal(s) => { if s.error.is_empty() && a.cal.user != s.user { a.user.clear(); } a.pass.clear(); a.cal_busy = false; a.cal = s; }
             Msg::Voice(s) => {
                 // quelqu'un parle : seul le panneau le montre, la barre n'est pas redessinée
-                let same = a.voice.status == s.status && a.voice.channel == s.channel && a.voice.mute == s.mute && a.voice.deaf == s.deaf && a.voice.members.len() == s.members.len() && a.voice.there == s.there;
+                let same = a.voice.status == s.status && a.voice.channel == s.channel && a.voice.mute == s.mute && a.voice.deaf == s.deaf && a.voice.members.len() == s.members.len() && a.voice.there == s.there && a.voice.inbox == s.inbox && a.voice.asking == s.asking && a.voice.notes == s.notes;
                 a.voice = s;
                 if !same { self.room_seen(); }
                 if same { for p in self.panels().filter(|p| matches!(p.p, Panel::Discord | Panel::Voice)) { p.v.dirty = true; } return; }

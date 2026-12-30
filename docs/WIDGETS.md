@@ -128,6 +128,10 @@ Un jeu reconnu en plein écran s'ajoute à `games`. `rules_on` met ses réglages
 
 `src/core/series.rs`, `src/sys/series.rs`, `src/control/evening.rs`, `src/panels/evening.rs`. Dates, épisodes et affiches : TVmaze, sans compte, relus toutes les six heures. AniList, sans compte aussi, sert seulement quand TVmaze ne trouve rien (titres français des animes) et pour les animes du moment d'une liste vide. Un épisode compte comme sorti dès que son heure passe. À la première lecture, ce qui est déjà sorti n'est pas annoncé. `seen` : dernier épisode vu ; le reste se compte dans `progress`. Au bout d'une semaine, un épisode n'est plus une nouveauté : il reste « à voir » dans le panneau, plus dans la barre.
 
+## Qui t'écrit
+
+Événement `NOTIFICATION_CREATE` de Discord, avec l'autorisation `rpc.notifications.read`, demandée à part (`Notes`) : un refus laisse le vocal tel quel. Discord ne donne que ce qui arrive pendant qu'AyBar tourne, et ne permet pas de répondre par cette voie. Quarante messages au plus, en mémoire seulement, vidés dès que Discord passe devant. Jamais dans le journal ni dans le rapport « Ça bug ».
+
 ## Amis en vocal
 
 Le dernier salon d'un serveur où on est entré est retenu (`room`). Hors vocal, `GET_CHANNEL` le relit toutes les dix secondes (`there` dans `src/sys/discord.rs`). Une annonce par rassemblement, jamais en quittant soi-même le salon (`gather`). Un appel privé n'est pas retenu.

@@ -294,7 +294,11 @@ impl Core {
         let a = &self.a;
         let it = |icon, label: String, act| Item { icon, label, act, danger: false };
         let mut l = vec![it(' ', format!("Pendant ta partie · {}", crate::core::usage::dur(w.at.elapsed().as_secs() as u32)), Act::None)];
-        if let Some(n) = a.unread().filter(|n| *n > 0 && Some(*n) > w.unread) { l.push(it(ic::DISCORD_LOGO, format!("{} message{} pour toi", crate::core::badge::label(n), if n > 1 { "s" } else { "" }), Act::DiscordShow)); }
+        // qui a écrit pendant la partie, si Discord le dit
+        let mut who: Vec<&str> = vec![];
+        for n in a.voice.inbox.iter().rev().filter(|n| n.at >= w.unix) { if !who.contains(&n.who.as_str()) { who.push(&n.who); } }
+        if !who.is_empty() { l.push(it(ic::DISCORD_LOGO, format!("{}{} t'{} écrit", who[..who.len().min(2)].join(", "), if who.len() > 2 { format!(" et {} autres", who.len() - 2) } else { String::new() }, if who.len() > 1 { "ont" } else { "a" }), Act::Open(Panel::Discord))); }
+        else if let Some(n) = a.unread().filter(|n| *n > 0 && Some(*n) > w.unread) { l.push(it(ic::DISCORD_LOGO, format!("{} message{} pour toi", crate::core::badge::label(n), if n > 1 { "s" } else { "" }), Act::DiscordShow)); }
         let begun = (w.now.day, w.now.min);
         for t in a.open_todos().into_iter().filter(|t| a.late(t) && t.due.zip(t.min).is_some_and(|x| x >= begun)).take(3) { l.push(it(ic::CHECK_SQUARE, format!("{} · {}", t.text, t.when(a.now.day)), Act::Open(Panel::Todos))); }
         for f in &a.foot {

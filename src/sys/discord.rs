@@ -26,15 +26,31 @@ pub struct Member { pub id: String, pub name: String, /// Clé de son image dans
 pub struct State { pub status: Status, pub error: String, pub user: String, /// Salon et serveur.
     pub channel: Option<(String, String)>, pub members: Vec<Member>, pub mute: bool, pub deaf: bool, /// Salon d'un serveur où on est : à retenir.
     pub room: Option<Room>, /// Personnes dans le salon retenu quand on n'y est pas. `None` : pas encore lu.
-    pub there: Option<Vec<Member>> }
+    pub there: Option<Vec<Member>>, /// Messages reçus depuis qu'AyBar tourne, gardés en mémoire seulement ; lecture permise, demandée, ou refusée.
+    pub inbox: Vec<Note>, pub notes: bool, pub asking: bool, pub refused: bool }
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Note { pub channel: String, pub who: String, /// Salon ; vide : message privé.
+    pub place: String, pub text: String, pub face: String, pub at: i64 }
+/// Une notification de Discord : « Messi (#général) » et son texte.
+fn note(d: &Value, now: i64) -> Option<(Note, Option<String>)> {
+    let title = d["title"].as_str().unwrap_or("");
+    let (who, place) = title.rsplit_once(" (").map_or((title, ""), |(a, b)| (a, b.trim_end_matches(')')));
+    let u = &d["message"]["author"];
+    let face = u["id"].as_str().zip(u["avatar"].as_str()).map(|(i, a)| format!("{i}/{a}"));
+    let who = if who.is_empty() { u["global_name"].as_str().or(u["username"].as_str()).unwrap_or("?") } else { who };
+    let text = d["body"].as_str().filter(|s| !s.trim().is_empty()).or(d["message"]["content"].as_str()).unwrap_or("").trim();
+    Some((Note { channel: d["channel_id"].as_str()?.into(), who: who.into(), place: place.into(), text: if text.is_empty() { "Image ou fichier".into() } else { text.chars().take(600).collect() }, face: face.clone().unwrap_or_default(), at: now }, face))
+}
 #[derive(Clone, PartialEq, Debug)]
 pub enum Ask { /// Numéro de l'app et son code secret ; vide : app d'AyBar.
     Login(String, String), Logout, Retry, Mute(bool), Deaf(bool), Leave, Volume(String, f32), /// Salon à surveiller de loin ; y entrer.
-    Follow(String), Join(String) }
+    Follow(String), Join(String), /// Demander à lire les notifications ; ouvrir ce salon dans Discord ; messages lus (vide : tous).
+    Notes, Show(String), Read(String) }
 pub enum Out { State(State), Face(String, Option<(u32, u32, Vec<u8>)>) }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
-struct Creds { id: String, secret: String, #[serde(default)] access: String, #[serde(default)] refresh: String, #[serde(default)] expires: i64 }
+struct Creds { id: String, secret: String, #[serde(default)] access: String, #[serde(default)] refresh: String, #[serde(default)] expires: i64, /// La personne a accepté que ses notifications soient lues.
+    #[serde(default)] notes: bool }
 enum Fail { /// Discord s'est fermé.
     Gone, Code(i64, String) }
 
@@ -134,6 +150,19 @@ impl Link {
         secret::write("discord", c);
         Ok(())
     }
+    /// « Autoriser » dans Discord, puis les jetons. `notes` : lire aussi les notifications.
+    fn authorize(&mut self, r: &mut Rpc, notes: bool) -> Result<(), Fail> {
+        let c = self.c.clone().ok_or(Fail::Gone)?;
+        let mut q = json!({ "client_id": c.id, "scopes": ["rpc", "rpc.voice.read", "rpc.voice.write", "identify"] });
+        if notes { q["scopes"].as_array_mut().unwrap().push("rpc.notifications.read".into()); }
+        let word = if c.secret.is_empty() { super::secret::pkce() } else { None };
+        if let Some((_, mark)) = &word { q["code_challenge"] = mark.as_str().into(); q["code_challenge_method"] = "S256".into(); }
+        let v = r.ask("AUTHORIZE", q, None)?;
+        let code = format!("grant_type=authorization_code&code={}{}", http::enc(v["code"].as_str().unwrap_or("")), word.map(|w| format!("&code_verifier={}", w.0)).unwrap_or_default());
+        // l'adresse de retour n'est exigée que pour certaines apps
+        if self.token(&code).is_err() { self.token(&format!("{code}&redirect_uri=http%3A%2F%2Flocalhost"))?; }
+        Ok(())
+    }
     fn connect(&mut self, ask: bool, show: &dyn Fn(&State)) -> Result<(), Fail> {
         let c = self.c.clone().ok_or(Fail::Gone)?;
         let mut r = Rpc::open(&c.id)?;
@@ -148,19 +177,15 @@ impl Link {
             if !ask { return Err(Fail::Code(0, "la connexion a expiré, clique sur Réessayer".into())); }
             self.s.status = Status::Authorizing;
             show(&self.s);
-            let mut q = json!({ "client_id": c.id, "scopes": ["rpc", "rpc.voice.read", "rpc.voice.write", "identify"] });
-            let word = if c.secret.is_empty() { super::secret::pkce() } else { None };
-            if let Some((_, mark)) = &word { q["code_challenge"] = mark.as_str().into(); q["code_challenge_method"] = "S256".into(); }
-            let v = r.ask("AUTHORIZE", q, None)?;
-            let code = format!("grant_type=authorization_code&code={}{}", http::enc(v["code"].as_str().unwrap_or("")), word.map(|w| format!("&code_verifier={}", w.0)).unwrap_or_default());
-            // l'adresse de retour n'est exigée que pour certaines apps
-            if self.token(&code).is_err() { self.token(&format!("{code}&redirect_uri=http%3A%2F%2Flocalhost"))?; }
+            self.authorize(&mut r, c.notes)?;
             auth = Some(r.ask("AUTHENTICATE", json!({ "access_token": self.c.as_ref().map(|c| c.access.clone()) }), None)?);
         }
         let u = auth.unwrap_or_default()["user"].clone();
         self.me = u["id"].as_str().unwrap_or("").into();
         self.s.user = u["global_name"].as_str().or(u["username"].as_str()).unwrap_or("").into();
         for e in ["VOICE_CHANNEL_SELECT", "VOICE_SETTINGS_UPDATE"] { r.ask("SUBSCRIBE", json!({}), Some(e))?; }
+        // refusé, ou permission retirée depuis : le vocal marche quand même
+        self.s.notes = c.notes && r.ask("SUBSCRIBE", json!({}), Some("NOTIFICATION_CREATE")).is_ok();
         let v = r.ask("GET_VOICE_SETTINGS", json!({}), None)?;
         (self.s.mute, self.s.deaf) = (v["mute"] == true, v["deaf"] == true);
         let ch = r.ask("GET_SELECTED_VOICE_CHANNEL", json!({}), None)?;
@@ -201,6 +226,12 @@ impl Link {
                     Some(c) => { let v = self.ask("GET_CHANNEL", json!({ "channel_id": c }), None)?; self.channel(&v)?; }
                     None => self.channel(&Value::Null)?,
                 },
+                "NOTIFICATION_CREATE" => if let Some((n, face)) = note(&d, super::ai::unix()) {
+                    if let Some(f) = face { if !self.had.contains(&f) { self.had.push(f.clone()); self.faces.push(f); } }
+                    self.s.inbox.push(n);
+                    let k = self.s.inbox.len().saturating_sub(40);
+                    self.s.inbox.drain(..k);
+                },
                 _ if self.chan.is_empty() => {}
                 "VOICE_STATE_CREATE" | "VOICE_STATE_UPDATE" => self.upsert(&d),
                 "VOICE_STATE_DELETE" => self.s.members.retain(|m| d["user"]["id"] != m.id.as_str()),
@@ -225,15 +256,40 @@ impl Link {
         self.s.there = Some(l.into_iter().map(|x| x.0).filter(|m| !m.me).collect());
         Ok(())
     }
-    fn drop(&mut self, (status, error): (Status, String)) { self.rpc = None; self.chan.clear(); self.s = State { status, error, ..Default::default() }; }
+    fn drop(&mut self, (status, error): (Status, String)) { self.rpc = None; self.chan.clear(); self.s = State { status, error, inbox: std::mem::take(&mut self.s.inbox), ..Default::default() }; }
     fn act(&mut self, a: Ask, show: &dyn Fn(&State)) -> Result<(), Fail> {
         match a {
             Ask::Login(id, secret) => { self.drop((Status::Connecting, String::new())); let c = Creds { id, secret, ..Default::default() }; secret::write("discord", &c); self.c = Some(c); self.connect(true, show)?; }
             Ask::Retry => { self.drop((Status::Connecting, String::new())); self.connect(true, show)?; }
-            Ask::Logout => { self.c = None; secret::forget("discord"); self.drop((Status::Off, String::new())); }
+            Ask::Logout => { self.c = None; secret::forget("discord"); self.drop((Status::Off, String::new())); self.s.inbox.clear(); }
             Ask::Mute(m) => { let v = self.ask("SET_VOICE_SETTINGS", if m { json!({ "mute": true }) } else { json!({ "mute": false, "deaf": false }) }, None)?; (self.s.mute, self.s.deaf) = (v["mute"] == true, v["deaf"] == true); }
             Ask::Deaf(d) => { let v = self.ask("SET_VOICE_SETTINGS", json!({ "deaf": d }), None)?; (self.s.mute, self.s.deaf) = (v["mute"] == true, v["deaf"] == true); }
             Ask::Leave => { self.ask("SELECT_VOICE_CHANNEL", json!({ "channel_id": null }), None)?; self.channel(&Value::Null)?; }
+            Ask::Notes => {
+                let old = self.c.clone();
+                let Some(mut r) = self.rpc.take() else { return Ok(()) };
+                (self.s.asking, self.s.refused) = (true, false);
+                show(&self.s);
+                match self.authorize(&mut r, true) {
+                    Ok(()) => {
+                        if let Some(c) = &mut self.c { c.notes = true; secret::write("discord", c); }
+                        drop(r);
+                        self.drop((Status::Connecting, String::new()));
+                        self.connect(false, show)?;
+                    }
+                    // le vocal continue avec l'autorisation d'avant
+                    Err(f) => {
+                        super::log(&format!("Discord : notifications refusées ({})", if let Fail::Code(c, m) = &f { format!("{c} {m}") } else { "fermé".into() }));
+                        if let Some(c) = &old { secret::write("discord", c); }
+                        self.c = old;
+                        (self.s.asking, self.s.refused) = (false, true);
+                        if matches!(f, Fail::Gone) { return Err(f); }
+                        self.rpc = Some(r);
+                    }
+                }
+            }
+            Ask::Show(id) => { self.s.inbox.retain(|n| n.channel != id); self.ask("SELECT_TEXT_CHANNEL", json!({ "channel_id": id, "timeout": 5 }), None)?; }
+            Ask::Read(id) => self.s.inbox.retain(|n| !id.is_empty() && n.channel != id),
             Ask::Follow(id) => { self.follow = id; self.look = Instant::now(); }
             Ask::Join(id) => { let v = self.ask("SELECT_VOICE_CHANNEL", json!({ "channel_id": id, "timeout": 8 }), None)?; if v["id"] != self.chan.as_str() { self.channel(&v)?; } }
             Ask::Volume(id, v) => { self.ask("SET_USER_VOICE_SETTINGS", json!({ "user_id": id, "volume": v.round() }), None)?; if let Some(m) = self.s.members.iter_mut().find(|m| m.id == id) { m.volume = v; } }
@@ -295,6 +351,13 @@ mod tests {
         b.extend(&frame(3, &json!({}))[..6]);
         assert_eq!(unframe(&mut b), Some((1, json!({ "a": "é" }))));
         assert_eq!((unframe(&mut b), b.len()), (None, 6), "trame incomplète gardée");
+    }
+    #[test]
+    fn notifications() {
+        let n = note(&json!({ "channel_id": "5", "title": "Messi (#général)", "body": "on joue ?", "message": { "content": "x", "author": { "id": "7", "username": "leo", "avatar": "ab" } } }), 9).unwrap();
+        assert_eq!((n.0.who.as_str(), n.0.place.as_str(), n.0.text.as_str(), n.1.as_deref()), ("Messi", "#général", "on joue ?", Some("7/ab")));
+        let n = note(&json!({ "channel_id": "5", "title": "", "body": "", "message": { "content": "", "author": { "id": "7", "username": "leo", "avatar": null } } }), 9).unwrap().0;
+        assert_eq!((n.who.as_str(), n.place.as_str(), n.text.as_str()), ("leo", "", "Image ou fichier"));
     }
     #[test]
     fn rassemblement() {
