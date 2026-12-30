@@ -518,7 +518,7 @@ def drag(a, b):
 go('Open(Shelf)', 'barre'); check('étagère : reprise', zone('ShelfItem(1)', 'panneau')); shot('111-etagere')
 drag(zone('ShelfItem(0)', 'panneau'), zone('Open(Shelf)', 'barre')); check('étagère : lâché sur la barre', until(lambda: conf()['shelf'] == shelf[::-1], 5), conf()['shelf']); close()
 subprocess.Popen(['explorer.exe', str(SH / 'arrivee')]); dest = until(lambda: next((h for h in tops() if title(h).startswith('arrivee')), 0), 15); time.sleep(2)
-u.ShowWindow(dest, 9); u.SetWindowPos(dest, 0, 80, 60, 900, 600, 4); time.sleep(1); go('Open(Shelf)', 'barre'); drag(zone('ShelfItem(1)', 'panneau'), (700, 400))
+u.ShowWindow(dest, 9); u.SetWindowPos(dest, 0, 80, 60, 900, 600, 4); time.sleep(1); go('Open(Shelf)', 'barre'); drag(until(lambda: zone('ShelfItem(1)', 'panneau')), (700, 400))
 check('étagère : copié ailleurs, original gardé', until(lambda: (SH / 'arrivee' / 'affiche.txt').exists(), 8) and Path(shelf[0]).exists(), list((SH / 'arrivee').iterdir())); shot('112-etagere-lache'); close()
 u.PostMessageW(dest, 16, 0, 0); time.sleep(0.6); go('Open(Shelf)', 'barre'); go('ShelfClear'); check('étagère vidée, fichiers intacts', until(lambda: not conf()['shelf'] and not zone('Open(Shelf)', 'barre')) and all(Path(f).exists() for f in shelf))
 # « ça bug » : le rapport arrive dans le presse-papiers, sans le nom de la personne
