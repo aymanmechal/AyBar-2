@@ -367,6 +367,9 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.unread.insert(0, 3);
         a.audio.mix.push(Mix { pid: 0, name: "Discord".into(), path: "C:\\Discord\\Discord.exe".into(), vol: 0.8, mute: false });
         s.panel(&format!("{mode}-discord"), &mut a, Panel::Discord, None);
+        a.voice.notes = true;
+        s.panel(&format!("{mode}-discord-avant"), &mut a, Panel::Discord, None);
+        a.voice.notes = false;
         a.cfg.discord.unread = true;
         s.panel(&format!("{mode}-discord-pastilles"), &mut a, Panel::DiscordSet, None);
         a.cfg.discord.unread = false;

@@ -167,12 +167,19 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
     ui.icon_btn(r(c.right() - 66., c.y, 32., 32.), ic::ARROW_SQUARE_OUT, "Afficher Discord", Act::DiscordShow);
     if v.status == Status::Ready { ui.icon_btn(r(c.right() - 100., c.y, 32., 32.), ic::ARROWS_IN, "En tout petit, toujours visible", Act::Mini(true)); }
     if let Some(n) = a.unread().filter(|_| v.inbox.is_empty()) {
-        let b = r(c.x, y, c.w, 48.);
+        // arrivés avant la connexion : Discord n'annonce que les nouveaux
+        let old = v.notes && n > 0;
+        let b = r(c.x, y, c.w, if old { 64. } else { 48. });
         ui.card(b);
         let g = &a.cfg.discord;
         badge(ui.c, &t, g, (b.x + 26., b.cy()), Some(n), 1.1);
         let gone = a.unread.values().max() != Some(&n);
-        ui.text(&text(n), r(b.x + 46., b.y, b.w - if gone { 140. } else { 60. }, b.h), Font::Strong, 13., t.ink);
+        let q = r(b.x + 46., b.y, b.w - if gone { 140. } else { 60. }, b.h);
+        if old {
+            ui.text(&text(n), r(q.x, b.y + 12., q.w, 20.), Font::Strong, 13., t.ink);
+            ui.text("Les prochains s'afficheront ici.", r(q.x, b.y + 33., q.w, 18.), Font::Text, 12., t.muted);
+            ui.hit(b, Act::DiscordShow);
+        } else { ui.text(&text(n), q, Font::Strong, 13., t.ink); }
         if gone { let w = ui.button_w("Effacer", false); ui.button(r(b.right() - w - 8., b.cy() - 16., w, 32.), "Effacer", None, Kind::Ghost, Act::DcSeen); }
         y = b.bottom() + S2;
     }
