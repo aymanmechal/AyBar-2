@@ -119,7 +119,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 class Jetons(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_POST(self): self.rfile.read(int(self.headers.get('Content-Length') or 0)); b = json.dumps({'access_token': 'jeton2', 'refresh_token': 'r', 'expires_in': 604800}).encode(); self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
-jt = ThreadingHTTPServer(('127.0.0.1', 0), Jetons); threading.Thread(target=jt.serve_forever, daemon=True).start(); ENV['AYBAR_DISCORD'] = f'http://127.0.0.1:{jt.server_port}'
+jt = ThreadingHTTPServer(('127.0.0.1', 0), Jetons); threading.Thread(target=jt.serve_forever, daemon=True).start(); ENV['AYBAR_DISCORD'] = f'http://127.0.0.1:{jt.server_port}/'
 # faux iCloud : un calendrier, un carnet d'adresses ; ce qu'AyBar envoie est gardé dans `ics`
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ics, dav_log = {}, []
