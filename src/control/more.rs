@@ -510,6 +510,8 @@ impl Core {
                     discord::Ask::Mute(m) => { s.mute = *m; if !m { s.deaf = false; } }
                     discord::Ask::Deaf(d) => s.deaf = *d,
                     discord::Ask::Leave => s.channel = None,
+                    // la demande s'affiche dans la fenêtre de Discord : réduite, personne ne la verrait
+                    discord::Ask::Notes => { if let Some(w) = self.a.discord() { wins::show(w.hwnd); } else if let Some(p) = self.a.index.iter().find(|x| x.0.eq_ignore_ascii_case("discord")).map(|x| x.1.clone()) { apps::run(&p, false); } }
                     _ => {}
                 }
                 let _ = self.work.voice.send(v);

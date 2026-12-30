@@ -138,10 +138,11 @@ fn member(v: &Value, me: &str, old: &[Member]) -> Option<(Member, Option<String>
 
 struct Link { c: Option<Creds>, rpc: Option<Rpc>, s: State, me: String, chan: String, faces: Vec<String>, had: Vec<String>, follow: String, look: Instant }
 impl Link {
+    /// `AYBAR_DISCORD` remplace le site de Discord pendant les essais.
     fn token(&mut self, form: &str) -> Result<(), Fail> {
         let c = self.c.as_mut().ok_or(Fail::Gone)?;
         let body = format!("client_id={}{}&{form}", http::enc(&c.id), if c.secret.is_empty() { String::new() } else { format!("&client_secret={}", http::enc(&c.secret)) });
-        let (code, b) = http::url("POST", "https://discord.com/api/oauth2/token", "Content-Type: application/x-www-form-urlencoded\r\nUser-Agent: AyBar", Some(&body)).ok_or(Fail::Code(0, "pas de connexion à discord.com".into()))?;
+        let (code, b) = http::url("POST", &std::env::var("AYBAR_DISCORD").ok().filter(|u| u.starts_with("http://127.0.0.1:")).unwrap_or("https://discord.com/api/oauth2/token".into()), "Content-Type: application/x-www-form-urlencoded\r\nUser-Agent: AyBar", Some(&body)).ok_or(Fail::Code(0, "pas de connexion à discord.com".into()))?;
         let v: Value = serde_json::from_slice(&b).unwrap_or_default();
         let Some(t) = v["access_token"].as_str() else { return Err(Fail::Code(0, if code == 401 || v["error"] == "invalid_client" { "Client Secret invalide, recopie-le (OAuth2, puis Reset Secret)".into() } else { v["error_description"].as_str().or(v["error"].as_str()).unwrap_or("connexion refusée").into() })); };
         c.access = t.into();
@@ -266,27 +267,24 @@ impl Link {
             Ask::Deaf(d) => { let v = self.ask("SET_VOICE_SETTINGS", json!({ "deaf": d }), None)?; (self.s.mute, self.s.deaf) = (v["mute"] == true, v["deaf"] == true); }
             Ask::Leave => { self.ask("SELECT_VOICE_CHANNEL", json!({ "channel_id": null }), None)?; self.channel(&Value::Null)?; }
             Ask::Notes => {
-                let old = self.c.clone();
-                let Some(mut r) = self.rpc.take() else { return Ok(()) };
+                let Some(c) = self.c.clone().filter(|_| self.rpc.is_some()) else { return Ok(()) };
                 (self.s.asking, self.s.refused) = (true, false);
                 show(&self.s);
-                match self.authorize(&mut r, true) {
-                    Ok(()) => {
-                        if let Some(c) = &mut self.c { c.notes = true; secret::write("discord", c); }
-                        drop(r);
-                        self.drop((Status::Connecting, String::new()));
-                        self.connect(false, show)?;
-                    }
-                    // le vocal continue avec l'autorisation d'avant
+                // Discord n'accepte cette demande que sur une connexion neuve : le vocal est rendu juste après
+                self.rpc = None;
+                let r = Rpc::open(&c.id).and_then(|mut r| self.authorize(&mut r, true));
+                self.s.asking = false;
+                match r {
+                    Ok(()) => if let Some(c) = &mut self.c { c.notes = true; secret::write("discord", c); },
                     Err(f) => {
                         super::log(&format!("Discord : notifications refusées ({})", if let Fail::Code(c, m) = &f { format!("{c} {m}") } else { "fermé".into() }));
-                        if let Some(c) = &old { secret::write("discord", c); }
-                        self.c = old;
-                        (self.s.asking, self.s.refused) = (false, true);
-                        if matches!(f, Fail::Gone) { return Err(f); }
-                        self.rpc = Some(r);
+                        secret::write("discord", &c);
+                        self.c = Some(c);
+                        self.s.refused = true;
                     }
                 }
+                self.chan.clear();
+                self.connect(false, show)?;
             }
             Ask::Show(id) => { self.s.inbox.retain(|n| n.channel != id); self.ask("SELECT_TEXT_CHANNEL", json!({ "channel_id": id, "timeout": 5 }), None)?; }
             Ask::Read(id) => self.s.inbox.retain(|n| !id.is_empty() && n.channel != id),

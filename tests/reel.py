@@ -76,10 +76,10 @@ def panel(): return any(z[0] == 'panneau' for z in zones())
 def close(): key(27); time.sleep(0.6); (key(27), time.sleep(0.6)) if panel() else None
 
 # faux Discord : même tube, même protocole, un salon avec deux personnes
-heard, salon, notifs = [], [], []  # `salon` : qui y est quand on n'y est pas
+heard, salon, notifs, evts = [], [], [], []  # `salon` : qui y est quand on n'y est pas
 def discord():
     k = ctypes.WinDLL('kernel32', use_last_error=True); k.CreateNamedPipeW.restype = wintypes.HANDLE
-    h = wintypes.HANDLE(k.CreateNamedPipeW(r'\\.\pipe\discord-ipc-0', 3, 0, 1, 65536, 65536, 0, None)); k.ConnectNamedPipe(h, None)
+    h = wintypes.HANDLE(k.CreateNamedPipeW(r'\\.\pipe\discord-ipc-0', 3, 0, 1, 65536, 65536, 0, None)); k.ConnectNamedPipe(h, None); known = False
     def read(n):
         b = b''
         while len(b) < n:
@@ -95,18 +95,29 @@ def discord():
         while True:
             op, n = struct.unpack('<II', read(8)); v = json.loads(read(n))
             if op == 0: send({'cmd': 'DISPATCH', 'evt': 'READY', 'data': {}}); continue
-            c, a = v['cmd'], v.get('args', {}); heard.append((c, a))
+            c, a = v['cmd'], v.get('args', {}); heard.append((c, a)); evts.append(v.get('evt'))
             if c == 'SET_VOICE_SETTINGS': vs.update(a)
+            # comme le vrai : une autorisation ne se demande que sur une connexion neuve
+            if c == 'AUTHORIZE' and known: send({'cmd': c, 'evt': 'ERROR', 'nonce': v['nonce'], 'data': {'code': 4002, 'message': 'Already authenticated'}}); continue
+            known |= c == 'AUTHENTICATE'
             data = {'AUTHENTICATE': {'user': {'id': '1', 'username': 'Essai'}}, 'GET_VOICE_SETTINGS': vs, 'SET_VOICE_SETTINGS': vs, 'GET_GUILD': {'name': 'Serveur'},
                     'GET_SELECTED_VOICE_CHANNEL': room([who('1', 'Essai'), who('2', 'Léa')]), 'GET_CHANNEL': room([who(str(i + 5), n) for i, n in enumerate(salon)]),
                     'SELECT_VOICE_CHANNEL': room([who('1', 'Essai'), who('5', 'Messi')]) if a.get('channel_id') else None}.get(c, {})
             send({'cmd': c, 'nonce': v['nonce'], 'data': data})
             while notifs: send({'cmd': 'DISPATCH', 'evt': 'NOTIFICATION_CREATE', 'data': notifs.pop(0)})
-    except EOFError: pass
-threading.Thread(target=discord, daemon=True).start()
-(OUT / 'codes.json').write_text(json.dumps({'id': '1' * 18, 'secret': 's', 'access': 'jeton', 'refresh': '', 'expires': int(time.time()) + 86400, 'notes': True}), encoding='utf8')
+    except EOFError: k.DisconnectNamedPipe(h); k.CloseHandle(h)
+def discords():
+    while alive_[0]: discord()
+alive_ = [True]; threading.Thread(target=discords, daemon=True).start()
+(OUT / 'codes.json').write_text(json.dumps({'id': '1' * 18, 'secret': 's', 'access': 'jeton', 'refresh': '', 'expires': int(time.time()) + 86400}), encoding='utf8')
 subprocess.run(['powershell', '-NoProfile', '-Command', f"Add-Type -AssemblyName System.Security; [IO.File]::WriteAllBytes('{DIR / 'discord.bin'}', [Security.Cryptography.ProtectedData]::Protect([IO.File]::ReadAllBytes('{OUT / 'codes.json'}'), $null, 'CurrentUser'))"], check=True)
 
+# faux échange de jetons : ce que Discord rend après « Autoriser »
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+class Jetons(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_POST(self): self.rfile.read(int(self.headers.get('Content-Length') or 0)); b = json.dumps({'access_token': 'jeton2', 'refresh_token': 'r', 'expires_in': 604800}).encode(); self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+jt = ThreadingHTTPServer(('127.0.0.1', 0), Jetons); threading.Thread(target=jt.serve_forever, daemon=True).start(); ENV['AYBAR_DISCORD'] = f'http://127.0.0.1:{jt.server_port}'
 # faux iCloud : un calendrier, un carnet d'adresses ; ce qu'AyBar envoie est gardé dans `ics`
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ics, dav_log = {}, []
@@ -280,7 +291,8 @@ salon[:] = ['Messi', 'Xavi']; check('vocal : prévenu', until(lambda: zone('Noti
 check('vocal : rejoint', until(lambda: any(c == 'SELECT_VOICE_CHANNEL' and a.get('channel_id') == '9' for c, a in heard[n:]) and zone('Slide(Voice(1))', 'panneau'), 6), heard[-4:]); go('Voice(Leave)'); time.sleep(1); close(); salon.clear(); move(700, 300); until(lambda: not zone('NoticeOff', 'barre'), 25); time.sleep(0.8)  # l'avis qui part décale les tuiles
 # qui écrit : la conversation se lit ici, et s'ouvre dans Discord
 note = lambda ch, who, s: {'channel_id': ch, 'title': who, 'body': s, 'message': {'content': s, 'author': {'id': '77', 'username': who, 'avatar': None}}}
-check('messages : permission reprise', ('SUBSCRIBE', {}) in heard); notifs.extend([note('55', 'Messi (#général)', 'on lance une partie ?'), note('66', 'Xavi', 'tu regardes le match'), note('66', 'Xavi', 'ça commence dans dix minutes')])
+go('Open(Discord)', 'barre'); shot('140-messages-activer'); go('Voice(Notes)'); check('messages : autorisation demandée puis acceptée', until(lambda: 'NOTIFICATION_CREATE' in evts, 12) and any(c == 'AUTHORIZE' and 'rpc.notifications.read' in a['scopes'] for c, a in heard), [h[0] for h in heard[-9:]]); check('messages : le vocal est toujours là', until(lambda: zone('Voice(Leave)', 'panneau'), 8)); go('Voice(Leave)'); time.sleep(0.8); close(); move(700, 300)
+notifs.extend([note('55', 'Messi (#général)', 'on lance une partie ?'), note('66', 'Xavi', 'tu regardes le match'), note('66', 'Xavi', 'ça commence dans dix minutes')])
 go('Open(Discord)', 'barre'); check('messages : deux conversations', until(lambda: zone('DcOpen("55")', 'panneau') and zone('DcOpen("66")', 'panneau'), 15), zones()[-9:]); shot('140-messages'); go('DcOpen("66")'); check('messages : conversation ouverte', until(lambda: zone('DcShow("66")', 'panneau'), 4)); shot('141-message-ouvert')
 go('Voice(Read("66"))'); check('messages : lue', until(lambda: not zone('DcOpen("66")') and zone('DcOpen("55")'), 5)); go('DcOpen("55")'); go('DcShow("55")'); check('messages : salon ouvert dans Discord', until(lambda: ('SELECT_TEXT_CHANNEL', {'channel_id': '55', 'timeout': 5}) in heard, 6), heard[-3:]); time.sleep(5); [subprocess.run(['taskkill', '/f', '/im', x], capture_output=True) for x in ('msedge.exe', 'chrome.exe')]; time.sleep(1.5); close() if panel() else None; move(700, 300)
 # vocal en tout petit : épinglé, il sert, il redevient grand
@@ -486,7 +498,7 @@ face = next((u.GetWindowThreadProcessId(h, None) for h in tops() if exe(h) == st
 print('MESURE fils au repos (s, en 45 s) : interface', used.pop(face, '?'), ', autres', sorted(((v, module(k)) for k, v in used.items() if v > 0.02), reverse=True))
 check('toujours en marche', p.poll() is None)
 # arrêt brutal : le gardien rend la barre de Windows
-p.kill(); check('tué : la barre de Windows revient', until(tray, 6)); shot('16-apres-arret')
+alive_[0] = False; p.kill(); check('tué : la barre de Windows revient', until(tray, 6)); shot('16-apres-arret')
 # étagère : deux fichiers posés, repris au démarrage
 SH = OUT / 'etagere'; (SH / 'arrivee').mkdir(parents=True, exist_ok=True); shelf = [str(SH / 'affiche.txt'), str(SH / 'devis.txt')]
 for f in shelf: Path(f).write_text(Path(f).stem, encoding='utf8')

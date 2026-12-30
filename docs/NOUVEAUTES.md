@@ -1,5 +1,9 @@
 # AyBar 2
 
+## 2.0.0-alpha.26 · 30 décembre 2026
+
+- Discord : « Activer » les messages affiche bien la demande dans Discord.
+
 ## 2.0.0-alpha.25 · 30 décembre 2026
 
 - Discord te dit qui t'écrit : noms, salons et messages dans le panneau. Un clic ouvre la conversation ici, un autre l'ouvre dans Discord pour répondre. À activer une fois dans le panneau Discord.
