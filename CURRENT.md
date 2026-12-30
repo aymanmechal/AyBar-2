@@ -1,10 +1,10 @@
 # AyBar 2 : où on en est
 
-Mis à jour le 29 décembre 2026. Dernière version publiée : **2.0.0-alpha.25**. Moins de 80 lignes : retire ce qui est terminé.
+Mis à jour le 30 décembre 2026. Dernière version publiée : **2.0.0-alpha.26**. Moins de 80 lignes : retire ce qui est terminé.
 
-**En cours** : publication de l'alpha.25 : messages Discord dans le panneau, clic molette et molette partout. Ayman attend d'être
-sûr avant de la proposer à ses amis. Signature : seul le Microsoft Store évite l'avertissement ; reporté (MSIX, mises à jour,
-certification).
+**En cours** : l'alpha.26 est en ligne ; elle corrige la demande de lecture des messages Discord. Reste la réponse du vrai Discord
+quand Ayman clique sur « Activer ». Ayman attend d'être sûr avant de la proposer à ses amis. Signature : seul le Microsoft Store
+évite l'avertissement ; reporté (MSIX, mises à jour, certification).
 
 **Prochaine action** : Ayman essaie les connexions Discord et Twitch, invite ses amis comme testeurs de l'app Discord, puis donne
 le guide (`docs/AyBar-2-guide.pdf`) à un premier ami. Plus tard : une tuile de streamer (spectateurs, durée du direct, micro), et
@@ -26,13 +26,16 @@ Alpha.20, impossible à essayer sur GitHub :
 - [ ] LoL et Valorant avec leur anti-triche, AyBar ouvert.
 - [ ] Vrai OBS, option activée : barre visible, agenda et notes absents de l'aperçu.
 - [ ] Vraie connexion Twitch ; Discord : autorisation des notifications (« Activer »), refusable par Discord.
-- [ ] Molette : volume d'une app, du micro et de Discord (pas de carte son sur GitHub).
+- [x] Molette sur les volumes : validée par Ayman le 30 décembre (alpha.25).
 - [ ] Alpha.21 : amis en vocal (annonce, « Rejoindre »), avec un vrai salon.
 
 Un point raté : note ici l'action faite et ce que tu as vu.
 
 ## Bugs et idées notés en route
 
+- À corriger : une tuile qui attend sous la souris (vocal qui se relie) s'élargit juste après le clic. Le panneau ouvert n'est plus en
+  face de son icône, et un second clic au même endroit touche la voisine. Piste : garder `still` tant que le panneau est ouvert (`up`
+  et la seconde dans `src/control.rs`).
 - Place de la barre perdue au hasard (fenêtre agrandie derrière la barre, surtout après un changement de taille ou à deux écrans) :
   les demandes d'AyBar arrivaient à sa propre fausse barre, posée pour lire les icônes cachées. Corrigé dans l'alpha.22 : elle
   s'écarte pendant la demande (`aside` dans `src/sys/tray.rs`). Mesuré : 24 changements de taille sur 24 ; avant, 1 sur 4 à un passage et 4 sur 4 au suivant.
