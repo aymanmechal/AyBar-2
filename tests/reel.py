@@ -77,9 +77,13 @@ def close(): key(27); time.sleep(0.6); (key(27), time.sleep(0.6)) if panel() els
 
 # faux Discord : même tube, même protocole, un salon avec deux personnes
 heard, salon, notifs, evts = [], [], [], []  # `salon` : qui y est quand on n'y est pas
-def discord():
+def discord(ready=None):
     k = ctypes.WinDLL('kernel32', use_last_error=True); k.CreateNamedPipeW.restype = wintypes.HANDLE
-    h = wintypes.HANDLE(k.CreateNamedPipeW(r'\\.\pipe\discord-ipc-0', 3, 0, 1, 65536, 65536, 0, None)); k.ConnectNamedPipe(h, None); known = False
+    h = wintypes.HANDLE(k.CreateNamedPipeW(r'\\.\pipe\discord-ipc-0', 3, 0, 255, 65536, 65536, 0, None))
+    if ready: ready.set()
+    k.ConnectNamedPipe(h, None); known = False
+    # comme le vrai : une place libre d'avance, pour qui ferme et rouvre aussitôt
+    free = threading.Event(); threading.Thread(target=discord, args=(free,), daemon=True).start(); free.wait(5)
     def read(n):
         b = b''
         while len(b) < n:
@@ -106,9 +110,7 @@ def discord():
             send({'cmd': c, 'nonce': v['nonce'], 'data': data})
             while notifs: send({'cmd': 'DISPATCH', 'evt': 'NOTIFICATION_CREATE', 'data': notifs.pop(0)})
     except EOFError: k.DisconnectNamedPipe(h); k.CloseHandle(h)
-def discords():
-    while alive_[0]: discord()
-alive_ = [True]; threading.Thread(target=discords, daemon=True).start()
+threading.Thread(target=discord, daemon=True).start()
 (OUT / 'codes.json').write_text(json.dumps({'id': '1' * 18, 'secret': 's', 'access': 'jeton', 'refresh': '', 'expires': int(time.time()) + 86400}), encoding='utf8')
 subprocess.run(['powershell', '-NoProfile', '-Command', f"Add-Type -AssemblyName System.Security; [IO.File]::WriteAllBytes('{DIR / 'discord.bin'}', [Security.Cryptography.ProtectedData]::Protect([IO.File]::ReadAllBytes('{OUT / 'codes.json'}'), $null, 'CurrentUser'))"], check=True)
 
@@ -498,7 +500,7 @@ face = next((u.GetWindowThreadProcessId(h, None) for h in tops() if exe(h) == st
 print('MESURE fils au repos (s, en 45 s) : interface', used.pop(face, '?'), ', autres', sorted(((v, module(k)) for k, v in used.items() if v > 0.02), reverse=True))
 check('toujours en marche', p.poll() is None)
 # arrêt brutal : le gardien rend la barre de Windows
-alive_[0] = False; p.kill(); check('tué : la barre de Windows revient', until(tray, 6)); shot('16-apres-arret')
+p.kill(); check('tué : la barre de Windows revient', until(tray, 6)); shot('16-apres-arret')
 # étagère : deux fichiers posés, repris au démarrage
 SH = OUT / 'etagere'; (SH / 'arrivee').mkdir(parents=True, exist_ok=True); shelf = [str(SH / 'affiche.txt'), str(SH / 'devis.txt')]
 for f in shelf: Path(f).write_text(Path(f).stem, encoding='utf8')
