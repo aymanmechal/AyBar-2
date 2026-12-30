@@ -2,7 +2,7 @@
 
 Mis à jour le 29 décembre 2026. Dernière version publiée : **2.0.0-alpha.22**. Moins de 80 lignes : retire ce qui est terminé.
 
-**En cours** : publication de l'alpha.23 : vocal en tout petit, clips OBS, réglages par jeu, heure d'arrêt, « Ça bug ». Ayman
+**En cours** : publication de l'alpha.24 (l'alpha.23 n'est jamais sortie) : séries refaites, vocal en tout petit, clips OBS, réglages par jeu, heure d'arrêt, « Ça bug ». Ayman
 attend d'être sûr avant de la proposer à ses amis. Signature : le Microsoft Store est la seule voie sans avertissement (voir
 microsoft.com, « code signing options ») ; reporté, un vrai chantier (MSIX, mises à jour, certification).
 

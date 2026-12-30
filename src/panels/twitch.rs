@@ -76,7 +76,8 @@ pub fn twitch(ui: &mut Ui, a: &App, c: R) -> f32 {
                 let sub = if *on { [x.game.clone(), count(x.viewers), since(a.unix - x.since)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ") } else { "Hors ligne".into() };
                 ui.text(&sub, r(b.x + 66., b.y + 29., w, 18.), Font::Text, 12., t.muted);
                 ui.hit_tip(b, Act::OpenUrl(format!("https://www.twitch.tv/{}", x.login)), if *on { &x.title } else { "Voir sa page" });
-                ui.hit_tip(r(b.x, b.y, 60., ROW), Act::TwitchRow(*i), if l.len() > 1 { "Glisse pour changer l'ordre" } else { "" });
+                // pas pendant qu'on glisse : cette zone suit l'animation, et renverrait la chaîne d'où elle vient
+                if !moving { ui.hit_tip(r(b.x, b.y, 60., ROW), Act::TwitchRow(*i), if l.len() > 1 { "Glisse pour changer l'ordre" } else { "" }); }
                 let bell = a.cfg.twitch.contains(&x.id);
                 ui.icon_btn_c(r(b.right() - 74., b.cy() - 16., 32., 32.), if bell { ic::BELL_RINGING } else { ic::BELL }, if bell { "Ne plus me prévenir" } else { "Me prévenir quand cette chaîne commence" }, if bell { t.accent_ink } else { t.muted }, Font::Icon, Act::TwitchBell(x.id.clone()));
                 ui.icon_btn_c(r(b.right() - 40., b.cy() - 16., 32., 32.), ic::STAR, "Retirer de mes chaînes", t.accent_ink, Font::Fill, Act::TwitchTop(x.id.clone()));
