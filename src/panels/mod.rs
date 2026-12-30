@@ -14,6 +14,7 @@ mod timer;
 mod evening;
 mod play;
 mod space;
+mod transit;
 mod twitch;
 pub use places::{map_order, map_rect, map_scale};
 pub use start::{cell_at, cell_in};
@@ -21,6 +22,8 @@ pub use settings::WAITING;
 pub use evening::{card, card_h, poster};
 pub use play::FACE_STEP;
 pub use space::PINS;
+pub use transit::plate;
+pub use system::trouble;
 pub use twitch::face;
 pub use more::{pick, when, DECK_ICONS};
 use crate::app::*;
@@ -71,6 +74,7 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Ai => ai::ai(ui, a, c),
         Panel::Lueur => more::lueur(ui, a, c),
         Panel::Foot => more::foot(ui, a, c),
+        Panel::Transit => transit::transit(ui, a, c),
         Panel::Twitch => twitch::twitch(ui, a, c),
         Panel::Series => evening::series(ui, a, c),
         Panel::Evening => evening::evening(ui, a, c),

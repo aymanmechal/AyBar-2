@@ -6,7 +6,7 @@ use crate::sys::{ai::unix, cal, discord, lueur, notes};
 
 /// Raccourci en cours : bouton, étape à faire et quand.
 pub struct Run { id: String, step: usize, at: Instant }
-pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: Instant, twitch_at: Instant, /// Prochain enregistrement de la note ; `busy` : un enregistrement est en cours.
+pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: Instant, twitch_at: Instant, pub(super) transit_at: Instant, pub(super) net_at: Instant, /// Prochain enregistrement de la note ; `busy` : un enregistrement est en cours.
     note_at: Option<Instant>, /// Prochain enregistrement du pense-bête.
     postit_at: Option<Instant>, busy: bool, /// Dessin du jour et note quittés d'un clic, pour y revenir ; bascule qui attend la fin de l'enregistrement.
     art: Option<(crate::core::time::Day, std::path::PathBuf)>, text: Option<std::path::PathBuf>, swap: bool, told: Vec<String>, /// Aube : ce que Lueur montre, et jusqu'à quand la garder après l'arrêt (secondes Unix).
@@ -19,10 +19,10 @@ pub(super) fn speeds_file() -> std::path::PathBuf { config::dir().join("debits.j
 pub(super) fn postit_file() -> std::path::PathBuf { config::dir().join("pense-bete.json") }
 pub(super) fn alarms_file() -> std::path::PathBuf { config::dir().join("reveils.json") }
 fn shot(p: &Paint) -> Rc<Img> { Img::new(p.w as u32, p.h as u32, p.bgra()) }
-impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), twitch_at: Instant::now(), note_at: None, postit_at: None, busy: false, art: None, text: None, swap: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![], woke: vec![], stay: false, waker: None, ears: Default::default(), listen: None } } }
+impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), twitch_at: Instant::now(), transit_at: Instant::now(), net_at: Instant::now(), note_at: None, postit_at: None, busy: false, art: None, text: None, swap: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![], woke: vec![], stay: false, waker: None, ears: Default::default(), listen: None } } }
 
 impl Core {
-    fn has(&self, t: &str) -> bool { self.a.cfg.uses(t) }
+    pub(super) fn has(&self, t: &str) -> bool { self.a.cfg.uses(t) }
     pub(super) fn more_at(&self) -> Option<Instant> { [self.more.run.as_ref().map(|r| r.at), self.more.note_at.filter(|_| !self.more.busy), self.more.postit_at].into_iter().flatten().min() }
     pub(super) fn more_second(&mut self, now: Instant) {
         self.a.unix = unix();
@@ -30,6 +30,7 @@ impl Core {
         for t in crate::panels::WAITING { if !self.has(t) { self.a.cfg.used.remove(t); } else if !self.a.cfg.used.contains_key(t) { self.a.cfg.used.insert(t.into(), self.a.unix); self.save(); } }
         self.hear();
         self.series_second(now);
+        self.transit_second(now);
         self.play_second(now);
         if self.has("lueur") && self.more.glow_at <= now {
             let open = self.pop.iter().chain(&self.parked).any(|p| p.p == Panel::Lueur);
@@ -237,6 +238,7 @@ impl Core {
             Panel::Welcome => self.note(self.all_notes()),
             Panel::Lueur => { self.a.glow = None; self.more.glow_at = Instant::now(); if !self.a.lueur.installed { crate::sys::worker::glow_look(&self.work); } }
             Panel::Foot => { self.a.team.clear(); self.a.teams = None; }
+            Panel::Transit => self.transit_open(),
             Panel::DeckEdit(id) => { (self.a.step, self.a.space_tab) = (0, 0); self.a.space_found.clear(); self.load_button(&id.clone()); }
             _ => {}
         }
@@ -575,6 +577,8 @@ impl Core {
             a @ (Act::TidyAuto | Act::BigShow(_) | Act::BigAsk(_) | Act::BigBin(_)) => self.big_act(a),
             a @ (Act::SortOn(_) | Act::SortOpen(_) | Act::SortName(_) | Act::SortTick(_) | Act::SortTickAll(_) | Act::SortPick(_) | Act::SortTo(_) | Act::SortNew | Act::SortGo) => self.sort_act(a, from, bar),
             Act::ReadText => self.read_text(),
+            a @ (Act::TransitStop(_) | Act::TransitPick(_) | Act::TransitBack | Act::TransitDel(_) | Act::TransitWalk(_) | Act::TransitUp(_)) => self.transit_act(a),
+            Act::WifiAgain => { self.a.fault = None; crate::sys::worker::net_again(self.a.net.name.clone()); self.more.net_at = Instant::now() + Duration::from_secs(8); }
             a @ (Act::SpaceNew | Act::SpaceFrom(_) | Act::SpaceAgain | Act::SpaceDel(_) | Act::SpaceUp(_) | Act::SpaceLow(_) | Act::SpaceAdd(_) | Act::SpaceTab(_) | Act::SpaceVeil(_) | Act::SpaceGlow(_) | Act::SpacePin(_) | Act::SpaceQuiet | Act::SpaceChain) => self.space_act(a, from, bar),
             a @ (Act::GlowGet | Act::GlowNo | Act::GlowFull) => self.glow_act(a),
             Act::LueurOpen => { self.close(); if let Some(e) = lueur::exe() { apps::run(&e.to_string_lossy(), false); } self.more.glow_at = Instant::now() + Duration::from_secs(3); }

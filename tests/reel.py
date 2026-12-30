@@ -667,6 +667,16 @@ class Tv(BaseHTTPRequestHandler):
         self.rfile.read(int(self.headers.get('Content-Length') or 0)); b = json.dumps({'data': {'Page': {'media': [{'title': {'english': 'Witch Hat', 'romaji': 'Tongari'}}]}}}).encode()
         self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
 tv = ThreadingHTTPServer(('127.0.0.1', 0), Tv); threading.Thread(target=tv.serve_forever, daemon=True).start()
+# faux Transitous : une gare, le RER D dans les deux sens, un train supprimé puis un en retard
+gare = []
+class Trains(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_GET(self):
+        gare.append((self.path, self.headers.get('User-Agent') or '')); at = lambda m: time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() + m * 60 + 30))
+        st = lambda d, to, plan, m, off=False: {'mode': 'REGIONAL_RAIL', 'routeId': 'D', 'directionId': d, 'headsign': 'ROPE', 'routeShortName': 'D', 'routeColor': '00643c', 'tripTo': {'name': to}, 'realTime': True, 'cancelled': off, 'place': {'name': 'Gare de Lyon', 'scheduledDeparture': at(plan), 'departure': at(m), 'track': '3'}}
+        b = json.dumps([{'type': 'STOP', 'id': 'g1', 'name': 'Gare de Lyon', 'modes': ['REGIONAL_RAIL'], 'areas': [{'name': 'Paris', 'default': True}]}] if '/geocode' in self.path else {'stopTimes': [st('1', 'Melun', 4, 4, True), st('1', 'Corbeil', 7, 9), st('0', 'Orry', 5, 5), st('1', 'Melun', 24, 24)]}).encode()
+        self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+rer = ThreadingHTTPServer(('127.0.0.1', 0), Trains); threading.Thread(target=rer.serve_forever, daemon=True).start()
 # faux OBS : un journal, un profil, et F9 qui sauve un clip
 OBS = OUT / 'obs'; (OBS / 'logs').mkdir(parents=True, exist_ok=True); (OBS / 'basic' / 'profiles' / 'Clips').mkdir(parents=True, exist_ok=True); OLOG = OBS / 'logs' / '2026-12-29 18-00-00.txt'
 (OBS / 'user.ini').write_text('[Basic]\nProfile=Clips\nProfileDir=Clips\n', encoding='utf8'); (OBS / 'basic' / 'profiles' / 'Clips' / 'basic.ini').write_text('[General]\nName=Clips\n[SimpleOutput]\nRecRB=true\nRecRBTime=60\n[Hotkeys]\nReplayBuffer={"ReplayBuffer.Save": [{"key": "OBS_KEY_F9"}]}\n', encoding='utf8')
@@ -680,7 +690,7 @@ def clips():  # comme OBS : le clavier est regardé toutes les 25 ms
         was = on; time.sleep(0.025)
 threading.Thread(target=clips, daemon=True).start(); olog('Profil lu')
 NEUF = OUT / 'pc-neuf'; NEUF.mkdir(exist_ok=True); ZONES.unlink(missing_ok=True); F2 = NEUF / 'AyBar 2' / 'reglages.json'
-p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2'), 'AYBAR_IDS': ',essai', 'AYBAR_OBS': str(OBS), 'AYBAR_SERIES': f'http://127.0.0.1:{tv.server_port}', 'AYBAR_TWITCH': f'http://127.0.0.1:{tw.server_port}'})
+p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2'), 'AYBAR_IDS': ',essai', 'AYBAR_OBS': str(OBS), 'AYBAR_SERIES': f'http://127.0.0.1:{tv.server_port}', 'AYBAR_TRANSPORTS': f'http://127.0.0.1:{rer.server_port}', 'AYBAR_TWITCH': f'http://127.0.0.1:{tw.server_port}'})
 check('PC neuf : accueil', until(lambda: ZONES.exists() and zone('Install', 'panneau'), 20)); mine = lambda: json.loads(F2.read_text(encoding='utf8'))
 check('PC neuf : apps rangées', until(lambda: any(x['type'] == 'folder' for x in mine()['pins']) and mine()['pins'], 25), mine()); time.sleep(1.5); shot('72-pc-neuf')
 names = [x['name'] for x in mine()['pins']]; print('rangement :', [(x['name'], [y['name'] for y in x.get('apps', [])]) for x in mine()['pins']])
@@ -691,6 +701,7 @@ go('Want("ai")'); check('accueil : Claude ajouté à sa place', until(lambda: (l
 go('Want("travail")'); check('accueil : cours ou travail retiré', until(lambda: not {'todos', 'notes', 'timer', 'clip'} & set(mine()['tiles']), 5), mine()['tiles']); go('Want("travail")'); check('accueil : cours ou travail remis', until(lambda: {'todos', 'notes', 'timer', 'clip'} <= set(mine()['tiles']), 5), mine()['tiles'])
 go('Want("twitch")'); check('accueil : Twitch ajouté', until(lambda: zone('Open(Twitch)', 'barre'), 5), mine()['tiles'])
 go('Want("series")'); check('accueil : séries ajoutées', until(lambda: zone('Open(Series)', 'barre'), 5), mine()['tiles'])
+go('Want("transit")'); check('accueil : transports ajoutés', until(lambda: zone('Open(Transit)', 'barre'), 5), mine()['tiles'])
 go('Want("obs")'); check('accueil : clips ajoutés', until(lambda: zone('Open(Obs)', 'barre'), 5), mine()['tiles'])
 check('copie du jour', (lambda l: len(l) == 1 and (l[0] / 'reglages.json').exists())(list((NEUF / 'AyBar 2' / 'copies').iterdir())))
 go('Close'); click(zone('Open(Folder(', 'barre')); shot('73-dossier-neuf'); check('PC neuf : un dossier s\'ouvre', zone('Run(', 'panneau') or zone('App(', 'panneau')); close()
@@ -709,6 +720,11 @@ go('TwitchTop("2")'); time.sleep(0.6); close()
 direct_, direct[:] = list(direct), []; go('Open(Twitch)', 'barre'); until(lambda: len([d for d in demandes if 'streams' in d[0]]) > 2, 6); time.sleep(1); check('Twitch : hors ligne, mais toujours là', until(lambda: zone('OpenUrl("https://www.twitch.tv/lapote")', 'panneau'), 6), zones()[-9:]); shot('111-twitch-hors-ligne'); close(); direct[:] = direct_
 go('Open(Twitch)', 'barre'); check('Twitch : prévenu au début', until(lambda: zone('NoticeOff', 'barre'), 8)); close(); shot('112-twitch-alerte')
 move(*zone('Open(Start)', 'barre')); time.sleep(17); check('annonce : la barre ne bouge pas sous la souris', zone('NoticeOff', 'barre')); move(700, 300); check('annonce : elle part avec la souris', until(lambda: not zone('NoticeOff', 'barre'), 4))
+# transports : une gare, une ligne dans un sens, le temps à pied
+go('Open(Transit)', 'barre'); shot('151-transports-vide'); go('Focus(Stop)'); text('gare de lyon'); key(13); check('transports : gare trouvée', until(lambda: zone('TransitStop(0)', 'panneau'), 8), gare[-2:]); go('TransitStop(0)'); check('transports : deux sens', until(lambda: zone('TransitPick(1)', 'panneau'), 8), gare[-2:]); shot('152-transports-lignes'); go('TransitPick(1)')
+check('transports : ligne suivie', until(lambda: [(l['short'], l['dir'], l['to']) for l in mine()['transit']] == [('D', '1', 'Melun, Corbeil')], 5), mine()['transit']); go('TransitBack'); check('transports : panneau de mes lignes', until(lambda: zone('TransitWalk(0)', 'panneau'), 5)); time.sleep(1.5); shot('153-transports')
+go('TransitWalk(0)'); check('transports : temps à pied', until(lambda: mine()['transit'][0]['walk'] == 3, 4), mine()['transit']); check('transports : on dit qui on est', all('AyBar/' in g[1] and 'github.com' in g[1] for g in gare), gare[:2]); close(); time.sleep(1); shot('154-transports-barre')
+go('Open(Transit)', 'barre'); go('TransitDel(0)'); check('transports : retirée', until(lambda: not mine()['transit'], 4), mine()['transit']); close()
 # recherche d'un réglage, puis boutons au clavier
 go('Open(Start)', 'barre'); text('pastilles'); time.sleep(0.8); shot('113-recherche-reglage'); key(13); check('recherche : réglage ouvert', until(lambda: zone('Dc(', 'panneau'), 5), zones()[:5]); time.sleep(0.6)
 key(9); time.sleep(0.3); shot('114-clavier'); key(13); check('clavier : Tab puis Entrée', until(lambda: zone('Open(DiscordSet)', 'panneau'), 5), [z for z in zones() if z[0] == 'panneau'][:5]); close()

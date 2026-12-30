@@ -22,6 +22,8 @@ mod places;
 mod play;
 mod tidy;
 mod timer;
+mod transit;
+pub use transit::hm;
 mod evening;
 mod stick;
 mod space;
@@ -346,9 +348,9 @@ impl Core {
         // la barre n'est redessinée que si quelque chose de visible a changé
         let a = &self.a;
         let pc = |v: f32| (v * 50.) as i32;
-        let s = format!("{}|{}|{}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}", if a.cfg.seconds { format!("{}{}", a.now.hm(), a.now.sec) } else { a.now.hm() }, pc(a.stats.cpu), pc(a.stats.ram), pc(a.audio.vol) + if a.cfg.gpu() { a.stats.gpu.as_ref().map_or(0, |g| 1000 * (1 + pc(g.load))) } else { 0 } + 100_000 * a.stats.disks.len() as i32, (a.banner().map(|b| (b, a.clock < a.vol_until)), a.clock < a.media_vol.1), a.battery, a.timer.shown(), a.media.as_ref().map(|m| (m.title.clone(), m.playing, if m.dur > 0. { (m.pos / m.dur * 100.) as i32 } else { 0 })), a.soon().map(|n| n.1), a.ring, a.net.on) + &a.foot.iter().filter_map(|f| f.main(a.unix)).map(|m| format!("{:?}{}{}", m.score, m.clock, (m.start - a.unix) / 60)).collect::<String>();
+        let s = format!("{}|{}|{}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}", if a.cfg.seconds { format!("{}{}", a.now.hm(), a.now.sec) } else { a.now.hm() }, pc(a.stats.cpu), pc(a.stats.ram), pc(a.audio.vol) + if a.cfg.gpu() { a.stats.gpu.as_ref().map_or(0, |g| 1000 * (1 + pc(g.load))) } else { 0 } + 100_000 * a.stats.disks.len() as i32, (a.banner().map(|b| (b, a.clock < a.vol_until)), a.clock < a.media_vol.1), a.battery, a.timer.shown(), a.media.as_ref().map(|m| (m.title.clone(), m.playing, if m.dur > 0. { (m.pos / m.dur * 100.) as i32 } else { 0 })), a.soon().map(|n| n.1), a.ring, a.net.on) + &a.foot.iter().filter_map(|f| f.main(a.unix)).map(|m| format!("{:?}{}{}", m.score, m.clock, (m.start - a.unix) / 60)).collect::<String>() + &self.transit_sig();
         if s != self.sig { self.sig = s; for b in &mut self.bars { b.v.dirty = true; } }
-        for p in self.panels() { if matches!(p.p, Panel::Media | Panel::Timer | Panel::Monitor | Panel::System | Panel::Net | Panel::Time) { p.v.dirty = true; } }
+        for p in self.panels() { if matches!(p.p, Panel::Media | Panel::Timer | Panel::Monitor | Panel::System | Panel::Net | Panel::Time | Panel::Transit) { p.v.dirty = true; } }
     }
     fn ring(&mut self, s: String) { self.a.ring = Some(s); (self.ring_at, self.ringing) = (Some(Instant::now()), Instant::now()); self.dirty(); }
 
@@ -434,6 +436,8 @@ impl Core {
             }
             Msg::Notes(m) => self.noted(m),
             Msg::Foot(l) => self.foot(l),
+            Msg::Transit(o) => self.transit(o),
+            Msg::Fault(f) => self.fault(f),
             Msg::Twitch(s) => self.twitch(s),
             Msg::Streaming(on) => self.streaming(on),
             Msg::Series(l) => self.series_got(l),
@@ -999,7 +1003,7 @@ impl Core {
     }
 
     // ---------- clavier ----------
-    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Serie => Some(&mut self.a.serie), Field::Bug => Some(&mut self.a.bug), Field::Channel => Some(&mut self.a.channel), Field::Search => Some(&mut self.a.search), Field::Chat => Some(&mut self.a.chat_text), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::SortName => Some(&mut self.a.sort_name), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret), Field::Note => Some(&mut self.a.note_text), Field::Postit => Some(&mut self.a.postit), Field::Time => Some(&mut self.a.when), Field::NoteTitle => Some(&mut self.a.note_title) } }
+    fn edit(&mut self) -> Option<&mut Edit> { match self.a.focus? { Field::Serie => Some(&mut self.a.serie), Field::Bug => Some(&mut self.a.bug), Field::Stop => Some(&mut self.a.stop), Field::Channel => Some(&mut self.a.channel), Field::Search => Some(&mut self.a.search), Field::Chat => Some(&mut self.a.chat_text), Field::Todo => Some(&mut self.a.todo), Field::City => Some(&mut self.a.city), Field::Name => Some(&mut self.a.rename), Field::SortName => Some(&mut self.a.sort_name), Field::Team => Some(&mut self.a.team), Field::DeckName => Some(&mut self.a.deck_name), Field::DeckValue => Some(&mut self.a.deck_value), Field::Plan => Some(&mut self.a.plan), Field::User => Some(&mut self.a.user), Field::Pass => Some(&mut self.a.pass), Field::Feed => Some(&mut self.a.feed), Field::ClientId => Some(&mut self.a.client), Field::ClientSecret => Some(&mut self.a.client_secret), Field::Note => Some(&mut self.a.note_text), Field::Postit => Some(&mut self.a.postit), Field::Time => Some(&mut self.a.when), Field::NoteTitle => Some(&mut self.a.note_title) } }
     fn typed(&mut self) { if self.a.focus == Some(Field::Search) { self.a.sel = 0; self.find(true); }
         if matches!(self.a.focus, Some(Field::DeckName | Field::DeckValue)) { self.deck_typed(); }
         if self.a.focus == Some(Field::Note) { self.note_typed(); }
@@ -1082,6 +1086,7 @@ impl Core {
             Some(Field::Serie) => self.series_find(),
             Some(Field::Bug) => self.play_act(Act::Report),
             Some(Field::Channel) => { let id = crate::core::twitch::find(&self.a.twitch.all, &self.a.channel.text).first().map(|c| c.id.clone()); if let Some(id) = id { let (x, b) = self.pop.as_ref().map(|p| (p.x, p.bar)).unwrap_or_default(); self.act(Act::TwitchTop(id), x, b); } }
+            Some(Field::Stop) => self.transit_find(),
             Some(Field::Team) => { let q = self.a.team.text.trim().to_string(); if q.len() > 1 { self.a.teams = None; let _ = self.work.foot.send(Match::Find(q)); } }
             Some(Field::User) => self.a.focus = Some(Field::Pass),
             Some(Field::Postit) => { self.a.postit.insert("\n"); self.typed(); }

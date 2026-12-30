@@ -15,6 +15,20 @@ pub fn run() -> String {
     p("fenêtres", format!("{}", w.len()));
     for x in &w { p("", format!("{} · {} caractères de titre", x.key, x.title.chars().count())); }
     for x in w.iter().filter(|x| badge::ours(&x.exe)) { let t = std::time::Instant::now(); let l = badge::senders(x.hwnd); p("discord", format!("{} non lus {:?} en {:?}", l.len(), l.iter().map(|s| (s.who.chars().count(), s.n, s.server)).collect::<Vec<_>>(), t.elapsed())); }
+    {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = tx.send(transit::Ask::Lines(crate::core::transit::Stop { id: "fr-reseau-urbain-et-interurbain-dile-de-france-mobilites_IDFM:73626".into(), name: "Gare de Lyon".into(), town: String::new(), modes: vec!["REGIONAL_RAIL".into()] }));
+        let t = std::time::Instant::now();
+        let got = std::cell::RefCell::new(vec![]);
+        let tx = std::cell::RefCell::new(Some(tx));
+        transit::run(rx, |o| match o {
+            transit::Out::Lines(_, l) => { let l = l.unwrap_or_default(); got.borrow_mut().push(format!("{} lignes en {:?}", l.len(), t.elapsed())); if let Some(tx) = tx.borrow_mut().take() { let _ = tx.send(transit::Ask::Read(l.into_iter().filter(|x| x.short == "D").collect())); } }
+            transit::Out::Passes(l) => for (_, p) in l { got.borrow_mut().push(format!("{} passages, dont en direct {}, le premier dans {} s vers {}", p.len(), p.iter().filter(|p| p.live).count(), p.first().map_or(0, |p| p.at - ai::unix()), p.first().map_or("", |p| &p.to))); },
+            _ => {}
+        });
+        for g in got.into_inner() { p("rer d", g); }
+    }
+    p("internet", { let t = std::time::Instant::now(); format!("{:?} en {:?}", net::check(), t.elapsed()) });
     let a = audio::Sound::new().map(|s| s.read(true));
     p("son", format!("{a:?}"));
     p("musique", media::Player::new().map(|mut m| { let (x, art) = m.read(); format!("{:?} pochette {:?}", x.map(|x| (x.app, x.playing, x.dur > 0.)), art.flatten().map(|a| (a.0, a.1))) }).unwrap_or("indisponible".into()));

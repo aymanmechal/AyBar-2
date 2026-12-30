@@ -1,5 +1,5 @@
 //! Fils de fond. Tout ce qui peut attendre (disque, réseau, son, lecteurs) se passe ici ; l'interface reçoit des `Msg`.
-use super::{ai, apps, cal, devices, discord, foot, lueur, twitch, audio::Sound, clip, files, media, net, notes, stats, wall, weather};
+use super::{ai, apps, cal, devices, discord, foot, lueur, transit, twitch, audio::Sound, clip, files, media, net, notes, stats, wall, weather};
 use crate::{app::*, core::{config::{City, Claude, Playlist}, pods::Pods, foot::{Follow, Team}}, ui::C};
 use crate::core::series::{Ep, Show};
 use std::sync::mpsc::*;
@@ -14,7 +14,7 @@ pub enum Msg {
     Everything(Option<Result<(), &'static str>>), GlowSeen(Option<&'static str>, Option<&'static str>), GlowGot(Result<(), &'static str>),
     /// Messages non lus de Discord, par fenêtre.
     Unread(isize, Option<u8>), /// Qui a écrit, lu dans la fenêtre de Discord.
-    Senders(Vec<crate::core::badge::Sender>), /// Apps coupées pour n'entendre que Discord ; `None` : Discord ne fait pas de son.
+    Senders(Vec<crate::core::badge::Sender>), Transit(transit::Out), Fault(net::Fault), /// Apps coupées pour n'entendre que Discord ; `None` : Discord ne fait pas de son.
     Solo(Option<Vec<String>>),
     /// Nouveau volume de ce qui joue ; `None` : lecteur introuvable, et le changement demandé.
     MediaVol(Option<f32>, f32), MediaMuted(Option<bool>), /// Lancée, refusée (`true`) ou introuvable.
@@ -43,7 +43,7 @@ pub struct Watch { pub mix: bool, pub net: bool, pub procs: bool, pub gpu: bool,
 pub enum Slow { Weather(Option<City>, String), Ai(Vec<Claude>), Wall }
 pub enum Match { Follow(Vec<Team>), Find(String) }
 
-pub struct Work { pub ask: Sender<Ask>, pub icons: Sender<Option<String>>, pub slow: Sender<Slow>, pub files: Sender<String>, pub lueur: Sender<Option<lueur::Cmd>>, pub foot: Sender<Match>, pub cal: Sender<cal::Ask>, pub voice: Sender<discord::Ask>, pub twitch: Sender<twitch::Ask>, pub notes: Sender<notes::Ask>, pub light: Sender<devices::Light>, pub rx: Receiver<Msg>, out: Out }
+pub struct Work { pub ask: Sender<Ask>, pub icons: Sender<Option<String>>, pub slow: Sender<Slow>, pub files: Sender<String>, pub lueur: Sender<Option<lueur::Cmd>>, pub foot: Sender<Match>, pub cal: Sender<cal::Ask>, pub voice: Sender<discord::Ask>, pub twitch: Sender<twitch::Ask>, pub transit: Sender<transit::Ask>, pub notes: Sender<notes::Ask>, pub light: Sender<devices::Light>, pub rx: Receiver<Msg>, out: Out }
 
 #[derive(Clone)]
 struct Out { tx: Sender<Msg>, h: isize }
@@ -80,6 +80,8 @@ pub fn senders(w: &Work, h: isize) {
     });
 }
 pub fn enter(h: isize, who: String) { thread(move || super::badge::enter(h, &who)); }
+pub fn net_check(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Fault(net::check()))); }
+pub fn net_again(name: String) { thread(move || net::again(&name)); }
 /// Fichiers récents, pour le prochain clic droit.
 pub fn recents(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Recents(super::recent::list()))); }
 /// Appareils Bluetooth ; avec `link`, relie ou coupe d'abord, puis relit deux fois : la réponse prend quelques secondes.
@@ -225,6 +227,9 @@ pub fn start(h: isize) -> Work {
     let (twitch_tx, twitch_rx) = channel();
     let o = out.clone();
     thread(move || twitch::run(crate::core::ids::ids().1, twitch_rx, move |m| o.send(match m { twitch::Out::State(s) => Msg::Twitch(s), twitch::Out::Face(k, p) => Msg::Crest(k, p) })));
+    let (transit_tx, transit_rx) = channel();
+    let o = out.clone();
+    thread(move || transit::run(transit_rx, move |m| o.send(Msg::Transit(m))));
     let (notes_tx, notes_rx) = channel();
     let o = out.clone();
     thread(move || notes::run(notes_rx, move |m| o.send(Msg::Notes(m))));
@@ -246,7 +251,7 @@ pub fn start(h: isize) -> Work {
             }
         }
     });
-    Work { ask, icons, slow, files: files_tx, lueur: lueur_tx, foot: foot_tx, cal: cal_tx, voice, twitch: twitch_tx, notes: notes_tx, light, rx, out }
+    Work { ask, icons, slow, files: files_tx, lueur: lueur_tx, foot: foot_tx, cal: cal_tx, voice, twitch: twitch_tx, transit: transit_tx, notes: notes_tx, light, rx, out }
 }
 
 /// N'envoie une valeur que si elle a changé.

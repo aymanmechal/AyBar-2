@@ -23,6 +23,38 @@ impl Meter {
                 self.last = Some((now, r.InOctets, r.OutOctets));
             }
         }
-        Ok(Net { on: true, wifi, bars, name: p.ProfileName()?.to_string(), down, up })
+        let level = p.GetNetworkConnectivityLevel()?;
+        Ok(Net { on: true, web: level == NetworkConnectivityLevel::InternetAccess, gate: level == NetworkConnectivityLevel::ConstrainedInternetAccess, wifi, bars, name: p.ProfileName()?.to_string(), down, up })
     }
+}
+
+/// Où ça coince, quand Windows dit « sans Internet ». `Fine` : Windows se trompe.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Fault { Fine, Router, Line, Names }
+/// La box répond-elle, et Internet derrière ? Quelques secondes : hors du fil de l'interface.
+pub fn check() -> Fault {
+    if super::http::get("speed.cloudflare.com", "/cdn-cgi/trace", "").is_some_and(|r| r.0 == 200) { return Fault::Fine; }
+    const FAR: u32 = u32::from_ne_bytes([1, 1, 1, 1]);
+    if ping(FAR) { return Fault::Names; }
+    let mut row = MIB_IPFORWARDROW::default();
+    let near = unsafe { GetBestRoute(FAR, None, &mut row) } == 0 && row.dwForwardNextHop != 0 && ping(row.dwForwardNextHop);
+    if near { Fault::Line } else { Fault::Router }
+}
+fn ping(to: u32) -> bool {
+    unsafe {
+        let Ok(h) = IcmpCreateFile() else { return false };
+        let mut b = [0u64; 32];
+        // un paquet perdu ne prouve rien
+        let ok = (0..3).any(|_| IcmpSendEcho(h, to, [0u8; 8].as_ptr() as _, 8, None, b.as_mut_ptr() as _, 256, 1200) > 0 && (*(b.as_ptr() as *const ICMP_ECHO_REPLY)).Status == 0);
+        let _ = IcmpCloseHandle(h);
+        ok
+    }
+}
+/// Quitte le Wi-Fi et le reprend.
+pub fn again(name: &str) {
+    use std::os::windows::process::CommandExt;
+    let run = |l: &[&str]| { let _ = std::process::Command::new("netsh").args(l).creation_flags(0x0800_0000).status(); };
+    run(&["wlan", "disconnect"]);
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    run(&["wlan", "connect", &format!("name={name}")]);
 }

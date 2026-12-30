@@ -146,8 +146,9 @@ impl Bar<'_, '_> {
             "monitor" => { let l = self.gauges(); if l.is_empty() { it } else { let text: f32 = if self.wide_gauges(tight) { l.iter().map(|g| g.text + 5.).sum() } else { 0. }; l.len() as f32 * (it - 14. + 6.) - 6. + 16. + text } }
             "deck" => it + if tight > 2 { 0. } else { self.decks.len() as f32 * (it - 4.) },
             "clip" | "notes" | "tidy" | "shelf" | "obs" => it,
-            "foot" | "discord" | "time" | "twitch" | "series" if tight > 1 => it,
+            "foot" | "transit" | "discord" | "time" | "twitch" | "series" if tight > 1 => it,
             "series" => if a.serie_now().is_empty() { it } else { it + 100. },
+            "transit" => if a.next_pass().is_none() || a.discreet() { it } else { it + 100. },
             "evening" => it,
             "twitch" => if a.my_live().is_empty() { it } else { it + 100. },
             "discord" => if a.voice.channel.is_some() || !a.waiting().is_empty() { it + 116. } else { it },
@@ -347,6 +348,26 @@ impl Bar<'_, '_> {
                 self.ui.c.text(&top, r(tx, b.cy() - 17., w, 18.), Font::Strong, 13., t.ink, Al::L);
                 self.ui.c.text(&crate::panels::when(a, m), r(tx, b.cy() + 0.5, w, 16.), if live { Font::Strong } else { Font::Text }, 11., if live { t.accent_ink } else { t.muted }, Al::L);
             }
+            "transit" => {
+                let x = a.next_pass().filter(|_| !a.discreet());
+                let hm = crate::control::hm;
+                let tip = x.map_or("Transports".into(), |(l, p)| format!("{} · {} à {}{}", l.place, p.to, hm(p.at), if p.track.is_empty() { String::new() } else { format!(", voie {}", p.track) }));
+                let p = self.base(id, b, Act::Open(Panel::Transit), &tip, x.is_some() && self.tight < 2);
+                let Some((l, x)) = x else { self.ui.c.icon(ic::TRAIN, b.cx(), b.cy(), 21. * p, t.ink); return };
+                let wait = crate::core::transit::wait(x.at, a.unix, hm);
+                if self.tight > 1 {
+                    crate::panels::plate(self.ui, l, r(b.cx() - 13., b.y + 5., 26., 16.));
+                    self.ui.c.text(&match (x.at - a.unix) / 60 { m @ 0..60 => format!("{m}'"), _ => wait }, r(b.x, b.bottom() - 19., b.w, 15.), Font::Strong, 11., t.ink, Al::M);
+                    return;
+                }
+                crate::panels::plate(self.ui, l, r(b.x + 7., b.cy() - 12., 30., 24.));
+                let tx = b.x + 45.;
+                let w = b.right() - 8. - tx;
+                self.ui.text(&wait, r(tx, b.cy() - 17., w, 18.), Font::Strong, 13., t.ink);
+                // à quelle heure partir compte plus que la destination, qu'on connaît
+                let go = (x.at - a.unix) / 60 - l.walk as i64;
+                self.ui.text(&if l.walk == 0 { x.to.clone() } else if go < 1 { "pars maintenant".into() } else { format!("pars dans {go} min") }, r(tx, b.cy() + 0.5, w, 16.), if l.walk > 0 && go < 3 { Font::Strong } else { Font::Text }, 11., if l.walk > 0 && go < 3 { t.accent_ink } else { t.muted });
+            }
             "twitch" => {
                 // seules les chaînes choisies se montrent ; la première de la liste d'abord
                 let l = a.my_live();
@@ -396,11 +417,11 @@ impl Bar<'_, '_> {
                 self.ui.text(&if l.len() > 1 { format!("{} · {} de plus", e.label(), l.len() - 1) } else { format!("{} {}", e.label(), when(e)) }, r(tx, b.cy() + 0.5, w, 16.), Font::Text, 11., t.muted);
             }
             "system" => {
-                self.base(id, b, Act::Open(Panel::System), &format!("Réglages rapides · {}", net_name(&a.net)), a.battery.is_some());
+                self.base(id, b, Act::Open(Panel::System), &format!("Réglages rapides · {}", net_name(a)), a.battery.is_some());
                 let mut x = b.x + self.it / 2.;
                 self.ui.c.icon(ic::SLIDERS_HORIZONTAL, x, b.cy(), 21., t.ink);
                 // plus d'Internet : ça doit se voir sans ouvrir
-                if !a.net.on { self.ui.c.circle(x + 10., b.cy() - 9., 8.8, if a.battery.is_some() { t.surface } else { t.bg }); self.ui.c.icon(ic::WIFI_SLASH, x + 10., b.cy() - 9., 13., t.warn); }
+                if !a.net.on || a.cut_off() { self.ui.c.circle(x + 10., b.cy() - 9., 8.8, if a.battery.is_some() { t.surface } else { t.bg }); self.ui.c.icon(ic::WIFI_SLASH, x + 10., b.cy() - 9., 13., t.warn); }
                 if let Some((p, ch)) = a.battery {
                     x += 26.;
                     self.ui.c.icon(bat_icon(p, ch), x, b.cy(), 20., if ch { t.mint } else if p <= 15 { t.danger } else { t.ink });
@@ -678,6 +699,6 @@ pub fn folder_icon(c: &mut Canvas, t: &Theme, col: C, ims: &[(Option<std::rc::Rc
 }
 pub fn vol_icon(a: &Audio) -> char { if a.mute { ic::SPEAKER_SLASH } else if a.vol < 0.01 { ic::SPEAKER_NONE } else if a.vol < 0.5 { ic::SPEAKER_LOW } else { ic::SPEAKER_HIGH } }
 /// Nom de la connexion : celui du Wi-Fi ; un câble n'en a pas d'utile.
-pub fn net_name(n: &Net) -> String { if !n.on { "Pas de connexion".into() } else if n.wifi { n.name.clone() } else { "Internet".into() } }
+pub fn net_name(a: &App) -> String { let n = &a.net; if !n.on { "Pas de connexion".into() } else if a.cut_off() { if n.wifi { format!("{}, sans Internet", n.name) } else { "Sans Internet".into() } } else if n.wifi { n.name.clone() } else { "Internet".into() } }
 pub fn net_icon(n: &Net) -> char { if !n.on { ic::WIFI_SLASH } else if !n.wifi { ic::GLOBE } else if n.bars >= 4 { ic::WIFI_HIGH } else if n.bars >= 2 { ic::WIFI_MEDIUM } else { ic::WIFI_LOW } }
 pub fn bat_icon(p: u8, ch: bool) -> char { if ch { ic::BATTERY_CHARGING } else if p > 80 { ic::BATTERY_FULL } else if p > 55 { ic::BATTERY_HIGH } else if p > 30 { ic::BATTERY_MEDIUM } else if p > 8 { ic::BATTERY_LOW } else { ic::BATTERY_EMPTY } }

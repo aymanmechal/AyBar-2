@@ -113,6 +113,14 @@ Une fois par jour, entre 5 h et 14 h, quand quelqu'un est devant le PC : rendez-
 
 `src/core/twitch.rs`, `src/sys/twitch.rs`, `src/control/twitch.rs`, `src/panels/twitch.rs`. Connexion par code (« device code »), client public : aucun code secret dans AyBar. Seule autorisation demandée : `user:read:follows`. Relu chaque minute, seulement si la tuile est sur une barre visible. L'alerte ne concerne que les chaînes à cloche. `twitch_top` : les chaînes choisies (étoile), montrées même hors ligne grâce à la liste des abonnements (`channels/followed`, relue toutes les six heures). Leur ordre compte : la première en direct est celle de la tuile. Les autres chaînes n'y apparaissent jamais, ni pastille ni alerte.
 
+## Transports
+
+`src/core/transit.rs`, `src/sys/transit.rs`, `src/control/transit.rs`, `src/panels/transit.rs`. Horaires de Transitous (`api.transitous.org`), sans compte ni clé : une grande partie de l'Europe, le direct quand le réseau le publie. Service bénévole : s'annoncer dans `User-Agent`, laisser le lien vers ses sources, demander peu (une fois par minute ; toutes les 4 min si le prochain est loin ; 10 min en jeu ou personne devant le PC). Quatre lignes au plus, chacune dans un sens ; la première est celle de la barre. Temps à pied : la barre dit quand partir, et passe au suivant quand un train est manqué. Un arrêt dit où habite la personne : panneau perso, caché pendant un direct, jamais dans une barre partagée.
+
+## Sans Internet
+
+Windows dit « connecté sans Internet » : AyBar vérifie lui-même (`check` dans `src/sys/net.rs`), puis dit où ça coince. Le site répond : Windows se trompe, rien n'est affiché. `1.1.1.1` répond : le DNS. La box répond : l'opérateur. Rien ne répond : la box ou le Wi-Fi. Wi-Fi public : bouton vers sa page de connexion. Retour annoncé après une coupure de 20 s ou plus.
+
 ## Clips OBS
 
 `src/core/obs.rs`, `src/sys/obs.rs`, `src/control/play.rs`. Rien à activer dans OBS : son journal dit si le tampon de relecture tourne et confirme chaque clip ; le raccourci est lu dans son profil, puis pressé 120 ms. Lu toutes les dix secondes, seulement si la tuile est dans une barre. Journal terminé mais programme encore là : OBS est bloqué. Il n'est arrêté que dans ce cas, et seulement quand on clique sur « Relancer ».

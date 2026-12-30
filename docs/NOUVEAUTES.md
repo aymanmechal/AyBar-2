@@ -1,5 +1,11 @@
 # AyBar 2
 
+## 2.0.0-alpha.31 · 30 décembre 2026
+
+- Transports, nouvelle tuile : ton prochain train, métro ou bus, en direct. Voie, retard et suppressions compris. Donne ton temps à pied, et la barre te dit quand partir.
+- « Connecté sans Internet » : AyBar vérifie, puis dit d'où vient la panne (box, opérateur ou Wi-Fi public) et propose quoi faire. Il prévient quand Internet revient.
+- Accueil plus court.
+
 ## 2.0.0-alpha.30 · 30 décembre 2026
 
 - Discord : le widget montre qui t'a écrit et combien de messages t'attendent, même en « Ne pas déranger », même sans relier ton compte. Un clic ouvre la conversation.

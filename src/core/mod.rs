@@ -5,6 +5,7 @@ pub mod calc;
 pub mod config;
 pub mod deck;
 pub mod foot;
+pub mod transit;
 pub mod ical;
 pub mod ids;
 pub mod light;

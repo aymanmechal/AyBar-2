@@ -13,7 +13,7 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
     let dark = a.dark();
     let pods = a.pods.as_ref().filter(|_| a.audio.name.contains("AirPods"));
     let cells = [
-        (net_icon(n), net_name(n), if n.on { format!("↓ {}", speed(n.down)) } else { "Voir le réseau".into() }, n.on, Act::Open(Panel::Net)),
+        (net_icon(n), net_name(a), if n.on { if a.cut_off() { "Voir pourquoi".into() } else { format!("↓ {}", speed(n.down)) } } else { "Voir le réseau".into() }, n.on, Act::Open(Panel::Net)),
         (if dark { ic::MOON } else { ic::SUN }, if dark { "Sombre".into() } else { "Clair".to_string() }, "Tout Windows".into(), dark, Act::ThemeWin),
         (if pods.is_some() { ic::HEADPHONES } else { ic::BLUETOOTH }, pods.map_or("Bluetooth".into(), |p| p.name.into()), pods.and_then(|p| p.low()).map_or("Casques, enceintes".into(), |l| format!("{l} % de batterie")), pods.is_some(), Act::Open(Panel::Bluetooth)),
         (ic::MONITOR, "Écrans".into(), match a.screens.iter().filter(|s| s.veil > 0).count() { 0 => if a.cfg.cinema { "Cinéma automatique".into() } else { "Luminosité, cinéma".into() }, n => format!("{n} écran{} au repos", if n > 1 { "s" } else { "" }) }, a.screens.iter().any(|s| s.veil > 0), Act::Open(Panel::Screens)),
@@ -377,6 +377,18 @@ pub fn bluetooth(ui: &mut Ui, a: &App, c: R) -> f32 {
     ui.toggle(b.right() - S3, b.cy(), on, "pods_pause", Act::Set("pods_pause", if on { "non" } else { "oui" }.into()));
     b.bottom() + P
 }
+/// Ce qui bloque Internet, et quoi faire : dit simplement.
+pub fn trouble(f: crate::sys::net::Fault, gate: bool, wifi: bool) -> (&'static str, &'static str) {
+    use crate::sys::net::Fault::*;
+    match f {
+        _ if gate => ("Ce réseau demande une connexion", "Ouvre sa page pour t'identifier"),
+        Fine => ("Internet marche", "Windows dit le contraire, il se trompe"),
+        Router if wifi => ("Ta box ne répond pas", "Rapproche-toi, ou relance le Wi-Fi"),
+        Router => ("Ta box ne répond pas", "Vérifie le câble, ou redémarre-la"),
+        Line => ("Internet est coupé", "Ta box répond, la panne est chez l'opérateur"),
+        Names => ("Internet passe, pas les sites", "Le DNS ne répond pas : redémarre ta box"),
+    }
+}
 pub fn net(ui: &mut Ui, a: &App, c: R) -> f32 {
     use crate::sys::speed::mbps;
     let t = ui.t;
@@ -386,9 +398,23 @@ pub fn net(ui: &mut Ui, a: &App, c: R) -> f32 {
     let b = r(c.x, y, c.w, 60.);
     ui.card(b);
     ui.c.icon(net_icon(n), b.x + 26., b.cy(), 21., if n.on { t.accent_ink } else { t.muted });
-    ui.text(&if n.on && !n.wifi { "Relié par câble".into() } else { net_name(n) }, r(b.x + 48., b.y + 11., b.w - 60., 20.), Font::Strong, 14., t.ink);
+    ui.text(&if n.on && !n.wifi { "Relié par câble".into() } else { net_name(a) }, r(b.x + 48., b.y + 11., b.w - 60., 20.), Font::Strong, 14., t.ink);
     ui.text(&format!("↓ {}/s   ↑ {}/s", size(n.down), size(n.up)), r(b.x + 48., b.y + 32., b.w - 60., 16.), Font::Text, 12., t.muted);
     y = b.bottom() + S4;
+    if n.on && !n.web {
+        let f = a.fault;
+        let (s, help) = f.or(n.gate.then_some(crate::sys::net::Fault::Line)).map_or(("Relié, mais sans Internet", "Je cherche où ça coince…"), |f| trouble(f, n.gate, n.wifi));
+        let act = if n.gate { Some(("Ouvrir la page", Act::OpenUrl("http://www.msftconnecttest.com/redirect".into()))) } else if n.wifi && f.is_some_and(|f| f != crate::sys::net::Fault::Fine) { Some(("Relancer le Wi-Fi", Act::WifiAgain)) } else { None };
+        y -= S2;
+        let b = r(c.x, y, c.w, if act.is_some() { 108. } else { 62. });
+        ui.card(b);
+        let fine = f == Some(crate::sys::net::Fault::Fine) && !n.gate;
+        ui.c.icon(if fine { ic::CHECK } else { ic::WARNING }, b.x + 26., b.y + 31., 21., if fine { t.mint } else { t.warn });
+        ui.text(s, r(b.x + 48., b.y + 12., b.w - 60., 20.), Font::Strong, 14., t.ink);
+        ui.text(help, r(b.x + 48., b.y + 33., b.w - 60., 17.), Font::Text, 12., t.muted);
+        if let Some((l, act)) = act { ui.button(r(b.x + S3, b.bottom() - 44., b.w - 2. * S3, 34.), l, None, Kind::Main, act); }
+        y = b.bottom() + S4;
+    }
     y = ui.section(c.x, y, c.w, "Test de débit");
     let b = r(c.x, y, c.w, 116.);
     ui.card(b);

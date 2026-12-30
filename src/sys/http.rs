@@ -25,7 +25,9 @@ pub fn split(url: &str) -> Option<(&str, &str)> {
 }
 fn send(method: &str, host: &str, port: u16, path: &str, headers: &str, body: Option<&str>) -> Answer {
     let mut o = vec![];
-    let code = Conn::open(host, port)?.ask(method, path, headers, body.map(str::as_bytes), |b| { o.extend_from_slice(b); o.len() <= 8 << 20 })?.0;
+    let c = Conn::open(host, port)?;
+    if c.web { c.zip(); }
+    let code = c.ask(method, path, headers, body.map(str::as_bytes), |b| { o.extend_from_slice(b); o.len() <= 8 << 20 })?.0;
     Some((code, o))
 }
 /// Connexion gardée ouverte entre deux demandes.
@@ -39,6 +41,8 @@ impl Conn {
             Some(Conn { c: some(WinHttpConnect(s.0, &HSTRING::from(host), port, 0))?, _s: s, web })
         }
     }
+    /// Réponses compressées, rendues déjà ouvertes par Windows.
+    fn zip(&self) { unsafe { let _ = WinHttpSetOption(Some(self._s.0), WINHTTP_OPTION_DECOMPRESSION, Some(&(WINHTTP_DECOMPRESSION_FLAG_GZIP | WINHTTP_DECOMPRESSION_FLAG_DEFLATE).to_ne_bytes())); } }
     /// Code de la réponse et temps passé par le serveur (`Server-Timing`, en ms). `sink` reçoit le corps et dit s'il en veut encore.
     pub fn ask(&self, method: &str, path: &str, headers: &str, body: Option<&[u8]>, mut sink: impl FnMut(&[u8]) -> bool) -> Option<(u32, f64)> {
         unsafe {

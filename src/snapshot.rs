@@ -62,7 +62,7 @@ pub fn demo(real: bool) -> App {
     a.now = Now { day: Day { y: 2026, m: 12, d: 28 }, min: 14 * 60 + 32, sec: 10 };
     (a.month, a.day) = (a.now.day, a.now.day);
     a.audio = Audio { vol: 0.62, name: "Casque (Arctis 7)".into(), mic: 0.8, mic_name: "Micro (Blue Yeti)".into(), outs: vec![("a".into(), "Casque (Arctis 7)".into(), true), ("b".into(), "Écran (Radeon)".into(), false)], mics: vec![("c".into(), "Micro (Blue Yeti)".into(), true)], mix: vec![Mix { name: "Spotify".into(), vol: 0.5, ..Default::default() }, Mix { name: "Chrome".into(), vol: 1., mute: true, ..Default::default() }], ..Default::default() };
-    a.net = Net { on: true, wifi: true, bars: 4, name: "Maison".into(), down: 2.4e6, up: 1e5 };
+    a.net = Net { on: true, web: true, gate: false, wifi: true, bars: 4, name: "Maison".into(), down: 2.4e6, up: 1e5 };
     let hist = |o: f32| (0..60).map(|i| (0.35 + o + 0.2 * (i as f32 * 0.35 + o * 9.).sin() + 0.08 * (i as f32 * 1.3).cos()).clamp(0., 1.)).collect::<Vec<_>>();
     a.stats = Stats { cpu: 0.27, ram: 0.58, ram_used: 18.6e9, ram_total: 32e9, cpu_hist: hist(-0.05), ram_hist: hist(0.15), disks: vec![("C:".into(), 199e9, 931e9), ("D:".into(), 61e9, 1000e9)], procs: [("Chrome", 2.4e9, 0.08), ("Discord", 7.8e8, 0.02), ("Spotify", 4.1e8, 0.01), ("Explorateur", 2.2e8, 0.)].iter().map(|p| Proc { name: p.0.into(), ram: p.1, cpu: p.2, pid: 1, path: String::new() }).collect(), gpu: None };
     a.stats.gpu = Some(crate::sys::devices::Gpu { name: "Radeon RX 590".into(), load: 0.34, used: 2.1e9, total: 8.6e9 });
@@ -280,9 +280,13 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.plan.clear();
         (a.cal_edit, a.plan_opt) = (None, (0, 10, false));
         s.panel(&format!("{mode}-systeme"), &mut a, Panel::System, None);
-        let net = std::mem::replace(&mut a.net, Net { on: true, name: "Ethernet".into(), down: 2.4e6, ..Default::default() });
+        let net = std::mem::replace(&mut a.net, Net { on: true, web: true, name: "Ethernet".into(), down: 2.4e6, ..Default::default() });
         s.panel(&format!("{mode}-systeme-cable"), &mut a, Panel::System, None);
-        a.net.on = false;
+        for (n, wifi, f) in [("box", true, crate::sys::net::Fault::Router), ("operateur", false, crate::sys::net::Fault::Line)] {
+            (a.net.web, a.net.wifi, a.fault) = (false, wifi, Some(f));
+            s.panel(&format!("{mode}-reseau-{n}"), &mut a, Panel::Net, None);
+        }
+        (a.net.on, a.fault) = (false, None);
         s.bar_on(&format!("{mode}-barre-coupee"), &mut a, (900., &["start", "sound", "system", "clock"].map(String::from)), false, None);
         a.net = net;
         a.pods = crate::core::pods::decode(&[7, 0x19, 1, 0x14, 0x20, 0x2b, 0x79, 0x45]);
@@ -378,6 +382,28 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.cfg.small = Some([(String::new(), vec!["discord".to_string()])].into());
         s.bar_on(&format!("{mode}-barre-discord"), &mut a, (900., &["start", "discord", "sound", "clock"].map(String::from)), false, None);
         a.cfg.small = None;
+        {
+            use crate::core::transit::{Line, Pass, Stop};
+            let l = |short: &str, color: &str, mode: &str, to: &str, walk| Line { stop: "s".into(), place: "Gare de Lyon".into(), mode: mode.into(), route: short.into(), short: short.into(), color: color.into(), dir: "1".into(), to: to.into(), walk };
+            let p = |m: i64, late: i64, to: &str, track: &str, live, off| Pass { at: a.unix + m * 60 + 20, plan: a.unix + (m - late) * 60 + 20, live, to: to.into(), track: track.into(), off };
+            let all = vec![l("D", "00643c", "REGIONAL_RAIL", "Corbeil-Essonnes, Melun", 5), l("14", "640082", "SUBWAY", "Aéroport d'Orly", 0), l("4135", "ff1400", "BUS", "Brunoy", 0)];
+            let got = [vec![p(3, 0, "Melun", "3", true, false), p(9, 2, "Corbeil-Essonnes", "1", true, false), p(18, 0, "Melun", "3", true, true)], vec![p(0, 0, "Aéroport d'Orly", "", true, false), p(2, 0, "Aéroport d'Orly", "", true, false)], vec![p(12, 0, "Brunoy", "", false, false)]];
+            a.transit = crate::core::transit::State { passes: all.iter().map(Line::key).zip(got).collect(), at: a.unix, ..Default::default() };
+            s.panel(&format!("{mode}-transports-vide"), &mut a, Panel::Transit, None);
+            a.cfg.transit = all.clone();
+            s.panel(&format!("{mode}-transports"), &mut a, Panel::Transit, None);
+            let tiles = ["start", "transit", "sound", "clock"].map(String::from);
+            s.bar_on(&format!("{mode}-barre-transports"), &mut a, (900., &tiles), false, None);
+            a.cfg.small = Some([(String::new(), vec!["transit".to_string()])].into());
+            s.bar_on(&format!("{mode}-barre-transports-petit"), &mut a, (900., &tiles), false, None);
+            a.cfg.small = None;
+            let stop = |n: &str, t: &str, m: &[&str]| Stop { id: n.into(), name: n.into(), town: t.into(), modes: m.iter().map(|m| m.to_string()).collect() };
+            a.transit.stops = Some(vec![stop("Gare de Lyon", "Paris", &["REGIONAL_RAIL", "SUBWAY", "BUS"]), stop("Bellecour", "Lyon", &["SUBWAY"])]);
+            s.panel(&format!("{mode}-transports-recherche"), &mut a, Panel::Transit, None);
+            (a.transit.stop, a.transit.lines) = (Some(stop("Gare de Lyon", "Paris", &[])), Some(all));
+            s.panel(&format!("{mode}-transports-lignes"), &mut a, Panel::Transit, None);
+            (a.transit, a.cfg.transit) = (Default::default(), vec![]);
+        }
         a.voice.mute = false;
         a.unread.clear();
         a.audio.mix.pop();
