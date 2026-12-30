@@ -1,14 +1,14 @@
 # AyBar 2 : où on en est
 
-Mis à jour le 30 décembre 2026. Dernière version publiée : **2.0.0-alpha.26**. Moins de 80 lignes : retire ce qui est terminé.
+Mis à jour le 30 décembre 2026. Dernière version publiée : **2.0.0-alpha.29**. Moins de 80 lignes : retire ce qui est terminé.
 
-**En cours** : l'alpha.26 est en ligne ; elle corrige la demande de lecture des messages Discord. Reste la réponse du vrai Discord
-quand Ayman clique sur « Activer ». Ayman attend d'être sûr avant de la proposer à ses amis. Signature : seul le Microsoft Store
-évite l'avertissement ; reporté (MSIX, mises à jour, certification).
+**En cours** : Discord a accepté la lecture des messages chez Ayman (aucun refus au journal) ; reste à voir arriver un vrai message.
+Discord n'annonce que les nouveaux : ceux d'avant restent un simple nombre. Un texte qui le dit attend la prochaine version (déjà
+dans `main`). Ayman attend d'être sûr avant de proposer AyBar à ses amis. Signature : seul le Microsoft Store évite l'avertissement ; reporté.
 
-**Prochaine action** : Ayman essaie les connexions Discord et Twitch, invite ses amis comme testeurs de l'app Discord, puis donne
-le guide (`docs/AyBar-2-guide.pdf`) à un premier ami. Plus tard : une tuile de streamer (spectateurs, durée du direct, micro), et
-le découpage de `src/control.rs` ([PLAN.md](PLAN.md), étape 3) s'il le veut.
+**Prochaine action** : Ayman essaie un vrai message, puis son espace Fifa (posé dans ses réglages, jamais lancé). Ensuite : inviter ses
+amis comme testeurs de l'app Discord et donner le guide (`docs/AyBar-2-guide.pdf`) à un premier ami. Plus tard : une tuile de
+streamer (spectateurs, durée du direct, micro), et le découpage de `src/control.rs` ([PLAN.md](PLAN.md), étape 3) s'il le veut.
 
 ## À vérifier par Ayman
 
@@ -25,7 +25,9 @@ Alpha.20, impossible à essayer sur GitHub :
 
 - [ ] LoL et Valorant avec leur anti-triche, AyBar ouvert.
 - [ ] Vrai OBS, option activée : barre visible, agenda et notes absents de l'aperçu.
-- [ ] Vraie connexion Twitch ; Discord : autorisation des notifications (« Activer »), refusable par Discord.
+- [ ] Vraie connexion Twitch.
+- [ ] Discord : un vrai message privé s'affiche dans le widget (autorisation acceptée le 30 décembre).
+- [ ] Espaces (alpha.28) : fenêtres administrateur (Live Editor, TrueFoot Hub) lancées réduites, et Lueur en ciné. Le banc GitHub ne prouve rien pour une fenêtre administrateur déjà ouverte.
 - [x] Molette sur les volumes : validée par Ayman le 30 décembre (alpha.25).
 - [ ] Alpha.21 : amis en vocal (annonce, « Rejoindre »), avec un vrai salon.
 
@@ -33,9 +35,6 @@ Un point raté : note ici l'action faite et ce que tu as vu.
 
 ## Bugs et idées notés en route
 
-- À corriger : une tuile qui attend sous la souris (vocal qui se relie) s'élargit juste après le clic. Le panneau ouvert n'est plus en
-  face de son icône, et un second clic au même endroit touche la voisine. Piste : garder `still` tant que le panneau est ouvert (`up`
-  et la seconde dans `src/control.rs`).
 - Place de la barre perdue au hasard (fenêtre agrandie derrière la barre, surtout après un changement de taille ou à deux écrans) :
   les demandes d'AyBar arrivaient à sa propre fausse barre, posée pour lire les icônes cachées. Corrigé dans l'alpha.22 : elle
   s'écarte pendant la demande (`aside` dans `src/sys/tray.rs`). Mesuré : 24 changements de taille sur 24 ; avant, 1 sur 4 à un passage et 4 sur 4 au suivant.
