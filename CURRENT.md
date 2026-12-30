@@ -1,6 +1,6 @@
 # AyBar 2 : où on en est
 
-Mis à jour le 29 décembre 2026. Dernière version publiée : **2.0.0-alpha.24**. Moins de 80 lignes : retire ce qui est terminé.
+Mis à jour le 29 décembre 2026. Dernière version publiée : **2.0.0-alpha.25**. Moins de 80 lignes : retire ce qui est terminé.
 
 **En cours** : publication de l'alpha.25 : messages Discord dans le panneau, clic molette et molette partout. Ayman attend d'être
 sûr avant de la proposer à ses amis. Signature : seul le Microsoft Store évite l'avertissement ; reporté (MSIX, mises à jour,
