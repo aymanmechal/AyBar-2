@@ -111,8 +111,11 @@ impl Core {
     }
     /// Éteint ou rallume les écrans autres que le principal.
     pub(super) fn dim_others(&mut self, on: bool) {
-        let mode = if self.a.cfg.film == "noir" { 2 } else { 1 };
-        self.desk.hand = if on { self.a.screens.iter().filter(|s| !s.main).map(|s| (s.mon, mode)).collect() } else { self.desk.woken = self.a.screens.iter().map(|s| s.mon).collect(); vec![] };
+        self.dim_to(if !on { 0 } else if self.a.cfg.film == "noir" { 2 } else { 1 });
+    }
+    /// 0 rallumés, 1 sombres, 2 noirs.
+    pub(super) fn dim_to(&mut self, mode: u8) {
+        self.desk.hand = if mode > 0 { self.a.screens.iter().filter(|s| !s.main).map(|s| (s.mon, mode)).collect() } else { self.desk.woken = self.a.screens.iter().map(|s| s.mon).collect(); vec![] };
         self.veil();
     }
     pub(super) fn redim(&mut self) { for v in &self.desk.veils { if let Some(s) = self.a.screens.iter().find(|s| s.mon == v.mon) { v.dim(self.a.cfg.dim_at(s.at)); } } }

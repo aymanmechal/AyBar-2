@@ -1,14 +1,13 @@
 //! Ménage, étagère, espaces de travail, et résumé en quittant un jeu.
 use super::*;
-use crate::core::{deck::Button, places::Place, time::Now};
-use crate::sys::{ai::unix, places, shelf, tidy, worker};
+use crate::core::time::Now;
+use crate::sys::{ai::unix, shelf, tidy, worker};
 
 /// Partie en cours : ce qu'il en était au début.
 struct Away { at: Instant, now: Now, unix: i64, unread: Option<u8>, sessions: Vec<(String, i64)> }
 #[derive(Default)]
-pub struct Extra { /// Fenêtres d'un espace attendues : place, jusqu'à quand.
-    wait: Vec<(Place, Instant)>, /// Déjà ouvertes au lancement de l'espace, ou déjà placées.
-    had: Vec<isize>, away: Option<Away>, recap: Option<(Instant, Away)>, /// Panneau ouvert tout seul : quand il se ferme.
+pub struct Extra {
+    away: Option<Away>, recap: Option<(Instant, Away)>, /// Panneau ouvert tout seul : quand il se ferme.
     until: Option<Instant>, /// Rangement parti tout seul, et ce qu'il faut en dire au retour.
     alone: bool, told: Option<String> }
 
@@ -22,7 +21,7 @@ impl Core {
         let c = &self.a.cfg;
         let mut l = vec![];
         bar::flat(&c.pins, &mut l);
-        l.into_iter().map(|p| p.path).chain(c.deck.iter().flat_map(|b| b.steps.iter().map(|s| s.value.clone()))).chain(c.shelf.iter().cloned()).chain(c.places.iter().map(|p| p.path.clone()))
+        l.into_iter().map(|p| p.path).chain(c.deck.iter().flat_map(|b| b.steps.iter().map(|s| s.value.clone()).chain(b.wins.iter().map(|p| p.path.clone())))).chain(c.shelf.iter().cloned()).chain(c.places.iter().map(|p| p.path.clone()))
             .chain([c.notes_dir(), c.draw_dir()].map(|p| p.to_string_lossy().into())).map(|p| p.to_lowercase()).collect()
     }
     pub(super) fn tidy_look(&mut self) { (self.a.tidy_bin, self.a.tidy_said) = (false, String::new()); worker::tidy(&self.work, self.kept(), |_| String::new()); }
@@ -169,60 +168,6 @@ impl Core {
             Act::ShelfDel(i) => { if i < self.a.cfg.shelf.len() { self.a.cfg.shelf.remove(i); } self.save(); if self.a.cfg.shelf.is_empty() || self.pop.as_ref().is_some_and(|p| matches!(p.p, Panel::Menu(_))) { self.close(); } }
             Act::ShelfClear => { self.a.cfg.shelf.clear(); self.save(); self.close(); }
             _ => {}
-        }
-    }
-    // ---------- espaces ----------
-    /// Fenêtres ouvertes et visibles, avec de quoi les relancer.
-    fn windows_now(&self) -> Vec<Place> {
-        self.a.wins.iter().filter(|w| !w.min).filter_map(|w| {
-            let mut p = places::read(w, &self.a.named(&w.key, &crate::sys::stats::nice(&w.exe)))?;
-            if let Some(Slot::App { path, name, .. }) = self.a.slots.iter().find(|s| matches!(s, Slot::App { key, .. } if *key == w.key)) { (p.path, p.name) = (path.clone(), name.clone()); }
-            Some(p)
-        }).take(12).collect()
-    }
-    pub(super) fn space_act(&mut self, act: Act, from: i32, bar: usize) {
-        if act == Act::SpaceNew {
-            let wins = self.windows_now();
-            if wins.is_empty() { self.a.notice = Some(("Aucune fenêtre ouverte".into(), "Ouvre tes apps, puis recommence".into(), self.a.clock + 6.)); return; }
-            let (id, n) = (format!("r{}", unix()), self.a.cfg.deck.len());
-            self.a.cfg.deck.push(Button { id: id.clone(), label: "Mon espace".into(), icon: "ecran".into(), color: hex(FOLDERS[(n * 7) % FOLDERS.len()].0).to_hex(), steps: vec![], wins });
-            self.save();
-            self.open(Panel::DeckEdit(id), from, bar);
-            self.a.focus = Some(Field::DeckName);
-            self.a.deck_name.all();
-            return;
-        }
-        let Some(Panel::DeckEdit(id)) = self.pop.as_ref().map(|p| p.p.clone()) else { return };
-        let now = if act == Act::SpaceAgain { self.windows_now() } else { vec![] };
-        let Some(b) = self.a.cfg.deck.iter_mut().find(|b| b.id == id) else { return };
-        match act { Act::SpaceDel(i) if b.wins.len() > 1 && i < b.wins.len() => { b.wins.remove(i); } Act::SpaceAgain if !now.is_empty() => b.wins = now, _ => return }
-        self.save();
-    }
-    /// Remet en place ce qui est ouvert, lance le reste et le place à son arrivée.
-    pub(super) fn space(&mut self, b: &Button) {
-        let end = Instant::now() + Duration::from_secs(40);
-        let (mut used, mut l, mut opened, mut lost) = (vec![], vec![], 0, vec![]);
-        self.extra.wait.clear();
-        for p in &b.wins {
-            if let Some(w) = self.a.wins.iter().find(|w| !used.contains(&w.hwnd) && p.fits(&w.app, &w.title)) { used.push(w.hwnd); l.push((w.hwnd, p.clone(), false)); }
-            else if apps::run(&p.path, false) { opened += 1; self.extra.wait.push((p.clone(), end)); } else { lost.push(p.name.clone()); }
-        }
-        self.extra.had = self.a.wins.iter().map(|w| w.hwnd).collect();
-        worker::place(l);
-        let sub = if !lost.is_empty() { format!("Introuvable : {}", lost.join(", ")) } else { match opened { 0 => "Fenêtres remises en place".into(), 1 => "1 app lancée".into(), n => format!("{n} apps lancées") } };
-        self.a.notice = Some((if b.label.is_empty() { "Espace".into() } else { b.label.clone() }, sub, self.a.clock + 5.));
-    }
-    pub(super) fn expected(&self, w: &Win) -> bool { self.extra.wait.iter().any(|x| x.0.fits(&w.app, &w.title)) }
-    /// Fenêtres d'un espace qui viennent d'arriver. Un écran de chargement ne compte pas : `read` ne le voit pas.
-    pub(super) fn space_step(&mut self, now: Instant) {
-        self.extra.wait.retain(|x| x.1 > now);
-        if self.extra.wait.is_empty() { return; }
-        for w in self.a.wins.clone() {
-            if self.extra.had.contains(&w.hwnd) || places::read(&w, "").is_none() { continue; }
-            let Some(i) = self.extra.wait.iter().position(|x| x.0.fits(&w.app, &w.title)) else { continue };
-            let p = self.extra.wait.remove(i).0;
-            self.extra.had.push(w.hwnd);
-            for ms in [150, 900, 2500] { self.placing.push((now + Duration::from_millis(ms), w.hwnd, p.clone(), false)); }
         }
     }
     // ---------- résumé après un jeu ----------

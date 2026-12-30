@@ -219,6 +219,7 @@ pub fn deck(ui: &mut Ui, a: &App, c: R) -> f32 {
         let q = r(k.cx() - 19., k.y + 12., 38., 38.).zoom(z);
         ui.c.rect(q, R_CTL, col);
         ui.c.glyph(deck_icon(&b.icon), q.cx(), q.cy(), 21., on(col), Font::Fill);
+        if a.cfg.live.as_ref().is_some_and(|l| l.id == b.id) { ui.c.stroke(k, R_CARD, t.accent, 2.); }
         ui.c.text(if b.label.is_empty() { "Sans nom" } else { &b.label }, r(k.x + 6., k.y + 57., k.w - 12., 20.), Font::Strong, 12.5, t.ink, Al::M);
         ui.hit(k, Act::Deck(b.id.clone()));
     });
@@ -230,10 +231,21 @@ pub fn deck(ui: &mut Ui, a: &App, c: R) -> f32 {
     y + 20. + P - 4.
 }
 
+/// Icône et couleur d'un bouton.
+pub fn look(ui: &mut Ui, c: R, b: &crate::core::deck::Button) -> f32 {
+    let (t, id) = (ui.t, &b.id);
+    let w = c.w / 8.;
+    for (i, (_, ch, name)) in DECK_ICONS.iter().enumerate() {
+        let k = r(c.x + (i % 8) as f32 * w + w / 2. - 17., c.y + (i / 8) as f32 * 38., 34., 34.);
+        if deck_icon(&b.icon) == *ch { ui.c.rect(k, R_CTL, t.accent_soft); }
+        ui.icon_btn_c(k, *ch, name, t.muted, Font::Icon, Act::DeckIcon(id.clone(), i));
+    }
+    swatches(ui, r(c.x, c.y + 76. + S2, c.w, 0.), &b.color, |h| Act::DeckColor(id.clone(), h), None)
+}
 pub fn deck_edit(ui: &mut Ui, a: &App, c: R, id: &str) -> f32 {
     let t = ui.t;
     let Some(b) = a.cfg.deck.iter().find(|b| b.id == id) else { return 80. };
-    let mut y = ui.head(r(c.x + 38., c.y, c.w - 80., 0.), if b.wins.is_empty() { "Raccourci" } else { "Espace de travail" }, "");
+    let mut y = ui.head(r(c.x + 38., c.y, c.w - 80., 0.), if b.space() { "Espace" } else { "Raccourci" }, "");
     ui.icon_btn(r(c.x - 4., c.y, 32., 32.), ic::CARET_LEFT, "Retour", Act::Open(Panel::Deck));
     ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::TRASH, "Supprimer", Act::DeckDel(id.into()));
     let col = parse(&b.color).unwrap_or(t.accent);
@@ -242,34 +254,8 @@ pub fn deck_edit(ui: &mut Ui, a: &App, c: R, id: &str) -> f32 {
     ui.c.glyph(deck_icon(&b.icon), q.cx(), q.cy(), 22., on(col), Font::Fill);
     ui.field(r(c.x + 48., y, c.w - 48., 40.), None, &a.deck_name, a.focus == Some(Field::DeckName), "Nom du bouton", Field::DeckName);
     y += 40. + S3;
-    let w = c.w / 8.;
-    for (i, (_, ch, name)) in DECK_ICONS.iter().enumerate() {
-        let k = r(c.x + (i % 8) as f32 * w + w / 2. - 17., y + (i / 8) as f32 * 38., 34., 34.);
-        if deck_icon(&b.icon) == *ch { ui.c.rect(k, R_CTL, t.accent_soft); }
-        ui.icon_btn_c(k, *ch, name, t.muted, Font::Icon, Act::DeckIcon(id.into(), i));
-    }
-    y += 76. + S2;
-    y = swatches(ui, r(c.x, y, c.w, 0.), &b.color, |h| Act::DeckColor(id.into(), h), None) + S2;
-    if !b.wins.is_empty() {
-        y = ui.section(c.x, y, c.w, "Fenêtres de cet espace");
-        const ROW: f32 = 44.;
-        let k = r(c.x, y, c.w, b.wins.len().min(5) as f32 * ROW);
-        ui.card(k);
-        ui.scroll("space", k, b.wins.len() as f32 * ROW, |ui, y0| for (i, p) in b.wins.iter().enumerate() {
-            let q = r(k.x, y0 + i as f32 * ROW, k.w, ROW);
-            if i > 0 { ui.filet(q.x + 46., q.y, q.w - 46. - S4); }
-            let im = a.icon(&p.path);
-            crate::bar::app_icon(ui.c, &t, im.as_deref(), &p.name, r(q.x + 12., q.cy() - 12., 24., 24.));
-            ui.text(&p.name, r(q.x + 48., q.y + 4., q.w - 96., 19.), Font::Strong, 13.5, t.ink);
-            let s = if p.screen == (0, 0) { "Écran principal" } else if p.screen.0 < 0 { "Écran de gauche" } else if p.screen.0 > 0 { "Écran de droite" } else { "Autre écran" };
-            ui.text(&format!("{s}{}", if p.max { ", agrandie" } else { "" }), r(q.x + 48., q.y + 23., q.w - 96., 16.), Font::Text, 12., t.muted);
-            if b.wins.len() > 1 { ui.icon_btn(r(q.right() - 38., q.cy() - 15., 30., 30.), ic::X, "Retirer de l'espace", Act::SpaceDel(i)); }
-        });
-        y = k.bottom() + S2;
-        ui.button(r(c.x, y, c.w, 34.), "Reprendre mes fenêtres d'en ce moment", Some(ic::ARROW_CLOCKWISE), Kind::Ghost, Act::SpaceAgain);
-        ui.button(r(c.x, y + 34. + S2, c.w, 38.), "Ouvrir cet espace", Some(ic::PLAY), Kind::Main, Act::Deck(id.into()));
-        return y + 72. + S2 + P;
-    }
+    if b.space() { return super::space::edit(ui, a, r(c.x, y, c.w, 0.), b); }
+    y = look(ui, r(c.x, y, c.w, 0.), b) + S2;
     y = ui.section(c.x, y, c.w, if b.steps.len() > 1 { "Étapes, dans l'ordre" } else { "Ce qu'il fait" });
     let i = a.step.min(b.steps.len().saturating_sub(1));
     let mut x = c.x;

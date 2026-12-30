@@ -1,5 +1,11 @@
 # AyBar 2
 
+## 2.0.0-alpha.28 · 30 décembre 2026
+
+- Espaces : un clic prépare tout ton PC. Les apps se lancent l'une après l'autre, à leur place ou réduites. L'autre écran s'assombrit, Lueur passe en ciné, et tes panneaux s'épinglent (Son, Musique, Discord…).
+- Un second clic quitte l'espace : écran, LED, notifications et panneaux reviennent comme avant. Tes apps restent ouvertes.
+- Un espace sait aussi ajouter une app, changer l'ordre et couper les notifications.
+
 ## 2.0.0-alpha.27 · 30 décembre 2026
 
 - Discord : après « Autoriser », le panneau reste relié et les messages arrivent. Si Discord fait attendre, AyBar patiente au lieu d'abandonner.

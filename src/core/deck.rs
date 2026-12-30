@@ -7,7 +7,25 @@ pub struct Step { #[serde(rename = "type")] pub kind: String, #[serde(default)] 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Button { pub id: String, pub label: String, pub icon: String, pub color: String, pub steps: Vec<Step>, /// Espace de travail : ces fenêtres, chacune à sa place. Vide : un raccourci à étapes.
-    #[serde(skip_serializing_if = "Vec::is_empty")] pub wins: Vec<super::places::Place> }
+    #[serde(skip_serializing_if = "Vec::is_empty")] pub wins: Vec<super::places::Place>, /// Espace : ce qui change autour des apps.
+    #[serde(skip_serializing_if = "Option::is_none")] pub mood: Option<Mood> }
+impl Button { pub fn space(&self) -> bool { self.mood.is_some() || !self.wins.is_empty() } }
+/// Ambiance d'un espace. Tout revient comme avant quand on le quitte.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Mood { /// Autres écrans : 0 inchangés, 1 sombres, 2 noirs.
+    pub veil: u8, /// Lueur : vide (inchangée), un de ses profils, ou « off ».
+    pub glow: String, /// Panneaux épinglés : tuile et place.
+    pub panels: Vec<(String, i32, i32)>, pub quiet: bool, /// Une app après l'autre : la fenêtre d'avant est là.
+    pub chain: bool }
+impl Mood { pub fn changes(&self) -> bool { self.veil > 0 || self.quiet || !self.glow.is_empty() || !self.panels.is_empty() } }
+/// Espace en cours, et de quoi rendre le PC comme il était.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Live { pub id: String, /// Lueur avant : mode et profil.
+    pub glow: Option<(String, String)>, /// Panneaux épinglés par l'espace.
+    pub panels: Vec<String>, /// Notifications avant.
+    pub profile: Option<String> }
 
 pub const KINDS: [(&str, &str, &str); 7] = [
     ("app", "App", "Chemin d'une app, d'un fichier ou d'un dossier"), ("url", "Lien", "https://…"), ("keys", "Touches", "Ctrl+Maj+M"), ("text", "Texte", "Texte à taper"),

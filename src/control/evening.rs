@@ -67,6 +67,7 @@ impl Core {
     pub(super) fn hushed(&mut self, p: Option<String>) {
         match p {
             Some(p) if self.a.cfg.evening.on => { self.a.cfg.evening.profile = Some(p); self.save(); }
+            Some(p) if self.a.cfg.live.is_some() => { if let Some(l) = &mut self.a.cfg.live { l.profile = Some(p); } self.save(); }
             // finie avant la réponse de Windows
             Some(p) => worker::unhush(p),
             None => crate::sys::log("soirée : Windows a refusé de couper les notifications"),

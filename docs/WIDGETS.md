@@ -92,9 +92,13 @@ Au premier lancement sans AyBar 1, et par Réglages → Tuiles → « Refaire ma
 
 Un fichier lâché sur la barre, ailleurs que sur une app, y reste (`shelf`). La tuile n'existe que s'il y a quelque chose. En sortir donne une copie ou un lien, jamais l'original. Une image tirée d'une page web n'est pas un fichier : elle n'est pas prise.
 
-## Espaces de travail
+## Espaces
 
-Un raccourci avec des fenêtres (`wins`) au lieu d'étapes. Une fenêtre déjà ouverte est remise en place, une app fermée est lancée puis placée à son arrivée.
+Un raccourci avec des apps (`wins`) et une ambiance (`mood`) au lieu d'étapes. Code : `src/control/space.rs`, `src/panels/space.rs`.
+
+- **Apps** : déjà ouverte, remise en place ; fermée, lancée puis placée, ou réduite (`low`). Une app à réduire qui tourne déjà sans fenêtre est laissée tranquille. « L'une après l'autre » (`chain`) attend la fenêtre d'avant (25 s au plus), et l'accord demandé par Windows (3 min au plus). AyBar ne peut pas répondre à cette demande à la place de la personne.
+- **Ambiance** : autres écrans, Lueur, panneaux épinglés, notifications. L'état d'avant est gardé dans `live` ; un second clic, la fermeture d'AyBar ou un arrêt brutal le rendent. Les apps restent ouvertes.
+- Programme dans un dossier à son numéro de version (EA, Discord) : `heal` retrouve le plus récent.
 
 ## Après une partie
 
