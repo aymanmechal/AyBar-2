@@ -8,6 +8,7 @@ pub mod foot;
 pub mod transit;
 pub mod ical;
 pub mod ids;
+pub mod lag;
 pub mod light;
 pub mod news;
 pub mod paint;

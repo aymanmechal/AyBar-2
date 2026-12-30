@@ -1,6 +1,6 @@
 [package]
 name = "aybar"
-version = "2.0.0-alpha.32"
+version = "2.0.0-alpha.33"
 edition = "2021"
 description = "La barre des tâches d'Ayman, en natif"
 license = "MIT"
@@ -8,6 +8,8 @@ license = "MIT"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# réunir et alléger des PDF, dans un processus à part
+lopdf = { version = "0.48", default-features = false }
 
 windows-numerics = "0.3"
 
@@ -37,6 +39,9 @@ features = [
   "Win32_System_Pipes",
   "Win32_System_Performance",
   "Win32_Devices_Display",
+  "Win32_Devices_DeviceAndDriverInstallation",
+  "Win32_Devices_Properties",
+  "Wdk_Graphics_Direct3D",
   "Win32_Graphics_Dxgi",
   "Win32_Globalization",
   "Devices_Bluetooth",

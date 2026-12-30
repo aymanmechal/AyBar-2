@@ -120,14 +120,14 @@ pub fn idle() -> u32 { unsafe { let mut i = LASTINPUTINFO { cbSize: 8, dwTime: 0
 // ---------- carte graphique : lue seulement quand le panneau est ouvert ----------
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Gpu { pub name: String, pub load: f32, pub used: f64, pub total: f64 }
-pub struct GpuMeter { q: PDH_HQUERY, engines: PDH_HCOUNTER, mem: PDH_HCOUNTER, name: String, luid: String, total: f64 }
+pub struct GpuMeter { q: PDH_HQUERY, engines: PDH_HCOUNTER, mem: PDH_HCOUNTER, name: String, luid: String, pub id: LUID, total: f64 }
 impl GpuMeter {
     pub fn new() -> Option<GpuMeter> {
         unsafe {
             let f: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
             // la vraie carte qui a le plus de mémoire, pas le rendu logiciel de Windows
             let d = (0..).map_while(|i| f.EnumAdapters1(i).ok()).filter_map(|a| a.GetDesc1().ok()).filter(|d| d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0).max_by_key(|d| d.DedicatedVideoMemory)?;
-            let mut g = GpuMeter { q: PDH_HQUERY::default(), engines: PDH_HCOUNTER::default(), mem: PDH_HCOUNTER::default(), name: super::text(&d.Description).trim().into(), luid: format!("luid_0x{:08x}_0x{:08x}", d.AdapterLuid.HighPart, d.AdapterLuid.LowPart), total: d.DedicatedVideoMemory as f64 };
+            let mut g = GpuMeter { q: PDH_HQUERY::default(), engines: PDH_HCOUNTER::default(), mem: PDH_HCOUNTER::default(), name: super::text(&d.Description).trim().into(), luid: format!("luid_0x{:08x}_0x{:08x}", d.AdapterLuid.HighPart, d.AdapterLuid.LowPart), id: d.AdapterLuid, total: d.DedicatedVideoMemory as f64 };
             if PdhOpenQueryW(None, 0, &mut g.q) != 0 { return None; }
             PdhAddEnglishCounterW(g.q, w!("\\GPU Engine(*)\\Utilization Percentage"), 0, &mut g.engines);
             PdhAddEnglishCounterW(g.q, w!("\\GPU Adapter Memory(*)\\Dedicated Usage"), 0, &mut g.mem);

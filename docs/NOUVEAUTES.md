@@ -1,5 +1,15 @@
 # AyBar 2
 
+## 2.0.0-alpha.33 · 30 décembre 2026
+
+- « Pourquoi ça rame ? », dans Ressources : AyBar dit si c'est la mémoire, une app, la chaleur, le disque ou la connexion. Il mesure aussi pendant ta partie.
+- Papiers : pose des photos ou des PDF sur la barre, puis fais-en un seul PDF, ou allège-les pour les envoyer.
+- Téléchargements : le fichier qui vient d'arriver se montre dans la barre, prêt à ouvrir ou à glisser.
+- Trajet habituel, dans Transports : donne ton heure de départ, tu es prévenu si ton train est supprimé ou en retard.
+- Jours à compter : écris un événement dans l'agenda, coche l'option, et « J-12 » s'affiche près de l'heure.
+- Pluie : AyBar peut te prévenir avant qu'elle arrive. À activer dans la météo.
+- Batterie de la manette, de la souris et du casque dans Bluetooth, avec une alerte quand elle est faible.
+
 ## 2.0.0-alpha.32 · 30 décembre 2026
 
 - Météo complète : clique sur la météo de l'agenda. Quand il va pleuvoir, les 24 heures à venir, le vent, les UV, le soleil et sept jours. Clique sur un jour pour voir ses heures.

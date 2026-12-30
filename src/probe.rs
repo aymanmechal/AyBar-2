@@ -29,6 +29,8 @@ pub fn run() -> String {
         for g in got.into_inner() { p("rer d", g); }
     }
     p("internet", { let t = std::time::Instant::now(); format!("{:?} en {:?}", net::check(), t.elapsed()) });
+    p("ça rame", { let t = std::time::Instant::now(); let s = lag::sample(ai::unix(), "", false); format!("processeur {:.2} · mémoire {:.2} · carte {:?} {:?} · {:?}° · disque {:?} · vitesse {:?} · internet {:?} ms (écart {:.0}, perdu {:.2}) · box {:?} ms · causes {:?} · en {:?}", s.cpu, s.ram, s.gpu, s.vram, s.heat, s.disk, s.speed, s.ping, s.jitter, s.lost, s.near, crate::core::lag::causes(std::slice::from_ref(&s)).iter().map(|c| c.kind).collect::<Vec<_>>(), t.elapsed()) });
+    p("batteries", format!("{:?}", power::list().iter().map(|c| (&c.name, c.level, c.pad, !c.id.is_empty())).collect::<Vec<_>>()));
     let a = audio::Sound::new().map(|s| s.read(true));
     p("son", format!("{a:?}"));
     p("musique", media::Player::new().map(|mut m| { let (x, art) = m.read(); format!("{:?} pochette {:?}", x.map(|x| (x.app, x.playing, x.dur > 0.)), art.flatten().map(|a| (a.0, a.1))) }).unwrap_or("indisponible".into()));

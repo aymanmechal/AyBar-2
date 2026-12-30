@@ -19,7 +19,7 @@ pub fn transit(ui: &mut Ui, a: &App, c: R) -> f32 {
     let mut y = ui.head(c, "Transports", "");
     let l = &a.cfg.transit;
     if l.is_empty() && s.stops.is_none() && !s.busy { ui.empty(r(c.x, y, c.w, 110.), ic::TRAIN, "Ton prochain train, d'un coup d'œil", "Cherche ta gare ou ton arrêt juste en dessous"); y += 118.; }
-    let rows = if l.len() > 2 { 2 } else { 3 };
+    let rows = if l.len() > 2 { if a.trip.is_some() { 1 } else { 2 } } else { 3 };
     if s.stops.is_none() { for (i, x) in l.iter().enumerate() { y = line(ui, a, r(c.x, y, c.w, 0.), i, x, rows) + S2; } }
     if l.len() < 4 {
         ui.field(r(c.x, y, c.w, 40.), Some(ic::MAGNIFYING_GLASS), &a.stop, a.focus == Some(Field::Stop), "Une gare ou un arrêt, puis Entrée", Field::Stop);
@@ -63,10 +63,11 @@ fn line(ui: &mut Ui, a: &App, c: R, i: usize, l: &Line, rows: usize) -> f32 {
     const ROW: f32 = 27.;
     // les ratés récents n'aident pas ; un train supprimé, si
     let p: Vec<_> = a.line_passes(l).iter().filter(|p| p.at > a.unix - 30).take(rows).collect();
-    let b = r(c.x, c.y, c.w, 58. + p.len().max(1) as f32 * ROW + 6.);
+    let open = a.trip == Some(i);
+    let b = r(c.x, c.y, c.w, 58. + p.len().max(1) as f32 * ROW + 6. + if open { HABIT } else { 0. });
     ui.card(b);
     plate(ui, l, r(b.x + S3, b.y + 11., 38., 28.));
-    let w = b.w - 62. - 104.;
+    let w = b.w - 62. - if i > 0 { 136. } else { 104. };
     ui.text(&format!("vers {}", l.to), r(b.x + 60., b.y + 7., w, 19.), Font::Strong, 13.5, t.ink);
     let stale = a.transit.at > 0 && a.unix - a.transit.at > OLD;
     ui.text(&if stale { format!("Horaires d'il y a {} min", (a.unix - a.transit.at) / 60) } else { l.place.clone() }, r(b.x + 60., b.y + 26., w, 17.), Font::Text, 12.5, if stale { t.warn } else { t.muted });
@@ -75,6 +76,8 @@ fn line(ui: &mut Ui, a: &App, c: R, i: usize, l: &Line, rows: usize) -> f32 {
     if i > 0 { ui.icon_btn(k(2.), ic::CARET_UP, "Montrer celle-ci dans la barre", Act::TransitUp(i)); }
     let q = k(if i > 0 { 3. } else { 2. });
     ui.icon_btn_c(q, ic::PERSON_SIMPLE_WALK, &if l.walk == 0 { "Temps à pied jusqu'à l'arrêt".to_string() } else { format!("À {} min à pied", l.walk) }, if l.walk > 0 { t.accent_ink } else { t.muted }, Font::Icon, Act::TransitWalk(i));
+    let trip = k(if i > 0 { 4. } else { 3. });
+    ui.icon_btn_c(trip, ic::CLOCK, &l.leave.map_or("Mon trajet habituel : prévenu s'il y a un souci".into(), |m| format!("Je pars à {:02}:{:02}", m / 60, m % 60)), if l.leave.is_some() { t.accent_ink } else { t.muted }, Font::Icon, Act::TripOpen(i));
     let mut y = b.y + 50.;
     ui.filet(b.x + S3, y - 3., b.w - 2. * S3);
     if p.is_empty() { ui.text(if a.transit.at == 0 { "Lecture des horaires…" } else { "Aucun passage annoncé" }, r(b.x + S3, y, b.w - 2. * S3, ROW), Font::Text, 13., t.muted); }
@@ -89,7 +92,30 @@ fn line(ui: &mut Ui, a: &App, c: R, i: usize, l: &Line, rows: usize) -> f32 {
         ui.c.text(&s, r(q.right() - 82., q.y, 82., q.h), Font::Strong, 12.5, col, Al::R);
         y += ROW;
     }
+    if open { habit(ui, r(b.x + S3, b.bottom() - HABIT, b.w - 2. * S3, HABIT), i, l); }
     b.bottom()
+}
+const HABIT: f32 = 118.;
+/// Trajet habituel : l'heure où l'on part, et les jours.
+fn habit(ui: &mut Ui, b: R, i: usize, l: &Line) {
+    let t = ui.t;
+    let m = l.leave.unwrap_or(480);
+    ui.filet(b.x, b.y, b.w);
+    let k = r(b.x, b.y + 7., b.w, 32.);
+    ui.text("Je pars à", r(k.x, k.y, 80., k.h), Font::Strong, 13.5, t.ink);
+    ui.icon_btn(r(k.right() - 132., k.y, 32., 32.), ic::MINUS, "5 min plus tôt", Act::TripTime(i, -5));
+    ui.c.text(&format!("{:02}:{:02}", m / 60, m % 60), r(k.right() - 100., k.y, 68., 32.), Font::Title, 17., t.ink, Al::M);
+    ui.icon_btn(r(k.right() - 32., k.y, 32., 32.), ic::PLUS, "5 min plus tard", Act::TripTime(i, 5));
+    let w = (b.w - 6. * 6.) / 7.;
+    for (d, n) in ["L", "M", "M", "J", "V", "S", "D"].iter().enumerate() {
+        let k = r(b.x + d as f32 * (w + 6.), b.y + 45., w, 30.);
+        let on = l.days >> d & 1 == 1;
+        ui.c.rect(k, R_CTL, if on { t.accent } else { t.sunk });
+        ui.c.text(n, k, Font::Strong, 12.5, if on { t.on_accent } else { t.muted }, Al::M);
+        ui.hit(k, Act::TripDay(i, d as u8));
+    }
+    ui.text("Prévenu si ton train a un souci", r(b.x, b.y + 81., b.w - 80., 30.), Font::Text, 12.5, t.muted);
+    ui.button(r(b.right() - 76., b.y + 81., 76., 30.), "Retirer", None, Kind::Ghost, Act::TripOff(i));
 }
 fn choose(ui: &mut Ui, a: &App, c: R, stop: &str) -> f32 {
     let t = ui.t;

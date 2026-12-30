@@ -116,9 +116,10 @@ impl Core {
         self.save_alarms();
     }
     /// Rappel et « en retrait » de l'événement écrit, gardés s'ils changent de l'habitude.
-    fn keep_event(&mut self, k: &str) {
+    fn keep_event(&mut self, k: &str, title: &str, d: crate::core::time::Day) {
         let (_, r, q) = self.a.plan_opt;
         if (r, q) == (10, false) { self.a.cfg.events.remove(k); } else { self.a.cfg.events.insert(k.into(), (r, q)); }
+        if self.a.plan_count { self.a.cfg.counts.insert(k.into(), (title.into(), d)); } else { self.a.cfg.counts.remove(k); }
         self.save();
     }
     pub(super) fn stop_ring(&mut self) {
@@ -197,16 +198,16 @@ impl Core {
                 // « 10/12 » relu en fin d'année ne doit pas sauter à l'an prochain
                 if e.repeats || (d.m, d.d) == (e.day.m, e.day.d) { d = e.day; }
                 self.a.cal_busy = true;
-                self.keep_event(e.key());
+                self.keep_event(e.key(), &q.text, d);
                 let rule = if !rule.is_empty() { Some(rule) } else { (self.a.plan_opt.0 != rule_at(&e.rule)).then(|| RULES[self.a.plan_opt.0].into()) };
                 self.cal(cal::Ask::Edit(e.href.clone(), q.text, d, q.min, rule));
             } else {
                 let id = format!("aybar-{}-{}", unix(), std::process::id());
-                self.keep_event(&id);
+                self.keep_event(&id, &q.text, d);
                 self.a.cal_busy = true;
                 self.cal(cal::Ask::Add(id, q.text, d, q.min, if rule.is_empty() { RULES[self.a.plan_opt.0].into() } else { rule }));
             }
-            self.a.plan_opt = (0, 10, false);
+            (self.a.plan_opt, self.a.plan_count) = ((0, 10, false), false);
             (self.a.day, self.a.month) = (d, d);
             self.a.plan.clear();
         } else {
@@ -237,7 +238,9 @@ impl Core {
             Panel::Tidy => self.tidy_look(),
             Panel::Big => self.big_look(),
             Panel::Sort => self.sort_look(),
-            Panel::Bluetooth => crate::sys::worker::bluetooth(&self.work, None),
+            Panel::Bluetooth => { crate::sys::worker::bluetooth(&self.work, None); crate::sys::worker::cells(&self.work); }
+            Panel::Monitor => self.a.lag.open = false,
+            Panel::Shelf => self.a.got.retain(|g| std::path::Path::new(&g.0).exists()),
             Panel::Welcome => self.note(self.all_notes()),
             Panel::Lueur => { self.a.glow = None; self.more.glow_at = Instant::now(); if !self.a.lueur.installed { crate::sys::worker::glow_look(&self.work); } }
             Panel::Foot => { self.a.team.clear(); self.a.teams = None; }
@@ -549,19 +552,19 @@ impl Core {
             Act::CalLogin => { let (u, p) = (self.a.user.text.trim().to_string(), self.a.pass.text.clone()); if u.is_empty() || p.is_empty() { self.a.cal.error = "Il manque l'identifiant ou le mot de passe.".into(); return; } self.a.cal_busy = true; self.a.focus = None; self.cal(cal::Ask::Login(u, p)); }
             Act::CalLogout => self.cal(cal::Ask::Logout),
             Act::CalToggle(u) => { if let Some(c) = self.a.cal.cals.iter_mut().find(|c| c.url == u) { c.on = !c.on; } self.cal(cal::Ask::Toggle(u)); }
-            Act::CalDelete(h) => { self.a.cal.events.retain(|e| e.href != h); self.cal(cal::Ask::Delete(h)); if self.in_menu() { self.close(); } }
+            Act::CalDelete(h) => { if let Some(e) = self.a.cal.events.iter().find(|e| e.href == h) { self.a.cfg.counts.remove(e.key()); self.save(); } self.a.cal.events.retain(|e| e.href != h); self.cal(cal::Ask::Delete(h)); if self.in_menu() { self.close(); } }
             Act::CalSkip(h, d) => { self.a.cal.events.retain(|e| e.href != h || e.day != d); self.cal(cal::Ask::Skip(h, d)); if self.in_menu() { self.close(); } }
             Act::PlanRule(i) => { self.a.plan_opt.0 = i; self.a.focus = Some(Field::Plan); }
             Act::PlanRemind(i) => { self.a.plan_opt.1 = crate::core::ical::REMIND[i]; self.a.focus = Some(Field::Plan); }
             Act::PlanQuiet => { self.a.plan_opt.2 = !self.a.plan_opt.2; self.a.focus = Some(Field::Plan); }
-            Act::CalEdit(None) => { self.a.cal_edit = None; self.a.plan_opt = (0, 10, false); self.a.plan.clear(); }
+            Act::CalEdit(None) => { self.a.cal_edit = None; (self.a.plan_opt, self.a.plan_count) = ((0, 10, false), false); self.a.plan.clear(); }
             Act::CalEdit(Some(e)) => {
                 if self.in_menu() { self.open(Panel::Agenda, from, bar); }
                 (self.a.day, self.a.month) = (e.day, e.day);
                 let at = e.min.map(|m| format!(" {}h{:02}", m / 60, m % 60)).unwrap_or_default();
                 self.a.plan.set(&format!("{} {}/{:02}{at}", e.title, e.day.d, e.day.m));
                 let (r, q) = self.a.cfg.event(e.key());
-                self.a.plan_opt = (crate::core::ical::rule_at(&e.rule), r, q);
+                (self.a.plan_opt, self.a.plan_count) = ((crate::core::ical::rule_at(&e.rule), r, q), self.a.cfg.counts.contains_key(e.key()));
                 (self.a.cal_edit, self.a.focus) = (Some(e), Some(Field::Plan));
             }
             Act::FeedDel(u) => { self.a.cfg.feeds.retain(|f| f.url != u); self.save(); self.cal_soon(300); }
@@ -577,6 +580,7 @@ impl Core {
             }
             a @ (Act::TidyGo | Act::TidyAll | Act::TidyBack | Act::TidyClean | Act::TidyKind(_) | Act::TidyLine(_) | Act::TidyBin) => self.tidy_act(a),
             a @ (Act::ShelfItem(_) | Act::ShelfDel(_) | Act::ShelfAll | Act::ShelfClear) => self.shelf_act(a),
+            a @ (Act::Lag | Act::LagAgain | Act::LagBack | Act::NoticeGo | Act::ShelfUp(_) | Act::GotItem(_) | Act::GotKeep(_) | Act::Paper(_) | Act::TripOpen(_) | Act::TripTime(..) | Act::TripDay(..) | Act::TripOff(_) | Act::PlanCount) => self.alert_act(a, from, bar),
             a @ (Act::TidyAuto | Act::BigShow(_) | Act::BigAsk(_) | Act::BigBin(_)) => self.big_act(a),
             a @ (Act::SortOn(_) | Act::SortOpen(_) | Act::SortName(_) | Act::SortTick(_) | Act::SortTickAll(_) | Act::SortPick(_) | Act::SortTo(_) | Act::SortNew | Act::SortGo) => self.sort_act(a, from, bar),
             Act::ReadText => self.read_text(),

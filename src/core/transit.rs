@@ -9,7 +9,21 @@ use serde_json::Value;
 pub struct Line { pub stop: String, pub place: String, pub mode: String, pub route: String, /// Ce qui est écrit sur le train : « D ».
     pub short: String, pub color: String, /// Sens : numéro donné par le réseau, sinon la destination.
     pub dir: String, pub to: String, /// Minutes à pied jusqu'à l'arrêt.
-    pub walk: u32 }
+    pub walk: u32, /// Trajet habituel : départ de chez soi (minutes depuis minuit), et jours, lundi au premier bit.
+    pub leave: Option<u32>, pub days: u8 }
+/// Ce qui cloche avec le train visé.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Snag { /// Supprimé ; heure du suivant.
+    Off(Option<i64>), /// Retard, en minutes.
+    Late(i64) }
+/// Le train qu'on prend en partant à `leave` (heure Unix), s'il a un souci : son heure prévue, et lequel. Moins de cinq minutes de retard ne changent rien.
+pub fn snag(l: &Line, p: &[Pass], leave: i64) -> Option<(i64, Snag)> {
+    let from = leave + l.walk as i64 * 60;
+    let x = p.iter().filter(|p| p.plan >= from).min_by_key(|p| p.plan)?;
+    let late = (x.at - x.plan) / 60;
+    if x.off { return Some((x.plan, Snag::Off(p.iter().filter(|p| !p.off && p.at >= from).map(|p| p.at).min()))); }
+    (late >= 5).then_some((x.plan, Snag::Late(late)))
+}
 impl Line { pub fn key(&self) -> String { format!("{}|{}|{}", self.stop, self.route, self.dir) } }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stop { pub id: String, pub name: String, pub town: String, pub modes: Vec<String> }
@@ -99,6 +113,15 @@ mod tests {
         // à dix minutes à pied, celui de 15 est manqué
         assert_eq!(wait(next(&Line { walk: 10, ..l[1].clone() }, &p, now).unwrap().at, now, hm), "14 min");
         assert_eq!((wait(now + 20, now, hm), wait(now + 4000, now, hm)), ("maintenant".into(), "18:30".into()));
+    }
+    #[test]
+    fn trajet_habituel() {
+        let p = |plan: i64, late: i64, off| Pass { plan, at: plan + late * 60, off, ..Default::default() };
+        let l = Line { walk: 10, ..Default::default() };
+        // parti à 0, au quai à 600 : celui de 500 est manqué, on vise celui de 900
+        assert_eq!(snag(&l, &[p(500, 0, true), p(900, 0, true), p(1500, 1, false)], 0), Some((900, Snag::Off(Some(1560)))));
+        assert_eq!(snag(&l, &[p(900, 7, false)], 0), Some((900, Snag::Late(7))));
+        assert_eq!((snag(&l, &[p(900, 4, false), p(1500, 0, true)], 0), snag(&l, &[], 0)), (None, None));
     }
     #[test]
     fn arrets() {

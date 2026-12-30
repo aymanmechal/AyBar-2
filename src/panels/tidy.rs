@@ -81,33 +81,57 @@ pub fn tidy(ui: &mut Ui, a: &App, c: R) -> f32 {
 }
 
 pub fn shelf(ui: &mut Ui, a: &App, c: R) -> f32 {
+    use crate::sys::paper::{kind, Kind as Doc};
     const ROW: f32 = 46.;
     let t = ui.t;
     let mut y = ui.head(c, "Étagère", "");
     let l = &a.cfg.shelf;
-    if l.is_empty() { ui.empty(r(c.x, y, c.w, 130.), ic::PAPERCLIP, "Rien sur l'étagère", "Fais glisser un fichier sur la barre"); return y + 130. + P; }
-    ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::BROOM, "Vider l'étagère, sans toucher aux fichiers", Act::ShelfClear);
-    let b = r(c.x, y, c.w, l.len().min(6) as f32 * ROW);
-    ui.card(b);
-    ui.scroll("shelf", b, l.len() as f32 * ROW, |ui, y0| for (i, f) in l.iter().enumerate() {
-        let k = r(b.x, y0 + i as f32 * ROW, b.w, ROW);
-        ui.row_bg(key("shelf", i), k.pad(3., 3.), false);
+    let row = |ui: &mut Ui, k: R, f: &str, act: Act, btn: (char, &str, Act)| {
+        ui.row_bg(key(f, 7), k.pad(3., 3.), false);
         let (dir, name) = f.rsplit_once('\\').unwrap_or(("", f));
         let im = a.icon(f);
         app_icon(ui.c, &t, im.as_deref(), name, r(k.x + 12., k.cy() - 13., 26., 26.));
         ui.text(name, r(k.x + 50., k.y + 5., k.w - 96., 19.), Font::Strong, 13.5, t.ink);
         ui.text(&crate::core::config::short(std::path::Path::new(dir)), r(k.x + 50., k.y + 24., k.w - 96., 16.), Font::Text, 12., t.muted);
-        ui.hit_tip(k, Act::ShelfItem(i), "Fais-le glisser où tu veux ; clic : ouvrir");
-        ui.icon_btn(r(k.right() - 38., k.cy() - 15., 30., 30.), ic::X, "Retirer de l'étagère", Act::ShelfDel(i));
-    });
-    y = b.bottom() + S2;
-    if l.len() > 1 {
-        let k = r(c.x, y, c.w, 36.);
-        ui.button(k, &format!("Glisse d'ici pour prendre les {}", l.len()), Some(ic::STACK), Kind::Soft, Act::ShelfAll);
-        y += 36. + S2;
+        ui.hit_tip(k, act, "Fais-le glisser où tu veux ; clic : ouvrir");
+        ui.icon_btn(r(k.right() - 38., k.cy() - 15., 30., 30.), btn.0, btn.1, btn.2);
+    };
+    if !a.got.is_empty() {
+        y = ui.section(c.x, y, c.w, "Vient d'arriver");
+        let b = r(c.x, y, c.w, a.got.len() as f32 * ROW);
+        ui.card(b);
+        for (n, (i, g)) in a.got.iter().enumerate().rev().enumerate() { row(ui, r(b.x, b.y + n as f32 * ROW, b.w, ROW), &g.0, Act::GotItem(i), (ic::PAPERCLIP, "Garder sur l'étagère", Act::GotKeep(i))); }
+        y = b.bottom() + S4;
+        if !l.is_empty() { y = ui.section(c.x, y, c.w, "Gardés"); }
     }
-    ui.text("Tes fichiers restent à leur place : c'est une copie qui part.", r(c.x + 2., y, c.w - 4., 20.), Font::Text, 12.5, t.muted);
-    y + 20. + P - 4.
+    if l.is_empty() { if a.got.is_empty() { ui.empty(r(c.x, y, c.w, 130.), ic::PAPERCLIP, "Rien sur l'étagère", "Fais glisser un fichier sur la barre"); y += 130. + S2; } }
+    else {
+        ui.icon_btn(r(c.right() - 32., c.y, 32., 32.), ic::BROOM, "Vider l'étagère, sans toucher aux fichiers", Act::ShelfClear);
+        let b = r(c.x, y, c.w, l.len().min(if a.got.is_empty() { 6 } else { 4 }) as f32 * ROW);
+        ui.card(b);
+        ui.scroll("shelf", b, l.len() as f32 * ROW, |ui, y0| for (i, f) in l.iter().enumerate() { row(ui, r(b.x, y0 + i as f32 * ROW, b.w, ROW), f, Act::ShelfItem(i), (ic::X, "Retirer de l'étagère", Act::ShelfDel(i))); });
+        y = b.bottom() + S2;
+        if l.len() > 1 {
+            ui.button(r(c.x, y, c.w, 36.), &format!("Glisse d'ici pour prendre les {}", l.len()), Some(ic::STACK), Kind::Soft, Act::ShelfAll);
+            y += 36. + S2;
+        }
+        // photos et PDF : de quoi les envoyer
+        let docs: Vec<Doc> = l.iter().filter_map(|f| kind(f)).collect();
+        if a.paper { ui.c.text("Un instant…", r(c.x, y, c.w, 36.), Font::Strong, 13., t.muted, Al::M); y += 36. + S2; }
+        else if !docs.is_empty() {
+            let join = docs.len() > 1 || docs[0] == Doc::Picture;
+            let w = if join { (c.w - S2) / 2. } else { c.w };
+            if join { ui.button(r(c.x, y, w, 36.), if docs.len() > 1 { "En un seul PDF" } else { "En faire un PDF" }, Some(ic::FILE_PDF), Kind::Soft, Act::Paper(true)); }
+            ui.button(r(c.right() - w, y, w, 36.), "Alléger", Some(ic::ARROWS_IN), Kind::Soft, Act::Paper(false));
+            y += 36. + S2;
+        }
+        ui.text("Tes fichiers restent à leur place : c'est une copie qui part.", r(c.x + 2., y, c.w - 4., 20.), Font::Text, 12.5, t.muted);
+        y += 20. + S2;
+    }
+    let on = a.cfg.got;
+    ui.text("Montrer mes téléchargements", r(c.x + 2., y, c.w - 60., 32.), Font::Text, 13., t.ink);
+    ui.toggle(c.right() - 4., y + 16., on, "got", Act::Set("got", if on { "non" } else { "oui" }.into()));
+    y + 32. + P - 4.
 }
 
 /// Gros fichiers que rien n'a touchés depuis trois mois.

@@ -34,20 +34,23 @@ pub enum Fault { Fine, Router, Line, Names }
 /// La box répond-elle, et Internet derrière ? Quelques secondes : hors du fil de l'interface.
 pub fn check() -> Fault {
     if super::http::get("speed.cloudflare.com", "/cdn-cgi/trace", "").is_some_and(|r| r.0 == 200) { return Fault::Fine; }
-    const FAR: u32 = u32::from_ne_bytes([1, 1, 1, 1]);
+    // un paquet perdu ne prouve rien
+    let ping = |to| (0..3).any(|_| rtt(to, 1200).is_some());
     if ping(FAR) { return Fault::Names; }
-    let mut row = MIB_IPFORWARDROW::default();
-    let near = unsafe { GetBestRoute(FAR, None, &mut row) } == 0 && row.dwForwardNextHop != 0 && ping(row.dwForwardNextHop);
-    if near { Fault::Line } else { Fault::Router }
+    if router().is_some_and(ping) { Fault::Line } else { Fault::Router }
 }
-fn ping(to: u32) -> bool {
+pub const FAR: u32 = u32::from_ne_bytes([1, 1, 1, 1]);
+/// Adresse de la box.
+pub fn router() -> Option<u32> { let mut row = MIB_IPFORWARDROW::default(); (unsafe { GetBestRoute(FAR, None, &mut row) } == 0 && row.dwForwardNextHop != 0).then_some(row.dwForwardNextHop) }
+/// Aller-retour, en ms.
+pub fn rtt(to: u32, wait: u32) -> Option<f32> {
     unsafe {
-        let Ok(h) = IcmpCreateFile() else { return false };
+        let h = IcmpCreateFile().ok()?;
         let mut b = [0u64; 32];
-        // un paquet perdu ne prouve rien
-        let ok = (0..3).any(|_| IcmpSendEcho(h, to, [0u8; 8].as_ptr() as _, 8, None, b.as_mut_ptr() as _, 256, 1200) > 0 && (*(b.as_ptr() as *const ICMP_ECHO_REPLY)).Status == 0);
+        let ok = IcmpSendEcho(h, to, [0u8; 8].as_ptr() as _, 8, None, b.as_mut_ptr() as _, 256, wait) > 0;
         let _ = IcmpCloseHandle(h);
-        ok
+        let r = &*(b.as_ptr() as *const ICMP_ECHO_REPLY);
+        (ok && r.Status == 0).then_some(r.RoundTripTime as f32)
     }
 }
 /// Quitte le Wi-Fi et le reprend.

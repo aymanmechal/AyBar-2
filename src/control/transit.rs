@@ -11,9 +11,11 @@ impl Core {
     pub(super) fn transit_second(&mut self, now: Instant) {
         self.net_second(now);
         let open = self.panels().any(|p| p.p == Panel::Transit);
-        if self.a.cfg.transit.is_empty() || !(open || self.has("transit")) || self.more.transit_at > now { return; }
+        // bientôt l'heure de partir : lu même sans la tuile
+        let trip = self.trip_near();
+        if self.a.cfg.transit.is_empty() || !(open || trip || self.has("transit")) || self.more.transit_at > now { return; }
         let far = self.a.next_pass().is_some_and(|(_, p)| p.at - self.a.unix > 1800);
-        let s = if open { 30 } else if crate::sys::devices::idle() > 300 || self.desk.in_front() { 600 } else if far { 240 } else { 60 };
+        let s = if open { 30 } else if trip && crate::sys::devices::idle() <= 300 { 120 } else if crate::sys::devices::idle() > 300 || self.desk.in_front() { 600 } else if far { 240 } else { 60 };
         self.more.transit_at = now + Duration::from_secs(s);
         self.ride(Ask::Read(self.a.cfg.transit.clone()));
     }
@@ -24,7 +26,7 @@ impl Core {
         (t.stops, t.busy, t.error) = (None, true, false);
         self.ride(Ask::Find(q));
     }
-    pub(super) fn transit_open(&mut self) { self.a.stop.clear(); self.a.transit = State { passes: std::mem::take(&mut self.a.transit.passes), at: self.a.transit.at, ..Default::default() }; self.more.transit_at = Instant::now(); }
+    pub(super) fn transit_open(&mut self) { self.a.trip = None; self.a.stop.clear(); self.a.transit = State { passes: std::mem::take(&mut self.a.transit.passes), at: self.a.transit.at, ..Default::default() }; self.more.transit_at = Instant::now(); }
     pub(super) fn transit_act(&mut self, act: Act) {
         let c = &mut self.a.cfg.transit;
         match act {
@@ -41,8 +43,8 @@ impl Core {
                 let Some(l) = self.a.transit.lines.as_ref().and_then(|l| l.get(i)).cloned() else { return };
                 if c.iter().any(|x| x.key() == l.key()) { c.retain(|x| x.key() != l.key()); } else if c.len() < 4 { c.push(l); }
             }
-            Act::TransitDel(i) if i < c.len() => { c.remove(i); }
-            Act::TransitUp(i) if i > 0 && i < c.len() => { let l = c.remove(i); c.insert(0, l); }
+            Act::TransitDel(i) if i < c.len() => { c.remove(i); self.a.trip = None; }
+            Act::TransitUp(i) if i > 0 && i < c.len() => { let l = c.remove(i); c.insert(0, l); self.a.trip = None; }
             Act::TransitWalk(i) => if let Some(l) = c.get_mut(i) { l.walk = WALKS[(WALKS.iter().position(|w| *w == l.walk).unwrap_or(0) + 1) % WALKS.len()]; },
             _ => return,
         }

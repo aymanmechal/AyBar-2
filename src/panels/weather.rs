@@ -88,5 +88,9 @@ pub fn weather(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.c.text(&deg(d.max), r(k.right() - 44., k.y, 34., rh), Font::Strong, 12.5, t.ink, Al::R);
         ui.hit(k, Act::Sky(i));
     }
-    b.bottom() + P
+    y = b.bottom() + S2;
+    let on = a.cfg.rain;
+    ui.text("Me prévenir quand la pluie arrive", r(c.x + 2., y, c.w - 60., 32.), Font::Text, 13., t.ink);
+    ui.toggle(c.right() - 4., y + 16., on, "rain", Act::Set("rain", if on { "non" } else { "oui" }.into()));
+    y + 32. + P - 4.
 }

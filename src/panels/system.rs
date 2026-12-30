@@ -260,10 +260,45 @@ pub fn time(ui: &mut Ui, a: &App, c: R) -> f32 {
     b.bottom() + P
 }
 
+/// « Pourquoi ça rame ? » : trois causes au plus, et quoi faire.
+fn lag(ui: &mut Ui, a: &App, c: R) -> f32 {
+    use crate::core::lag::Kind as K;
+    let t = ui.t;
+    let mut y = ui.head(r(c.x + 38., c.y, c.w - 80., 0.), "Pourquoi ça rame ?", "");
+    ui.icon_btn(r(c.x - 4., c.y, 32., 32.), ic::CARET_LEFT, "Retour aux ressources", Act::LagBack);
+    let Some((l, played)) = &a.lag.res else {
+        ui.empty(r(c.x, y, c.w, 130.), ic::GAUGE, "Je regarde…", "Processeur, mémoire, disque et connexion");
+        return y + 130. + P;
+    };
+    if l.is_empty() {
+        ui.empty(r(c.x, y, c.w, 130.), ic::SHIELD_CHECK, if *played { "Rien d'anormal pendant ta partie" } else { "Rien d'anormal en ce moment" }, "Si un seul jeu rame, c'est sans doute son serveur");
+        y += 130. + S2;
+    } else {
+        ui.text(if *played { "Pendant ta partie" } else { "En ce moment" }, r(c.x + 2., y, c.w, 20.), Font::Strong, 13., t.muted);
+        y += 26.;
+        for x in l {
+            let b = r(c.x, y, c.w, 62.);
+            ui.card(b);
+            let icon = match x.kind { K::Memory => ic::MEMORY, K::App => ic::APP_WINDOW, K::Cpu | K::Slowed => ic::CPU, K::Heat => ic::THERMOMETER, K::Disk => ic::HARD_DRIVE, K::Video | K::Card => ic::GRAPHICS_CARD, K::Wifi => ic::WIFI_LOW, K::Line => ic::GLOBE };
+            ui.c.icon(icon, b.x + 26., b.cy(), 22., t.accent_ink);
+            // une mesure prise pendant le jeu date : l'app est peut-être déjà fermée
+            let end = x.app.as_ref().filter(|p| !p.sys && !played);
+            let w = b.w - 60. - if end.is_some() { 82. } else { 0. };
+            ui.text(&x.title, r(b.x + 50., b.y + 11., w, 20.), Font::Strong, 13.5, t.ink);
+            ui.text(&x.help, r(b.x + 50., b.y + 32., w, 18.), Font::Text, 12.5, t.muted);
+            if let Some(p) = end { ui.button(r(b.right() - 84., b.cy() - 16., 74., 32.), "Fermer", None, Kind::Soft, Act::Kill(p.pid)); }
+            y = b.bottom() + S2;
+        }
+    }
+    ui.button(r(c.x, y, c.w, 38.), "Mesurer maintenant", Some(ic::ARROW_CLOCKWISE), Kind::Ghost, Act::LagAgain);
+    y + 38. + P
+}
 pub fn monitor(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let s = &a.stats;
+    if a.lag.open { return lag(ui, a, c); }
     let mut y = ui.head(c, "Ressources", "");
+    ui.button(r(c.right() - 148., c.y, 148., 34.), "Pourquoi ça rame ?", None, Kind::Soft, Act::Lag);
     // ce que la barre d'où vient ce panneau montre en permanence
     let shown = a.cfg.gauges_at(a.pop_at);
     let l = a.gauge_list();
@@ -353,17 +388,27 @@ pub fn bluetooth(ui: &mut Ui, a: &App, c: R) -> f32 {
     ui.button(r(c.right() - 150., c.y, 150., 34.), "Ajouter un appareil", None, Kind::Ghost, Act::OpenUrl("ms-settings:bluetooth".into()));
     match &a.bts {
         None => { ui.text("Lecture…", r(c.x + 2., y, c.w, 40.), Font::Text, 13.5, t.muted); y += 44.; }
-        Some(l) if l.is_empty() => { ui.empty(r(c.x, y, c.w, 130.), ic::BLUETOOTH, "Aucun casque ni enceinte", "Ceux que tu appaires dans Windows s'affichent ici"); y += 130. + S2; }
+        Some(l) if l.is_empty() && a.cells.is_empty() => { ui.empty(r(c.x, y, c.w, 130.), ic::BLUETOOTH, "Aucun casque ni enceinte", "Ceux que tu appaires dans Windows s'affichent ici"); y += 130. + S2; }
         Some(l) => {
-            let b = r(c.x, y, c.w, l.len().min(6) as f32 * 52.);
+            // manettes et souris : rien à relier d'ici, mais leur batterie se lit
+            let same = |d: &crate::sys::bt::Device, x: &crate::sys::power::Cell| !x.id.is_empty() && d.id.eq_ignore_ascii_case(&x.id);
+            let more: Vec<_> = a.cells.iter().filter(|x| !l.iter().any(|d| same(d, x))).take(3).collect();
+            let b = r(c.x, y, c.w, (l.len().min(6) + more.len()) as f32 * 52.);
             ui.card(b);
+            let row = |ui: &mut Ui, i: usize| { let k = r(b.x, b.y + i as f32 * 52., b.w, 52.); if i > 0 { ui.filet(k.x + 48., k.y, k.w - 48. - S4); } k };
+            for (i, x) in more.iter().enumerate() {
+                let k = row(ui, i);
+                ui.c.icon(if x.pad { ic::GAME_CONTROLLER } else { ic::BLUETOOTH }, k.x + 26., k.cy(), 21., t.accent_ink);
+                ui.text(&x.name, r(k.x + 48., k.y, k.w - 170., k.h), Font::Strong, 14., t.ink);
+                ui.c.text(&x.said(), r(k.right() - 116., k.y, 104., k.h), Font::Strong, 13., if x.low() { t.danger } else { t.muted }, Al::R);
+            }
             for (i, d) in l.iter().take(6).enumerate() {
-                let k = r(b.x, b.y + i as f32 * 52., b.w, 52.);
-                if i > 0 { ui.filet(k.x + 48., k.y, k.w - 48. - S4); }
+                let k = row(ui, i + more.len());
                 let busy = a.bt_busy.as_ref() == Some(&d.id);
+                let cell = a.cells.iter().find(|x| same(d, x)).filter(|_| d.on);
                 ui.c.icon(ic::HEADPHONES, k.x + 26., k.cy(), 21., if d.on { t.accent_ink } else { t.muted });
                 ui.text(&d.name, r(k.x + 48., k.y + 8., k.w - 160., 20.), Font::Strong, 14., t.ink);
-                ui.text(if busy { "Un instant…" } else if d.on { "Relié" } else { "Pas relié" }, r(k.x + 48., k.y + 28., k.w - 160., 16.), Font::Text, 12., t.muted);
+                ui.text(&if busy { "Un instant…".into() } else if let Some(x) = cell { format!("Relié · batterie {}", x.said()) } else if d.on { "Relié".into() } else { "Pas relié".to_string() }, r(k.x + 48., k.y + 28., k.w - 160., 16.), Font::Text, 12., if cell.is_some_and(|x| x.low()) { t.danger } else { t.muted });
                 ui.button(r(k.right() - 98., k.y + 9., 88., 34.), if d.on { "Couper" } else { "Relier" }, None, if d.on { Kind::Soft } else { Kind::Main }, if busy { Act::None } else { Act::Bt(d.id.clone(), !d.on) });
             }
             y = b.bottom() + S2;

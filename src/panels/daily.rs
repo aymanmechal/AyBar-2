@@ -177,6 +177,21 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
         }
         y += 134. + S4;
     }
+    // jours comptés, le plus proche d'abord
+    if !writing {
+        let mut l: Vec<_> = a.cfg.counts.values().filter(|x| x.1.num() >= a.now.day.num()).collect();
+        l.sort_by_key(|x| x.1);
+        for (s, d) in l.iter().take(2) {
+            let b = r(c.x, y - S2, c.w, 30.);
+            ui.row_bg(key(s, 8), b, false);
+            ui.c.icon(ic::HOURGLASS, b.x + 12., b.cy(), 16., t.accent_ink);
+            ui.text(s, r(b.x + 28., b.y, b.w - 140., b.h), Font::Strong, 13., t.ink);
+            let n = d.num() - a.now.day.num();
+            ui.c.text(&match n { 0 => "aujourd'hui".into(), 1 => "demain".into(), _ => format!("dans {n} jours") }, r(b.right() - 114., b.y, 108., b.h), Font::Text, 12.5, t.muted, Al::R);
+            ui.hit(b, Act::Day(*d));
+            y += 30.;
+        }
+    }
     let m = a.month;
     ui.text(&cap(&format!("{} {}", MONTHS[m.m.max(1) as usize - 1], m.y)), r(c.x + 2., y, 150., 32.), Font::Title, 18., t.ink);
     ui.icon_btn(r(c.right() - 32., y, 32., 32.), ic::CARET_RIGHT, "Mois suivant", Act::Month(1));
@@ -270,6 +285,9 @@ pub fn agenda(ui: &mut Ui, a: &App, c: R) -> f32 {
         }
         ui.text("Le montrer sur la barre avant l'heure", r(c.x + 4., y, c.w - 60., 32.), Font::Text, 13., t.ink);
         ui.toggle(c.right() - 4., y + 16., !quiet, "planq", Act::PlanQuiet);
+        y += 32. + 4.;
+        ui.text("Compter les jours dans la barre", r(c.x + 4., y, c.w - 60., 32.), Font::Text, 13., t.ink);
+        ui.toggle(c.right() - 4., y + 16., a.plan_count, "planc", Act::PlanCount);
         y += 32.;
     }
     if !a.cal.error.is_empty() { ui.text(&a.cal.error, r(c.x + 4., y + 5., c.w - 8., 18.), Font::Text, 12., t.danger); y += 22.; }

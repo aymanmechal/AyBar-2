@@ -92,6 +92,17 @@ Au premier lancement sans AyBar 1, et par Réglages → Tuiles → « Refaire ma
 
 Un fichier lâché sur la barre, ailleurs que sur une app, y reste (`shelf`). La tuile n'existe que s'il y a quelque chose. En sortir donne une copie ou un lien, jamais l'original. Une image tirée d'une page web n'est pas un fichier : elle n'est pas prise.
 
+- **Téléchargements** (`src/sys/got.rs`) : Windows prévient quand le dossier change. Un fichier fini montre la tuile trois minutes et reste une heure dans le panneau, en mémoire seulement. Se coupe dans le panneau.
+- **Papiers** (`src/sys/paper.rs`) : photos et PDF en un seul PDF, dans l'ordre de l'étagère (clic droit : monter), ou allégés. Seules les images d'un PDF sont recompressées, le texte reste du texte. Fait dans un processus à part (`--papiers`) : un PDF abîmé ne ferme pas la barre. Le résultat va à côté de l'original, qui n'est jamais touché, et prend sa place sur l'étagère. Un PDF qui ne se rouvre pas n'est pas gardé ; moins de 10 % gagnés, la copie est jetée.
+
+## Pourquoi ça rame ?
+
+Dans Ressources. `src/core/lag.rs` (les causes), `src/sys/lag.rs` (trois secondes de mesure). Revenir au bureau change tout ce qu'on mesure : pendant un jeu, une mesure par minute est gardée, et c'est elle qui répond si la partie a moins de dix minutes. Une cause doit revenir dans un tiers des mesures. La box répond mal : c'est chez soi ; elle répond bien : c'est derrière. Une cause trouvée pendant la partie est dite dans le résumé d'après.
+
+## Batteries
+
+`src/sys/power.rs`, toutes les cinq minutes, montrées dans Bluetooth. Appareils Bluetooth : le pourcentage que Windows connaît. Manette Xbox avec son adaptateur : quatre paliers. Manette PlayStation : seulement si Windows donne sa batterie, souvent non. Faible en plein jeu : un son bref, l'annonce attend le retour de la barre.
+
 ## Espaces
 
 Un raccourci avec des apps (`wins`) et une ambiance (`mood`) au lieu d'étapes. Code : `src/control/space.rs`, `src/panels/space.rs`.
@@ -117,6 +128,8 @@ Une fois par jour, entre 5 h et 14 h, quand quelqu'un est devant le PC : rendez-
 
 `src/core/transit.rs`, `src/sys/transit.rs`, `src/control/transit.rs`, `src/panels/transit.rs`. Horaires de Transitous (`api.transitous.org`), sans compte ni clé : une grande partie de l'Europe, le direct quand le réseau le publie. Service bénévole : s'annoncer dans `User-Agent`, laisser le lien vers ses sources, demander peu (une fois par minute ; toutes les 4 min si le prochain est loin ; 10 min en jeu ou personne devant le PC). Quatre lignes au plus, chacune dans un sens ; la première est celle de la barre. Temps à pied : la barre dit quand partir, et passe au suivant quand un train est manqué. Un arrêt dit où habite la personne : panneau perso, caché pendant un direct, jamais dans une barre partagée.
 
+Trajet habituel (l'horloge d'une ligne) : heure de départ et jours. Dans les trois quarts d'heure d'avant, le train visé est surveillé, même sans la tuile ; AyBar ne parle que s'il est supprimé ou en retard de cinq minutes ou plus.
+
 ## Sans Internet
 
 Windows dit « connecté sans Internet » : AyBar vérifie lui-même (`check` dans `src/sys/net.rs`), puis dit où ça coince. Le site répond : Windows se trompe, rien n'est affiché. `1.1.1.1` répond : le DNS. La box répond : l'opérateur. Rien ne répond : la box ou le Wi-Fi. Wi-Fi public : bouton vers sa page de connexion. Retour annoncé après une coupure de 20 s ou plus.
@@ -139,7 +152,11 @@ Un jeu reconnu en plein écran s'ajoute à `games`. `rules_on` met ses réglages
 
 ## Météo
 
-`src/core/weather.rs`, `src/sys/weather.rs`, `src/panels/weather.rs`. Open-Meteo, relue toutes les 20 min. Dans l'agenda, un aperçu de six heures ; un clic ouvre le détail : quand la pluie arrive ou s'arrête, 24 heures, vent, pluie, UV, soleil et sept jours. Un clic sur un jour montre ses heures. Une colonne couvre trois heures et montre le pire des trois.
+`src/core/weather.rs`, `src/sys/weather.rs`, `src/panels/weather.rs`. Open-Meteo, relue toutes les 20 min. Dans l'agenda, un aperçu de six heures ; un clic ouvre le détail : quand la pluie arrive ou s'arrête, 24 heures, vent, pluie, UV, soleil et sept jours. Un clic sur un jour montre ses heures. Une colonne couvre trois heures et montre le pire des trois. « Me prévenir quand la pluie arrive » : prévision par quart d'heure, dans l'heure, une fois toutes les trois heures au plus.
+
+## Jours à compter
+
+Option d'un événement de l'agenda (`counts`). Le plus proche se montre dans l'horloge, « J-12 ». Un événement déplacé garde son compte ; passé, il s'efface.
 
 ## Panneaux épinglés
 

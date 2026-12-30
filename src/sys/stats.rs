@@ -22,8 +22,17 @@ impl Meter {
         self.cpu = (idle, all);
         if first || da == 0 { 0. } else { 1. - di as f32 / da as f32 }
     }
-    /// Programmes groupés par nom, du plus gourmand en mémoire au moins gourmand. Seulement quand le panneau est ouvert.
+    /// Les plus gourmands en mémoire. Seulement quand le panneau est ouvert.
     pub fn procs(&mut self) -> Vec<Proc> {
+        let win = std::env::var("WINDIR").unwrap_or_default().to_lowercase();
+        let mut l: Vec<Proc> = self.every().into_iter().filter(|p| !p.path.is_empty() && !p.path.to_lowercase().starts_with(&win)).collect(); // les programmes de Windows ne se ferment pas d'ici
+        l.sort_by(|a, b| b.ram.total_cmp(&a.ram));
+        l.truncate(6);
+        for p in &mut l { p.name = nice(&p.path); }
+        l
+    }
+    /// Tous les programmes, groupés par fichier ; processeur depuis le dernier appel.
+    pub fn every(&mut self) -> Vec<Proc> {
         let mut m: HashMap<String, Proc> = HashMap::new();
         let mut seen = HashMap::new();
         let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f32;
@@ -43,7 +52,7 @@ impl Meter {
                     seen.insert(e.th32ProcessID, used);
                     let cpu = if dt > 0. { used.saturating_sub(was) as f32 / 1e7 / dt / n } else { 0. };
                     let exe = text(&e.szExeFile);
-                    let x = m.entry(exe.clone()).or_insert_with(|| Proc { pid: e.th32ProcessID, path: super::windows::exe_of(e.th32ProcessID), ..Default::default() });
+                    let x = m.entry(exe.clone()).or_insert_with(|| Proc { name: exe, pid: e.th32ProcessID, path: super::windows::exe_of(e.th32ProcessID), ..Default::default() });
                     x.ram += c.PrivateUsage as f64;
                     x.cpu += cpu;
                     let _ = CloseHandle(p);
@@ -54,12 +63,7 @@ impl Meter {
         }
         self.procs = seen;
         self.at = Some(Instant::now());
-        let win = std::env::var("WINDIR").unwrap_or_default().to_lowercase();
-        let mut l: Vec<Proc> = m.into_values().filter(|p| !p.path.is_empty() && !p.path.to_lowercase().starts_with(&win)).collect(); // les programmes de Windows ne se ferment pas d'ici
-        l.sort_by(|a, b| b.ram.total_cmp(&a.ram));
-        l.truncate(6);
-        for p in &mut l { p.name = nice(&p.path); }
-        l
+        m.into_values().collect()
     }
 }
 /// Noms de tous les programmes lancés.

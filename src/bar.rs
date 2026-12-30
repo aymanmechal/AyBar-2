@@ -9,6 +9,8 @@ use crate::ui::{icons as ic, *};
 pub const GAP: f32 = 8.;
 pub const HEAD: f32 = 40.;
 const PAD: f32 = 6.;
+/// Place du compte à rebours, à gauche de la météo.
+const COUNT: f32 = 66.;
 
 pub fn height(size: &str) -> f32 { match size { "s" => 46., "l" => 62., _ => 54. } }
 pub fn window_h(size: &str) -> f32 { height(size) + GAP + HEAD }
@@ -53,7 +55,7 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], at: (i32, i32), w: f32, full
     let group = |t: &str| sides.iter().position(|b| b.iter().any(|x| x == t)).unwrap_or_else(|| crate::core::config::block_of(t));
     let mut names: Vec<&str> = tiles.iter().map(String::as_str).collect();
     if let Some((_, "now")) = b.host { names.push("now"); }
-    if !a.cfg.shelf.is_empty() { names.push("shelf"); }
+    if !a.cfg.shelf.is_empty() || a.arrived().is_some() { names.push("shelf"); }
     if a.cfg.evening.on { names.push("evening"); }
     let tiles = loop {
         let tiles: Vec<(&str, f32)> = names.iter().map(|t| (*t, b.width(t))).filter(|t| t.1 > 0.).collect();
@@ -156,7 +158,7 @@ impl Bar<'_, '_> {
             "lueur" => it,
             "foot" => if a.foot.iter().any(|f| f.main(a.unix).is_some()) { it + 78. } else { it },
             "system" => it + if a.battery.is_some() { 46. } else { 0. },
-            "clock" => (if a.weather.is_some() { 132. } else { 92. }) + if a.cfg.seconds { 14. } else { 0. },
+            "clock" => (if a.countdown().is_some() && self.tight < 2 { COUNT } else { 0. }) + (if a.weather.is_some() { 132. } else { 92. }) + if a.cfg.seconds { 14. } else { 0. },
             "desktop" => 10.,
             _ => 0.,
         }
@@ -254,10 +256,14 @@ impl Bar<'_, '_> {
             // là seulement quand un fichier y est posé
             "shelf" => {
                 let n = a.cfg.shelf.len();
-                let p = self.base(id, b, Act::Open(Panel::Shelf), &format!("Étagère : {n} fichier{}", if n > 1 { "s" } else { "" }), false);
-                self.ui.c.icon(ic::PAPERCLIP, b.cx(), b.cy(), 21. * p, t.ink);
-                self.ui.c.circle(b.cx() + 10., b.cy() - 9., 7.5, t.accent);
-                self.ui.c.text(&n.to_string(), r(b.cx() + 2., b.cy() - 17., 16., 16.), Font::Strong, 10., t.on_accent, Al::M);
+                let new = a.arrived();
+                let tip = match new { Some(f) => format!("Téléchargé : {}", f.rsplit('\\').next().unwrap_or(f)), None => format!("Étagère : {n} fichier{}", if n > 1 { "s" } else { "" }) };
+                let p = self.base(id, b, Act::Open(Panel::Shelf), &tip, false);
+                self.ui.c.icon(if new.is_some() { ic::DOWNLOAD_SIMPLE } else { ic::PAPERCLIP }, b.cx(), b.cy(), 21. * p, if new.is_some() { t.accent_ink } else { t.ink });
+                if n > 0 {
+                    self.ui.c.circle(b.cx() + 10., b.cy() - 9., 7.5, t.accent);
+                    self.ui.c.text(&n.to_string(), r(b.cx() + 2., b.cy() - 17., 16., 16.), Font::Strong, 10., t.on_accent, Al::M);
+                }
             }
             "notes" => {
                 // coloriée quand quelque chose y est écrit
@@ -434,6 +440,12 @@ impl Bar<'_, '_> {
                 let tip = format!("{}{}", cap(&n.day.long()), wx.map(|w| format!(" · {:.0}°, {}", w.temp, wx_label(w.code).to_lowercase())).unwrap_or_default());
                 self.base(id, b, Act::Open(Panel::Agenda), &tip, true);
                 let mut x = b.x + 12.;
+                if let Some((s, n)) = a.countdown().filter(|_| self.tight < 2) {
+                    self.ui.c.text(&if n == 0 { "Jour J".into() } else { format!("J-{n}") }, r(x - 2., b.cy() - 18., COUNT - 10., 20.), Font::Strong, 13.5, t.accent_ink, Al::M);
+                    // en direct, le nom de l'événement ne regarde personne
+                    self.ui.c.text(if a.discreet() { "à venir" } else { s }, r(x - 2., b.cy() + 1., COUNT - 10., 16.), Font::Text, 11., t.muted, Al::M);
+                    x += COUNT;
+                }
                 if let Some(w) = wx {
                     self.ui.c.tinted(wx_icon(w.code, w.day), x + 8., b.cy() - 7., 19., &wx_tint(w.code, w.day), t.ink.a(0.8));
                     self.ui.c.text(&format!("{:.0}°", w.temp), r(x - 8., b.cy() + 2., 34., 15.), Font::Strong, 11.5, t.muted, Al::M);
@@ -592,7 +604,7 @@ impl Bar<'_, '_> {
         let mut s = match k {
             Banner::Ring => Strip { icon: ic::BELL, title: a.ring.clone().unwrap_or_default(), sub: if a.sure { "Tu es bien levé ?" } else { "Ça sonne" }.into(), warn: true, act: Act::Open(Panel::Timer), btns: vec![(ic::STOP, Act::RingStop, if a.sure { "Je suis levé" } else { "Arrêter" })], ..Default::default() },
             Banner::Undo => Strip { icon: ic::TRASH, title: a.undo.as_ref().map_or("", |u| u.what).into(), sub: "Clique pour annuler".into(), act: Act::Restore, btns: vec![(ic::ARROW_U_UP_LEFT, Act::Restore, "Annuler")], ..Default::default() },
-            Banner::Notice => { let (title, sub, _) = a.notice.clone().unwrap_or_default(); Strip { icon: ic::SPARKLE, title, sub, act: Act::NoticeOff, ..Default::default() } }
+            Banner::Notice => { let (title, sub, _) = a.notice.clone().unwrap_or_default(); let (icon, act) = a.notice_to.as_ref().filter(|x| x.0 == title).map_or((ic::SPARKLE, Act::NoticeOff), |x| (x.1, Act::NoticeGo)); Strip { icon, title, sub, act, ..Default::default() } }
             Banner::Glow => Strip { icon: ic::LIGHTBULB, title: format!("Tes LED {}", a.glow.map_or("", |g| g.0)), sub: "Choisis leur couleur ici".into(), act: Act::Open(Panel::Lueur), btns: vec![(ic::X, Act::GlowNo, "Non merci")], ..Default::default() },
             Banner::Next => { let (n, m) = a.soon().unwrap_or_default(); Strip { icon: ic::CALENDAR_CHECK, title: n.into(), sub: if m <= 0 { "C'est maintenant".into() } else { format!("Dans {m} min") }, act: Act::Open(Panel::Agenda), ..Default::default() } }
         };

@@ -67,7 +67,11 @@ pub enum Act {
     SortOn(usize), SortOpen(Option<usize>), SortName(usize), SortTick(usize), SortTickAll(Option<usize>), SortPick(bool), SortTo(Option<std::path::PathBuf>), SortNew, SortGo,
     BigShow(usize), BigAsk(usize), BigBin(usize), /// Lire un texte à l'écran.
     ReadText, ShareBar, /// Étagère : ouvrir, retirer, tout prendre, vider.
-    ShelfItem(usize), ShelfDel(usize), ShelfAll, ShelfClear, /// Espace de travail : créer avec les fenêtres ouvertes, les reprendre, en retirer une.
+    ShelfItem(usize), ShelfDel(usize), ShelfAll, ShelfClear, /// Monter d'un cran ; téléchargement : ouvrir, garder ; papiers : un seul PDF (vrai) ou alléger.
+    ShelfUp(usize), GotItem(usize), GotKeep(usize), Paper(bool),
+    /// « Pourquoi ça rame ? » : ouvrir, mesurer à nouveau, revenir. Annonce qui mène quelque part.
+    Lag, LagAgain, LagBack, NoticeGo, /// Trajet habituel : déplier, heure de départ, jour, retirer.
+    TripOpen(usize), TripTime(usize, i32), TripDay(usize, u8), TripOff(usize), /// Espace de travail : créer avec les fenêtres ouvertes, les reprendre, en retirer une.
     /// Transports : arrêt trouvé, ligne suivie ou non, retour, retirer, temps à pied, mettre en premier. Réseau : relancer le Wi-Fi.
     TransitStop(usize), TransitPick(usize), TransitBack, TransitDel(usize), TransitWalk(usize), TransitUp(usize), WifiAgain,
     SpaceNew, /// Créer à partir d'un modèle.
@@ -116,7 +120,7 @@ pub enum Act {
     /// Installer Lueur ; ne plus le proposer ; passer au panneau complet.
     GlowGet, GlowNo, GlowFull,
     /// Événement qu'on écrit : répétition, rappel, en retrait.
-    PlanRule(usize), PlanRemind(usize), PlanQuiet, /// Lecteur à suivre ; sa fenêtre devant.
+    PlanRule(usize), PlanRemind(usize), PlanQuiet, PlanCount, /// Lecteur à suivre ; sa fenêtre devant.
     MediaFrom(String), MediaShow, /// Aube du réveil modifié : durée, couleurs.
     DawnTime(usize), DawnColor(usize),
     CalLogin, CalLogout, CalToggle(String), CalDelete(String), CalSkip(String, Day), CalEdit(Option<Box<Event>>), FeedDel(String),
@@ -177,6 +181,9 @@ pub struct Stats { pub cpu: f32, pub ram: f32, pub ram_used: f64, pub ram_total:
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Proc { pub pid: u32, pub name: String, pub path: String, pub ram: f64, pub cpu: f32 }
 pub use crate::core::weather::Weather;
+/// `res` : causes, et si elles viennent de la partie en cours ou tout juste finie. `played` : mesures prises pendant le jeu.
+#[derive(Default)]
+pub struct Lag { pub open: bool, pub busy: bool, pub res: Option<(Vec<crate::core::lag::Cause>, bool)>, pub played: Vec<crate::core::lag::Sample> }
 #[derive(Clone, Default, Debug, PartialEq)]
 pub struct Account { pub dir: PathBuf, pub name: String, pub plan: String, pub limits: Vec<Limit>, pub error: String }
 /// Limite d'IA : libellé, part utilisée (0 à 1), secondes avant la remise à zéro et durée totale de la période.
@@ -248,7 +255,11 @@ pub struct App {
     pub stats: Stats,
     pub media: Option<Media>, pub art: Option<Rc<Img>>, /// Couleur de la pochette.
     pub tint: Option<C>,
-    pub weather: Option<Weather>,
+    pub weather: Option<Weather>, pub lag: Lag, /// Batterie des manettes et appareils Bluetooth.
+    pub cells: Vec<crate::sys::power::Cell>, /// Téléchargés depuis peu : fichier et moment.
+    pub got: Vec<(String, f32)>, pub paper: bool, /// Trajet déplié dans Transports.
+    pub trip: Option<usize>, /// Où mène l'annonce qui porte ce titre, et son icône.
+    pub notice_to: Option<(String, char, Act)>,
     pub accounts: Vec<Account>,
     pub clips: Option<Vec<Clip>>,
     pub todos: Vec<Todo>,
@@ -269,7 +280,8 @@ pub struct App {
     pub sure: bool,
     /// Événement en cours de modification.
     pub cal_edit: Option<Box<Event>>, /// Répétition, rappel et « en retrait » de l'événement qu'on écrit.
-    pub plan_opt: (usize, i32, bool), pub alarms: Vec<crate::core::alarm::Alarm>, pub recents: Vec<crate::sys::recent::Recent>, pub tab: usize, /// Accueil : page « Prise en main ».
+    pub plan_opt: (usize, i32, bool), /// Compter les jours jusqu'à lui.
+    pub plan_count: bool, pub alarms: Vec<crate::core::alarm::Alarm>, pub recents: Vec<crate::sys::recent::Recent>, pub tab: usize, /// Accueil : page « Prise en main ».
     pub news: Option<usize>, pub old_news: bool,
     pub tour: bool, /// Écran choisi dans Réglages → Tuiles.
     pub tile_screen: usize,
@@ -341,7 +353,7 @@ impl App {
             cfg, dark_win: false, wall: None, now: Default::default(), slots: vec![], wins: vec![], active: 0, flash: vec![], icons: Default::default(), want: Default::default(), hop: Default::default(),
             audio: Default::default(), vol_until: -1., speed: None, speed_bad: false, speed_got: [0.; 3], speeds: vec![], undo: None, notice: None, still: None, net: Default::default(), battery: None, stats: Default::default(), media: None, art: None, tint: None, weather: None, accounts: vec![], clips: None,
             todos: vec![], timer: Default::default(), ring: None, index: vec![], search: Default::default(), found: vec![], sel: 0, no_everything: false, indexing: false, todo: Default::default(), city: Default::default(), rename: Default::default(),
-            relaying: false, preview: false, tile_drag: None, channel_drag: None, place_sel: None, script: None, pop_at: (0, 0), media_vol: (0., -1.), media_cut: false, dc_vol: (0., -1.), voice_turn: (0, -1.), glow: None, glow_busy: false, glow_rival: None, glow_new: false, plan_opt: (0, 10, false), drag_on: None, todo_pick: None, todo_edit: None, awake_until: 0, clock_tab: 0, laps: vec![], form: Form { min: 480, repeat: crate::core::alarm::Repeat::Once, edit: None }, unread: HashMap::new(), held: None, senders: vec![], transit: Default::default(), stop: Default::default(), fault: None, cut: 0, lift: None, editing: false, every_busy: false, light: None, cut_now: vec![], tidy: None, tidy_busy: false, tidy_bin: false, tidy_said: String::new(), sort: None, sort_open: None, sort_edit: None, sort_name: Edit::default(), sort_sel: Default::default(), sort_pick: false, big: None, big_ask: None, big_out: 0., focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, arranging: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", ids: crate::core::ids::ids(), own_app: false, dc_open: String::new(), twitch: Default::default(), obs: Default::default(), obs_busy: false, game_open: None, bug: Default::default(), idea: Edit::lines(), sky: 0, channel: Default::default(), serie: Default::default(), series: None, episodes: Default::default(), serie_open: None, trending: vec![], serie_busy: false, week: 0, copied: false, streaming: false, voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, space_tab: 0, space_found: vec![], unix: 0,
+            relaying: false, preview: false, tile_drag: None, channel_drag: None, place_sel: None, script: None, pop_at: (0, 0), media_vol: (0., -1.), media_cut: false, dc_vol: (0., -1.), voice_turn: (0, -1.), glow: None, glow_busy: false, glow_rival: None, glow_new: false, plan_opt: (0, 10, false), plan_count: false, lag: Default::default(), cells: vec![], got: vec![], paper: false, trip: None, notice_to: None, drag_on: None, todo_pick: None, todo_edit: None, awake_until: 0, clock_tab: 0, laps: vec![], form: Form { min: 480, repeat: crate::core::alarm::Repeat::Once, edit: None }, unread: HashMap::new(), held: None, senders: vec![], transit: Default::default(), stop: Default::default(), fault: None, cut: 0, lift: None, editing: false, every_busy: false, light: None, cut_now: vec![], tidy: None, tidy_busy: false, tidy_bin: false, tidy_said: String::new(), sort: None, sort_open: None, sort_edit: None, sort_name: Edit::default(), sort_sel: Default::default(), sort_pick: false, big: None, big_ask: None, big_out: 0., focus: None, month: Default::default(), day: Default::default(), chat: vec![], chat_busy: false, chat_id: String::new(), chat_with: PathBuf::new(), chat_text: Default::default(), chat_error: String::new(), ai_login: None, score: vec![], saved: None, installed: false, update: String::new(), ready: None, bts: None, bt_busy: None, sure: false, cal_edit: None, alarms: vec![], recents: vec![], tab: 0, tour: false, news: None, old_news: false, arranging: false, tile_screen: 0, clock: 0., hue: None, drag: None, recent: vec![], v1: false, tray: vec![], badges: Default::default(), awake: false, lueur: Default::default(), foot: vec![], crests: Default::default(), team: Default::default(), teams: None, cal: Default::default(), cal_busy: false, plan: Default::default(), user: Default::default(), pass: Default::default(), feed: Default::default(), screens: vec![], pods: None, lang: Default::default(), usage: Default::default(), use_day: Default::default(), notes: vec![], note: None, note_text: Edit::lines(), postit: Edit::lines(), when: Default::default(), note_title: Default::default(), note_error: String::new(), paint: None, paint_img: None, pen: Pen { tool: Tool::Brush, color: 0x141414, size: 1 }, note_dirty: false, note_busy: false, note_info: "", ids: crate::core::ids::ids(), own_app: false, dc_open: String::new(), twitch: Default::default(), obs: Default::default(), obs_busy: false, game_open: None, bug: Default::default(), idea: Edit::lines(), sky: 0, channel: Default::default(), serie: Default::default(), series: None, episodes: Default::default(), serie_open: None, trending: vec![], serie_busy: false, week: 0, copied: false, streaming: false, voice: Default::default(), client: Default::default(), client_secret: Default::default(), deck_name: Default::default(), deck_value: Default::default(), step: 0, deck_error: None, space_tab: 0, space_found: vec![], unix: 0,
         }
     }
     pub fn dark(&self) -> bool { match self.cfg.mode.as_str() { "clair" => false, "sombre" => true, _ => self.dark_win } }
@@ -438,6 +450,10 @@ impl App {
     pub fn soon(&self) -> Option<(&str, i64)> {
         self.cal.events.iter().filter(|e| e.day == self.now.day && !self.cfg.event(e.key()).1).filter_map(|e| Some((e.title.as_str(), e.min? as i64 - self.now.min as i64))).filter(|x| (-5..=30).contains(&x.1)).min_by_key(|x| x.1)
     }
+    /// Prochain jour compté : titre, et jours restants.
+    pub fn countdown(&self) -> Option<(&str, i64)> { self.cfg.counts.values().map(|(t, d)| (t.as_str(), d.num() - self.now.day.num())).filter(|x| x.1 >= 0).min_by_key(|x| x.1) }
+    /// Un téléchargement vient d'arriver : la tuile se montre trois minutes.
+    pub fn arrived(&self) -> Option<&str> { self.got.iter().rev().find(|g| self.clock - g.1 < 180.).map(|g| g.0.as_str()) }
     /// Tuile qui montre le message : la sonnerie sur le minuteur, le reste sur les tâches. Aucune des trois : une tuile de passage.
     pub fn host(&self, tiles: &[String]) -> Option<(Banner, &'static str)> {
         // la souris va cliquer : une annonce qui arrive attend, sinon le bouton visé glisse à côté

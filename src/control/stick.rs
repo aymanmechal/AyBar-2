@@ -7,7 +7,7 @@ fn has(r: &RECT, (x, y): (i32, i32)) -> bool { x >= r.left && x < r.right && y >
 fn mouse() -> (i32, i32) { let mut p = POINT::default(); unsafe { let _ = GetCursorPos(&mut p); } (p.x, p.y) }
 /// Ce qu'un clic molette ouvre sans fermer le panneau.
 fn opens(a: &Act, found: &[Found]) -> bool {
-    match a { Act::Run(_) | Act::RunArgs(..) | Act::OpenUrl(_) | Act::ShelfItem(_) => true, Act::Result(i) => matches!(found.get(*i), Some(Found::App { .. } | Found::File { .. })), _ => false }
+    match a { Act::Run(_) | Act::RunArgs(..) | Act::OpenUrl(_) | Act::ShelfItem(_) | Act::GotItem(_) => true, Act::Result(i) => matches!(found.get(*i), Some(Found::App { .. } | Found::File { .. })), _ => false }
 }
 impl Core {
     /// Clic molette dans un panneau : ouvre, et le panneau reste pour en ouvrir d'autres. Il se ferme quand la souris le quitte.

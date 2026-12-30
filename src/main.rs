@@ -18,6 +18,7 @@ fn main() {
         if let (Some(p), Some(s)) = (args.get(i + 1).and_then(|s| s.parse().ok()), args.get(i + 2).and_then(|s| s.parse().ok())) { sys::shell::guard_main(p, s); }
         return;
     }
+    if args.get(1).is_some_and(|a| a == "--papiers") { sys::paper::main(args.get(2).is_some_and(|a| a == "un"), args.into_iter().skip(3).collect()); return; }
     if let Some(i) = args.iter().position(|a| a == "--captures") {
         let dir = args.get(i + 1).cloned().unwrap_or("captures".into());
         if let Err(e) = snapshot::run(std::path::Path::new(&dir), args.iter().any(|a| a == "--vrai")) { eprintln!("{e}"); std::process::exit(1); }

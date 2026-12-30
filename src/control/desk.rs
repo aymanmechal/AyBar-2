@@ -62,6 +62,7 @@ impl Core {
         if now >= self.desk.count_at { self.desk.count_at = now + Duration::from_secs(5); self.count(); }
         if self.desk.counted && self.desk.saved_at.elapsed() > Duration::from_secs(60) { self.save_usage(); }
     }
+    pub(super) fn game_window(&self) -> isize { self.desk.asked }
     /// Un jeu vient de prendre l'écran : le PC passe pour lui en performances élevées, sauf sur batterie.
     pub(super) fn gaming(&mut self, h: isize) {
         if self.desk.asked == h { self.game_on(); self.rules_on(h); }

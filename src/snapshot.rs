@@ -84,7 +84,7 @@ pub fn demo(real: bool) -> App {
         use crate::core::weather::{Hour, Sky};
         let sky = |i: i64, min, max, code, rain, mm| Sky { day: d.add(i), min, max, code, rain, mm, wind: 18. + i as f32 * 4., gust: 34. + i as f32 * 7., uv: 1.2, rise: "08:22".into(), set: "17:02".into() };
         let hours = (15..168).map(|n: u32| { let h = n % 24; Hour { day: d.add(n as i64 / 24), h, temp: 4. + 4. * ((h as f32 - 9.) / 24. * std::f32::consts::TAU).sin() - n as f32 / 60., code: match n { 17..=19 => 61, 40..=50 => 73, _ => [2, 3, 3, 1][n as usize / 2 % 4] }, light: (8..17).contains(&h), rain: match n { 17..=19 => 70, 40..=50 => 55, _ => n * 7 % 23 } } }).collect();
-        a.weather = Some(Weather { temp: 7., feels: 4., code: 2, day: true, hours, days: vec![sky(0, 1., 8., 61, 70, 2.4), sky(1, -1., 5., 73, 55, 4.), sky(2, -4., 3., 3, 15, 0.), sky(3, -2., 6., 1, 0, 0.), sky(4, 2., 9., 2, 5, 0.), sky(5, 4., 11., 80, 80, 12.), sky(6, 3., 8., 3, 20, 0.3)] });
+        a.weather = Some(Weather { temp: 7., feels: 4., code: 2, day: true, near: vec![0., 0., 0.3], first: 8, hours, days: vec![sky(0, 1., 8., 61, 70, 2.4), sky(1, -1., 5., 73, 55, 4.), sky(2, -4., 3., 3, 15, 0.), sky(3, -2., 6., 1, 0, 0.), sky(4, 2., 9., 2, 5, 0.), sky(5, 4., 11., 80, 80, 12.), sky(6, 3., 8., 3, 20, 0.3)] });
     }
     a.cfg.city = Some(City { name: "Lyon".into(), lat: 45.7, lon: 4.8 });
     let lim = |l: &str, u, rs, sp| Limit { label: l.into(), used: u, reset: rs, span: sp, idle: false };
@@ -285,9 +285,15 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.plan.set("Dîner chez Léa 28/12 20h");
         a.cal_edit = a.cal.events.get(1).cloned().map(Box::new);
         a.plan_opt = (2, 60, false);
+        a.plan_count = true;
         s.panel(&format!("{mode}-agenda-modifier"), &mut a, Panel::Agenda, None);
+        a.plan_count = false;
         a.plan.clear();
         (a.cal_edit, a.plan_opt) = (None, (0, 10, false));
+        a.cfg.counts = [("a", "Partiel de droit", 12), ("b", "Vacances", 40)].map(|(k, t, n)| (k.to_string(), (t.to_string(), a.now.day.add(n)))).into();
+        s.panel(&format!("{mode}-agenda-jours"), &mut a, Panel::Agenda, None);
+        s.bar_on(&format!("{mode}-barre-jours"), &mut a, (900., &["start", "sound", "clock"].map(String::from)), false, None);
+        a.cfg.counts.clear();
         s.panel(&format!("{mode}-systeme"), &mut a, Panel::System, None);
         let net = std::mem::replace(&mut a.net, Net { on: true, web: true, name: "Ethernet".into(), down: 2.4e6, ..Default::default() });
         s.panel(&format!("{mode}-systeme-cable"), &mut a, Panel::System, None);
@@ -303,6 +309,9 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.panel(&format!("{mode}-reseau"), &mut a, Panel::Net, None);
         a.bts = Some(vec![crate::sys::bt::Device { id: "a".into(), name: "AirPods Pro".into(), on: true }, crate::sys::bt::Device { id: "b".into(), name: "Enceinte salon".into(), on: false }]);
         s.panel(&format!("{mode}-bluetooth"), &mut a, Panel::Bluetooth, None);
+        a.cells = vec![crate::sys::power::Cell { id: String::new(), name: "Manette Xbox".into(), level: 33, pad: true, steps: true }, crate::sys::power::Cell { id: String::new(), name: "Souris MX".into(), level: 70, pad: false, steps: false }];
+        s.panel(&format!("{mode}-bluetooth-batteries"), &mut a, Panel::Bluetooth, None);
+        a.cells.clear();
         a.chat = vec![(true, "C'est quoi la différence entre un SSD et un disque dur ?".into()), (false, "Un SSD n'a aucune pièce qui bouge : il est bien plus rapide et silencieux. Un disque dur coûte moins cher pour stocker beaucoup.".into())];
         s.panel(&format!("{mode}-chat"), &mut a, Panel::Chat, None);
         s.panel(&format!("{mode}-son"), &mut a, Panel::Sound, None);
@@ -313,6 +322,18 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.screens[0].light = l;
         s.panel(&format!("{mode}-temps"), &mut a, Panel::Time, None);
         s.panel(&format!("{mode}-ressources"), &mut a, Panel::Monitor, None);
+        {
+            use crate::core::lag::{causes, Heavy, Sample};
+            let app = |name: &str, cpu, ram, game| Heavy { name: name.into(), pid: 1, cpu, ram, sys: false, game };
+            let x = Sample { cpu: 0.8, ram: 0.94, lost: 0.25, ping: Some(60.), apps: vec![app("Chrome", 0.31, 4.2e9, false), app("LoL", 0.4, 3e9, true)], ..Default::default() };
+            (a.lag.open, a.lag.res) = (true, None);
+            s.panel(&format!("{mode}-rame-mesure"), &mut a, Panel::Monitor, None);
+            a.lag.res = Some((causes(&[x]), false));
+            s.panel(&format!("{mode}-rame"), &mut a, Panel::Monitor, None);
+            a.lag.res = Some((vec![], true));
+            s.panel(&format!("{mode}-rame-rien"), &mut a, Panel::Monitor, None);
+            a.lag = Default::default();
+        }
         {
             use crate::core::light::{Item, State};
             let x = |n: &str, on, advised, mo: f64| Item { id: n.into(), name: n.into(), path: String::new(), on, advised, ram: mo * 1048576. };
@@ -393,7 +414,7 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.cfg.small = None;
         {
             use crate::core::transit::{Line, Pass, Stop};
-            let l = |short: &str, color: &str, mode: &str, to: &str, walk| Line { stop: "s".into(), place: "Gare de Lyon".into(), mode: mode.into(), route: short.into(), short: short.into(), color: color.into(), dir: "1".into(), to: to.into(), walk };
+            let l = |short: &str, color: &str, mode: &str, to: &str, walk| Line { stop: "s".into(), place: "Gare de Lyon".into(), mode: mode.into(), route: short.into(), short: short.into(), color: color.into(), dir: "1".into(), to: to.into(), walk, leave: None, days: 0 };
             let p = |m: i64, late: i64, to: &str, track: &str, live, off| Pass { at: a.unix + m * 60 + 20, plan: a.unix + (m - late) * 60 + 20, live, to: to.into(), track: track.into(), off };
             let all = vec![l("D", "00643c", "REGIONAL_RAIL", "Corbeil-Essonnes, Melun", 5), l("14", "640082", "SUBWAY", "Aéroport d'Orly", 0), l("4135", "ff1400", "BUS", "Brunoy", 0)];
             let got = [vec![p(3, 0, "Melun", "3", true, false), p(9, 2, "Corbeil-Essonnes", "1", true, false), p(18, 0, "Melun", "3", true, true)], vec![p(0, 0, "Aéroport d'Orly", "", true, false), p(2, 0, "Aéroport d'Orly", "", true, false)], vec![p(12, 0, "Brunoy", "", false, false)]];
@@ -401,6 +422,9 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             s.panel(&format!("{mode}-transports-vide"), &mut a, Panel::Transit, None);
             a.cfg.transit = all.clone();
             s.panel(&format!("{mode}-transports"), &mut a, Panel::Transit, None);
+            (a.trip, a.cfg.transit[0].leave, a.cfg.transit[0].days) = (Some(0), Some(465), 0b11111);
+            s.panel(&format!("{mode}-transports-trajet"), &mut a, Panel::Transit, None);
+            (a.trip, a.cfg.transit) = (None, all.clone());
             let tiles = ["start", "transit", "sound", "clock"].map(String::from);
             s.bar_on(&format!("{mode}-barre-transports"), &mut a, (900., &tiles), false, None);
             a.cfg.small = Some([(String::new(), vec!["transit".to_string()])].into());
@@ -581,6 +605,10 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             s.panel(&format!("{mode}-menage-fini"), &mut a, Panel::Tidy, None);
             a.cfg.shelf = ["C:\\Users\\Moi\\Pictures\\Affiche du tournoi.png", "C:\\Users\\Moi\\Documents\\Devis.pdf"].map(String::from).to_vec();
             s.panel(&format!("{mode}-etagere"), &mut a, Panel::Shelf, None);
+            a.got = vec![("C:\\Users\\Moi\\Downloads\\Convocation.pdf".into(), a.clock)];
+            s.panel(&format!("{mode}-etagere-recu"), &mut a, Panel::Shelf, None);
+            s.bar_on(&format!("{mode}-barre-recu"), &mut a, (900., &["start", "sound", "clock"].map(String::from)), false, None);
+            a.got.clear();
             s.bar_on(&format!("{mode}-barre-etagere"), &mut a, (1920., &["start", "apps", "media", "sound", "tidy", "clock"].map(String::from)), false, None);
             a.cfg.shelf.clear();
             let it = |icon, l: &str| Item { icon, label: l.into(), act: if icon == ' ' { Act::None } else { Act::Close }, danger: false };

@@ -30,7 +30,7 @@ if 'stream-json' in sys.argv:
 else: say({'is_error': False, 'result': '# Au clair'})
 """, encoding='utf8')
 conf = lambda: json.loads((DIR / 'reglages.json').read_text(encoding='utf8'))
-ENV = {**os.environ, 'AYBAR_PARTIE': '3', 'AYBAR_SEUL': '6', 'PATH': str(OUT / 'faux') + ';' + os.environ['PATH'], 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)}
+ENV = {**os.environ, 'AYBAR_PARTIE': '3', 'AYBAR_SEUL': '6', 'PATH': str(OUT / 'faux') + ';' + os.environ['PATH'], 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES), 'AYBAR_RECUS': str(OUT / 'recus')}; RECUS = OUT / 'recus'; RECUS.mkdir(parents=True, exist_ok=True)
 bad = []
 
 def check(name, ok, info=''):
@@ -159,6 +159,7 @@ class Meteo(BaseHTTPRequestHandler):
         now = time.localtime().tm_hour; noon = time.time() + (12 - now) * 3600; day = [time.strftime('%Y-%m-%d', time.localtime(noon + i * 86400)) for i in range(7)]; n = range(168)
         b = json.dumps({'current': {'time': time.strftime('%Y-%m-%dT%H:%M'), 'temperature_2m': 9.4, 'apparent_temperature': 7, 'weather_code': 3, 'is_day': 1},
             'hourly': {'time': [f'{day[i // 24]}T{i % 24:02}:00' for i in n], 'temperature_2m': [8 + i % 24 / 4 for i in n], 'weather_code': [61 if i == now + 3 else 3 for i in n], 'is_day': [int(8 <= i % 24 < 17) for i in n], 'precipitation_probability': [80 if i == now + 3 else 5 for i in n]},
+            'minutely_15': {'time': [time.strftime('%Y-%m-%dT%H:%M', time.localtime(time.time() + 60 + i * 900)) for i in range(12)], 'precipitation': [0, 0, 0.8] + [0.5] * 9},
             'daily': {'time': day, 'temperature_2m_max': [14 - i for i in range(7)], 'temperature_2m_min': [8 - i for i in range(7)], 'weather_code': [61, 3, 1, 0, 73, 95, 2], 'precipitation_probability_max': [80, 5, 0, 0, 60, 90, 10], 'precipitation_sum': [2.4, 0, 0, 0, 3, 12, 0], 'wind_speed_10m_max': [18] * 7, 'wind_gusts_10m_max': [34] * 7, 'uv_index_max': [1.2] * 7, 'sunrise': [f'{x}T08:22' for x in day], 'sunset': [f'{x}T17:02' for x in day]}} if 'forecast' in self.path else {'city': 'Lyon', 'latitude': 45.7, 'longitude': 4.8}).encode()
         self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
 ciel = ThreadingHTTPServer(('127.0.0.1', 0), Meteo); threading.Thread(target=ciel.serve_forever, daemon=True).start(); ENV['AYBAR_METEO'] = f'http://127.0.0.1:{ciel.server_port}'
@@ -248,7 +249,7 @@ go('Open(Agenda)'); go('Focus(Plan)'); text('Yoga chaque jour 23h55'); key(13)
 check('iCloud : série ajoutée', until(lambda: has('SUMMARY:Yoga', 'T235500', 'RRULE:FREQ=DAILY'), 5), ics); time.sleep(1.2)
 click(until(lambda: zone('CalEdit(Some', 'panneau'), 5) or (0, 0)); time.sleep(0.3); shot('58-modifier'); key(17, 65); text('Boxe 23h50'); key(13)
 check('iCloud : série modifiée', until(lambda: has('SUMMARY:Boxe', 'T235000', 'RRULE'), 5), ics); time.sleep(1.2)
-click(until(lambda: zone('CalEdit(Some', 'panneau'), 5) or (0, 0), right=True); shot('59-menu-agenda'); z = zone('CalSkip(', 'panneau'); z and click(z)
+click(until(lambda: zone('CalEdit(Some', 'panneau'), 5) or (0, 0), right=True); shot('59-menu-agenda'); go('CalSkip(')
 check('iCloud : un jour retiré', until(lambda: has('SUMMARY:Boxe', 'EXDATE'), 5), ics)
 click(zone('Open(Agenda)', 'barre')); go('Focus(Plan)'); text('Rdv 23h30' if time.strftime('%H:%M') < '23:25' else 'Rdv 23h59'); key(13)  # passé, il irait à demain; until(lambda: has('SUMMARY:Rdv'), 5); time.sleep(1.2)
 click(until(lambda: zone('CalEdit(Some', 'panneau'), 5) or (0, 0), right=True); z = zone('CalDelete(', 'panneau'); z and click(z)
@@ -551,6 +552,16 @@ go('Open(Start)', 'barre'); text('proposer'); time.sleep(0.8); key(13); check('i
 check('idée : copiée avec la version', rep_.startswith('Idée pour AyBar (2.') and rep_.replace('\r', '').endswith('une manette\net sa batterie'), rep_); close()
 # météo complète : depuis l'agenda, un autre jour, puis retour
 go('Open(Agenda)', 'barre'); shot('156-meteo-agenda'); go('Open(Weather)'); check('météo : sept jours', until(lambda: zone('Sky(6)', 'panneau'), 5), zones()[-9:]); go('Sky(2)'); time.sleep(0.5); shot('156-meteo'); go('Open(Agenda)', 'panneau'); check('météo : retour à l\'agenda', until(lambda: zone('Focus(Plan)', 'panneau'), 5))
+close(); go('Open(Agenda)', 'barre'); go('Open(Weather)'); go('Set("rain"'); check('pluie : annoncée avant', until(lambda: zone('NoticeGo', 'barre'), 12)); shot('157-pluie'); close(); go('NoticeGo', 'barre'); check('pluie : l\'annonce ouvre la météo', until(lambda: zone('Sky(6)', 'panneau'), 5)); close()
+# pourquoi ça rame : mesure en vrai, une réponse, puis retour
+go('Open(Start)', 'barre'); text('rame'); time.sleep(0.8); key(13); check('ça rame : mesuré', until(lambda: zone('LagAgain', 'panneau'), 25), zones()[-6:]); shot('158-rame'); go('LagBack'); check('ça rame : retour aux ressources', until(lambda: zone('Boost', 'panneau'), 5)); close()
+# téléchargement : rien tant qu'il n'est pas fini, puis dans la barre ; gardés, deux photos deviennent un PDF
+from PIL import Image as Im
+part = RECUS / 'recto.jpg.crdownload'; Im.effect_noise((2400, 1600), 60).convert('RGB').save(part, 'JPEG', quality=95); time.sleep(2.5); check('téléchargement : pas annoncé avant la fin', not zone('Open(Shelf)', 'barre'))
+part.rename(RECUS / 'recto.jpg'); check('téléchargement : dans la barre', until(lambda: zone('Open(Shelf)', 'barre'), 8)); shot('159-recu'); go('Open(Shelf)', 'barre'); go('GotKeep(0)'); check('téléchargement : gardé', until(lambda: conf()['shelf'] == [str(RECUS / 'recto.jpg')], 5), conf()['shelf']); close()
+Im.effect_noise((900, 1300), 60).convert('RGB').save(RECUS / 'verso.jpg', quality=95); time.sleep(2); go('Open(Shelf)', 'barre'); go('GotKeep(0)'); until(lambda: len(conf()['shelf']) == 2, 5); shot('160-papiers'); go('Paper(true)'); PDF = RECUS / 'recto (réuni).pdf'
+check('papiers : un seul PDF, à la place des deux', until(lambda: conf()['shelf'] == [str(PDF)] and PDF.read_bytes()[:5] == b'%PDF-', 25), conf()['shelf']); check('papiers : originaux gardés', (RECUS / 'recto.jpg').exists() and (RECUS / 'verso.jpg').exists()); big = PDF.stat().st_size if PDF.exists() else 0; time.sleep(0.6); shot('161-pdf')
+go('Paper(false)'); check('papiers : allégé', until(lambda: 'allégé' in conf()['shelf'][0] and 0 < Path(conf()['shelf'][0]).stat().st_size < big, 25), (conf()['shelf'], big)); shot('162-allege'); go('ShelfClear'); close()
 close()
 # espace de travail : retient les fenêtres, les rouvre à leur place
 box = lambda h: (lambda r: (u.GetWindowRect(h, ctypes.byref(r)), (r.left, r.top, r.right - r.left, r.bottom - r.top))[1])(ctypes.wintypes.RECT())
@@ -707,7 +718,7 @@ def clips():  # comme OBS : le clavier est regardé toutes les 25 ms
         was = on; time.sleep(0.025)
 threading.Thread(target=clips, daemon=True).start(); olog('Profil lu')
 NEUF = OUT / 'pc-neuf'; NEUF.mkdir(exist_ok=True); ZONES.unlink(missing_ok=True); F2 = NEUF / 'AyBar 2' / 'reglages.json'
-p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2'), 'AYBAR_IDS': ',essai', 'AYBAR_OBS': str(OBS), 'AYBAR_SERIES': f'http://127.0.0.1:{tv.server_port}', 'AYBAR_TRANSPORTS': f'http://127.0.0.1:{rer.server_port}', 'AYBAR_TWITCH': f'http://127.0.0.1:{tw.server_port}'})
+NEUF_ENV = {**ENV, 'APPDATA': str(NEUF), 'AYBAR_DIR': str(NEUF / 'AyBar 2'), 'AYBAR_IDS': ',essai', 'AYBAR_OBS': str(OBS), 'AYBAR_SERIES': f'http://127.0.0.1:{tv.server_port}', 'AYBAR_TRANSPORTS': f'http://127.0.0.1:{rer.server_port}', 'AYBAR_TWITCH': f'http://127.0.0.1:{tw.server_port}'}; p = subprocess.Popen([str(EXE)], env=NEUF_ENV)
 check('PC neuf : accueil', until(lambda: ZONES.exists() and zone('Install', 'panneau'), 20)); mine = lambda: json.loads(F2.read_text(encoding='utf8'))
 check('PC neuf : apps rangées', until(lambda: any(x['type'] == 'folder' for x in mine()['pins']) and mine()['pins'], 25), mine()); time.sleep(1.5); shot('72-pc-neuf')
 names = [x['name'] for x in mine()['pins']]; print('rangement :', [(x['name'], [y['name'] for y in x.get('apps', [])]) for x in mine()['pins']])
@@ -741,6 +752,13 @@ move(*zone('Open(Start)', 'barre')); time.sleep(17); check('annonce : la barre n
 go('Open(Transit)', 'barre'); shot('151-transports-vide'); go('Focus(Stop)'); text('gare de lyon'); key(13); check('transports : gare trouvée', until(lambda: zone('TransitStop(0)', 'panneau'), 8), gare[-2:]); go('TransitStop(0)'); check('transports : deux sens', until(lambda: zone('TransitPick(1)', 'panneau'), 8), gare[-2:]); shot('152-transports-lignes'); go('TransitPick(1)')
 check('transports : ligne suivie', until(lambda: [(l['short'], l['dir'], l['to']) for l in mine()['transit']] == [('D', '1', 'Melun, Corbeil')], 5), mine()['transit']); go('TransitBack'); check('transports : panneau de mes lignes', until(lambda: zone('TransitWalk(0)', 'panneau'), 5)); time.sleep(1.5); shot('153-transports')
 go('TransitWalk(0)'); check('transports : temps à pied', until(lambda: mine()['transit'][0]['walk'] == 3, 4), mine()['transit']); check('transports : on dit qui on est', all('AyBar/' in g[1] and 'github.com' in g[1] for g in gare), gare[:2]); close(); time.sleep(1); shot('154-transports-barre')
+go('Open(Transit)', 'barre'); go('TripOpen(0)'); go('TripTime(0, 5)'); go('TripDay(0, 5)'); check('trajet : heure et jours', until(lambda: (mine()['transit'][0]['leave'], mine()['transit'][0]['days']) == (485, 63), 4), mine()['transit']); time.sleep(0.4); shot('163-trajet'); close()
+# le même départ dans une minute, avec le train de dans quatre minutes supprimé
+time.sleep(1.5); p.kill(); p.wait(); c = mine(); now_ = time.localtime(); c['transit'][0].update(walk=0, days=127, leave=now_.tm_hour * 60 + now_.tm_min + 1); F2.write_text(json.dumps(c), encoding='utf8'); ZONES.unlink(missing_ok=True); p = subprocess.Popen(p.args, env=NEUF_ENV)
+def nudge(): move(700 + int(time.time() * 5) % 9, 300); return zone('NoticeGo', 'barre')
+check('trajet : train supprimé annoncé', until(nudge, 40)); shot('164-trajet-supprime'); z = zone('NoticeGo', 'barre'); z and click(z); check('trajet : l\'annonce ouvre Transports', until(lambda: zone('TripOpen(0)', 'panneau'), 6)); close()
+# jours comptés jusqu'à un événement
+d_ = time.localtime(time.time() + 5 * 86400); go('Open(Agenda)', 'barre'); go('Focus(Plan)'); text(f'Partiel {d_.tm_mday}/{d_.tm_mon:02}'); go('PlanCount'); key(13); check('jours : comptés', until(lambda: [(v[0], v[1]['d']) for v in mine()['counts'].values()] == [('Partiel', d_.tm_mday)], 6), mine()['counts']); time.sleep(0.6); close(); shot('165-jours')
 go('Open(Transit)', 'barre'); go('TransitDel(0)'); check('transports : retirée', until(lambda: not mine()['transit'], 4), mine()['transit']); close()
 # recherche d'un réglage, puis boutons au clavier
 go('Open(Start)', 'barre'); text('pastilles'); time.sleep(0.8); shot('113-recherche-reglage'); key(13); check('recherche : réglage ouvert', until(lambda: zone('Dc(', 'panneau'), 5), zones()[:5]); time.sleep(0.6)

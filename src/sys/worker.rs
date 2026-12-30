@@ -14,7 +14,9 @@ pub enum Msg {
     Everything(Option<Result<(), &'static str>>), GlowSeen(Option<&'static str>, Option<&'static str>), GlowGot(Result<(), &'static str>),
     /// Messages non lus de Discord, par fenêtre.
     Unread(isize, Option<u8>), /// Qui a écrit, lu dans la fenêtre de Discord.
-    Senders(Vec<crate::core::badge::Sender>), Transit(transit::Out), Fault(net::Fault), /// Apps coupées pour n'entendre que Discord ; `None` : Discord ne fait pas de son.
+    Senders(Vec<crate::core::badge::Sender>), Transit(transit::Out), Fault(net::Fault), /// Mesures de « Pourquoi ça rame ? » ; vrai : prises pendant un jeu.
+    Lag(crate::core::lag::Sample, bool), Cells(Vec<super::power::Cell>), Got(String), /// Papiers : un seul PDF ou allégés, les fichiers donnés, le résultat.
+    Papers(bool, Vec<String>, super::paper::Done), /// Apps coupées pour n'entendre que Discord ; `None` : Discord ne fait pas de son.
     Solo(Option<Vec<String>>),
     /// Nouveau volume de ce qui joue ; `None` : lecteur introuvable, et le changement demandé.
     MediaVol(Option<f32>, f32), MediaMuted(Option<bool>), /// Lancée, refusée (`true`) ou introuvable.
@@ -81,6 +83,15 @@ pub fn senders(w: &Work, h: isize) {
 }
 pub fn enter(h: isize, who: String) { thread(move || super::badge::enter(h, &who)); }
 pub fn net_check(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Fault(net::check()))); }
+/// `h` : fenêtre du jeu, ou 0. Une seule mesure à la fois.
+pub fn lag(w: &Work, h: isize, wifi: bool, played: bool) {
+    let o = w.out.clone();
+    thread(move || { let game = if h == 0 { String::new() } else { super::windows::exe_of(super::windows::pid(h)) }; o.send(Msg::Lag(super::lag::sample(ai::unix(), &game, wifi), played)); });
+}
+pub fn cells(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Cells(super::power::list()))); }
+/// Téléchargements qui arrivent, tant qu'AyBar tourne.
+pub fn got(w: &Work) { let o = w.out.clone(); thread(move || super::got::watch(|f| o.send(Msg::Got(f)))); }
+pub fn papers(w: &Work, join: bool, files: Vec<String>) { let o = w.out.clone(); thread(move || { let r = super::paper::ask(join, &files); super::log(&format!("papiers : {} fichier(s), {}", files.len(), if r.is_ok() { "fait" } else { "pas fait" })); o.send(Msg::Papers(join, files, r)); }); }
 pub fn net_again(name: String) { thread(move || net::again(&name)); }
 /// Fichiers récents, pour le prochain clic droit.
 pub fn recents(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Recents(super::recent::list()))); }
