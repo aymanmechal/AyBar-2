@@ -166,9 +166,17 @@ pub fn screens(all: bool) -> Vec<(isize, RECT, RECT, bool, f32)> {
     o
 }
 
-/// Essais automatiques (`AYBAR_ZONES=fichier`) : zones cliquables en pixels de l'écran.
-fn zones(core: &Core) {
+/// Essais automatiques (`AYBAR_ZONES=fichier`) : zones cliquables en pixels de l'écran, écrites à l'arrêt.
+/// Pendant une animation, un fichier `.bouge` à côté dit qu'elles sont périmées.
+fn zones(core: &Core, busy: bool) {
     let Some(f) = std::env::var_os("AYBAR_ZONES") else { return };
+    thread_local!(static MOVING: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) });
+    let mark = std::path::PathBuf::from(&f).with_extension("bouge");
+    if busy { if MOVING.replace(Some(true)) != Some(true) { let _ = std::fs::write(mark, ""); } return; }
+    write_zones(core, f);
+    if MOVING.replace(Some(false)) != Some(false) { let _ = std::fs::remove_file(mark); }
+}
+fn write_zones(core: &Core, f: std::ffi::OsString) {
     let mut o = String::new();
     let views = core.bars.iter().map(|b| ("barre", &b.v)).chain(core.pop.iter().map(|p| ("panneau", &p.v))).chain(core.parked.iter().map(|p| ("epingle", &p.v))).chain(core.tip.iter().map(|t| ("bulle", &t.v)));
     for (n, v) in views {
@@ -363,7 +371,7 @@ pub fn run(try_only: bool) -> Result<()> {
         let mut m = MSG::default();
         loop {
             let busy = core.frame();
-            if !busy { zones(&core); }
+            zones(&core, busy);
             let wait = if busy { 8 } else { core.sleep() };
             let due = -(wait as i64 * 10_000).max(1);
             let _ = SetWaitableTimer(timer, &due, 0, None, None, false);
