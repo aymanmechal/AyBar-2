@@ -4,6 +4,7 @@
 
 - Discord te dit qui t'écrit : noms, salons et messages dans le panneau. Un clic ouvre la conversation ici, un autre l'ouvre dans Discord pour répondre. À activer une fois dans le panneau Discord.
 - Clic molette dans un dossier : l'app s'ouvre et le dossier reste, pour en ouvrir plusieurs. Il se ferme quand la souris le quitte. Pareil dans Démarrer, l'étagère, Twitch et les menus.
+- Molette sur tous les volumes : chaque app, le micro, chaque ami en vocal, Discord sur sa tuile, tes LED, tes écrans. Pose la souris sur la ligne et tourne. Sur la barre de lecture, elle avance de cinq secondes.
 - Clic molette sur la tuile Musique : coupe le son de ce qui joue. Sur une icône cachée : il est transmis à l'app.
 - Après une partie, le résumé donne les noms de ceux qui t'ont écrit.
 

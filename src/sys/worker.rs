@@ -16,7 +16,7 @@ pub enum Msg {
     Unread(isize, Option<u8>), /// Apps coupées pour n'entendre que Discord ; `None` : Discord ne fait pas de son.
     Solo(Option<Vec<String>>),
     /// Nouveau volume de ce qui joue ; `None` : lecteur introuvable, et le changement demandé.
-    MediaVol(Option<f32>, f32), MediaMuted(Option<bool>),
+    MediaVol(Option<f32>, f32), MediaMuted(Option<bool>), DiscordVol(Option<f32>),
     /// Ménage relu, et ce qui vient d'être fait.
     Tidy(crate::core::tidy::State, String), Big(Vec<crate::core::tidy::Big>), Binned(String, bool), Sort(Option<crate::core::sort::Plan>), Read(Result<String, String>),
     Light(crate::core::light::State), /// Jeu en plein écran reconnu : sa fenêtre.
@@ -33,7 +33,7 @@ pub enum Msg {
 /// Demandes au fil « système ».
 pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(String), /// Volume de ce qui joue : lecteur, et de combien.
     MediaTurn(String, f32), /// Coupe ou rend le son de ce qui joue.
-    MediaMute(String), /// Rien que Discord ; avec une liste : rend le son à ces apps.
+    MediaMute(String), DiscordTurn(f32), /// Rien que Discord ; avec une liste : rend le son à ces apps.
     Solo(Option<Vec<String>>), Device(String), Media(i32), Source(String), Seek(f32), Watch(Watch), ClipPut(String), ClipDel(usize), ClipClear }
 /// Ce que le panneau ouvert a besoin de lire en plus.
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -258,6 +258,7 @@ fn system(rx: Receiver<Ask>, o: Out) {
                     Ask::Mute(m) => { if let Some(s) = &snd { s.mute(m); } }
                     Ask::AppVol(p, v) => { if let Some(s) = &snd { s.app(&p, Some(v)); } }
                     Ask::MediaTurn(p, d) => { if let Some(s) = &snd { o.send(Msg::MediaVol(s.turn(&p, d), d)); } }
+                    Ask::DiscordTurn(d) => { if let Some(s) = &snd { o.send(Msg::DiscordVol(s.turn("Discord", d))); } }
                     Ask::MediaMute(p) => { if let Some(s) = &snd { o.send(Msg::MediaMuted(s.hush(&p))); } }
                     Ask::Solo(l) => { if let Some(s) = &snd { let r = match l { Some(l) => { s.unsolo(&l); Some(vec![]) } None => s.solo() }; o.send(Msg::Solo(r)); } }
                     Ask::AppMute(p) => { if let Some(s) = &snd { s.app(&p, None); } }

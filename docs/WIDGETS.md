@@ -128,6 +128,10 @@ Un jeu reconnu en plein écran s'ajoute à `games`. `rules_on` met ses réglages
 
 `src/core/series.rs`, `src/sys/series.rs`, `src/control/evening.rs`, `src/panels/evening.rs`. Dates, épisodes et affiches : TVmaze, sans compte, relus toutes les six heures. AniList, sans compte aussi, sert seulement quand TVmaze ne trouve rien (titres français des animes) et pour les animes du moment d'une liste vide. Un épisode compte comme sorti dès que son heure passe. À la première lecture, ce qui est déjà sorti n'est pas annoncé. `seen` : dernier épisode vu ; le reste se compte dans `progress`. Au bout d'une semaine, un épisode n'est plus une nouveauté : il reste « à voir » dans le panneau, plus dans la barre.
 
+## Molette
+
+Tourner règle le curseur sous la souris, ou celui de sa ligne si rien ne défile (`wheel` et `notch` dans `src/control.rs`) : 2 % par cran. Une liste qu'on vient de faire défiler garde la molette un instant : aucun volume ne change au passage. Tuile Discord : volume de Discord. Vocal en tout petit : volume de la personne sous la souris.
+
 ## Clic molette
 
 | Où | Effet |

@@ -300,7 +300,12 @@ impl Bar<'_, '_> {
                 let p = self.base(id, b, Act::Open(Panel::Discord), &tip, on || !there.is_empty());
                 let icon = self.tight > 1 || !on && there.is_empty();
                 let voice = (on && icon).then_some(if v.deaf { Some(ic::SPEAKER_SLASH) } else if v.mute { Some(ic::MICROPHONE_SLASH) } else { None });
-                crate::panels::discord::logo(self.ui.c, &t, &a.cfg.discord, (b.x + self.it / 2., b.cy()), 23. * p, if on || alone { t.accent_ink } else { t.ink }, if on { Font::Fill } else { Font::Icon }, if on { t.surface } else { t.bg }, n, voice);
+// son volume, le temps d'un réglage à la molette
+                if a.clock < a.dc_vol.1 {
+                    let (cx, d) = (b.x + self.it / 2., self.it - 12.);
+                    self.ui.c.ring(cx, b.cy(), d / 2. - 1.5, 3., a.dc_vol.0, t.line, t.accent);
+                    self.ui.c.text(&format!("{:.0}", a.dc_vol.0 * 100.), r(cx - d / 2., b.cy() - d / 2., d, d), Font::Strong, 11., t.ink, Al::M);
+                } else { crate::panels::discord::logo(self.ui.c, &t, &a.cfg.discord, (b.x + self.it / 2., b.cy()), 23. * p, if on || alone { t.accent_ink } else { t.ink }, if on { Font::Fill } else { Font::Icon }, if on { t.surface } else { t.bg }, n, voice); }
                 if icon { return; }
                 if !there.is_empty() {
                     let x = b.x + self.it - 3.;

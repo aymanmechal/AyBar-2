@@ -3,6 +3,8 @@ use super::*;
 use crate::sys::discord::{Ask, Member};
 
 const FACE: f32 = 36.;
+/// D'une photo à la suivante.
+pub const FACE_STEP: f32 = FACE + 8.;
 fn seen(a: &App) -> &[Member] { if a.voice.channel.is_some() { &a.voice.members } else { a.waiting() } }
 /// Le petit vocal grandit avec le nombre de personnes, huit au plus.
 pub fn voice_w(a: &App) -> f32 { let n = seen(a).len().min(8); let faces = if n == 0 { 104. } else { n as f32 * (FACE + 8.) }; 14. + faces + if a.voice.channel.is_some() { 3. } else { 2. } * 36. + 10. }
@@ -16,8 +18,9 @@ pub fn voice(ui: &mut Ui, a: &App) -> f32 {
         let on = ui.ease(key(&m.id, 91), if m.talks { 1. } else { 0. });
         if on > 0.02 { ui.c.ring(k.cx(), k.cy(), FACE / 2. + 2.5, 3., 1., t.accent.a(on), t.accent.a(on)); }
         super::discord::who(ui, a, m, k);
+        if a.voice_turn.0 == i && a.clock < a.voice_turn.1 { ui.c.circle(k.cx(), k.cy(), FACE / 2., t.ink.a(0.78)); ui.c.text(&format!("{:.0}", m.volume), k, Font::Strong, 13., t.bg, Al::M); }
         if m.mute || m.deaf { let (x, y) = (k.right() - 5., k.bottom() - 5.); ui.c.circle(x, y, 8.5, t.bg); ui.c.icon(if m.deaf { ic::SPEAKER_SLASH } else { ic::MICROPHONE_SLASH }, x, y, 12., t.warn); }
-        ui.hit_tip(k, Act::Carry, &if l.len() > 8 && i == 7 { format!("{} et {} autres", m.name, l.len() - 8) } else { m.name.clone() });
+        ui.hit_tip(k, Act::Carry, &if l.len() > 8 && i == 7 { format!("{} et {} autres", m.name, l.len() - 8) } else if m.me || v.channel.is_none() { m.name.clone() } else { format!("{} · molette : {:.0} %", m.name, m.volume) });
     }
     let b = |i: f32| r(w - 10. - 36. * (i + 1.) + 2., 14., 32., 32.);
     ui.icon_btn_c(b(0.), ic::ARROWS_OUT, "Afficher en grand", t.muted, Font::Icon, Act::Mini(false));

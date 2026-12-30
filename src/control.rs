@@ -41,7 +41,8 @@ pub struct Core {
     placing: Vec<(Instant, isize, crate::core::places::Place, bool)>, extra: tidy::Extra, fun: evening::Fun, play: play::Play, /// Panneau épinglé qu'on déplace : souris et place au départ.
     carry: Option<((i32, i32), (i32, i32))>, /// Menu d'une icône cachée : le panneau l'attend, ouvert.
     stay: Option<stick::Stay>, /// Clic molette : le panneau reste ouvert ; cette action ne le ferme pas.
-    linger: bool, keep: bool, hot: bool, map: Option<(R, (f32, f32), crate::core::places::Place, bool)>, every_at: Instant, every_once: bool, /// La version a tenu assez longtemps.
+    linger: bool, keep: bool, /// Dernier défilement d'une liste à la molette.
+    rolled: Instant, hot: bool, map: Option<(R, (f32, f32), crate::core::places::Place, bool)>, every_at: Instant, every_once: bool, /// La version a tenu assez longtemps.
     settled: bool,
 }
 /// Réglages et panneaux qu'on trouve depuis Démarrer : nom, autres mots, où ça mène.
@@ -94,7 +95,7 @@ impl Core {
         a.rebuild();
         let now = Instant::now();
         let mut c = Core {
-            a, g: Gfx::new()?, bars: vec![], pop: None, parked: vec![], carry: None, stay: None, linger: false, keep: false, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
+            a, g: Gfx::new()?, bars: vec![], pop: None, parked: vec![], carry: None, stay: None, linger: false, keep: false, rolled: now, tip: None, work: start(hub.0 as isize), hub, t0: now, next: now, wins_at: None, screens_at: None, sig: String::new(), watch: Default::default(),
             edge: None, moved_at: now, hover: None, tip_out: None, press: None, press_y: 0., grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), placing: vec![], extra: Default::default(), fun: evening::Fun::new(), play: Default::default(), hot: false, map: None, every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false, settled: false,
         };
         if !todos_file().exists() { c.save(); }
@@ -306,6 +307,7 @@ impl Core {
             if l <= 0. && self.a.timer.focus > 0 { self.next_focus(); }
             else if l <= 0. && !self.a.timer.up { self.timer_end = None; self.a.timer = Default::default(); self.a.cfg.run = None; self.save(); self.ring("Minuteur terminé".into()); }
         }
+        if [self.a.dc_vol.1, self.a.voice_turn.1].iter().any(|t| *t > 0. && *t <= self.a.clock) { (self.a.dc_vol.1, self.a.voice_turn.1) = (-1., -1.); self.dirty(); }
         // la souris ne bouge plus : ce qui attendait peut se montrer
         if self.a.still.is_some() && self.moved_at.elapsed() > Duration::from_millis(1500) { self.a.still = None; self.dirty(); }
         // jamais sous la souris : la barre se resserre, et le bouton visé file à côté
@@ -367,6 +369,7 @@ impl Core {
                 a.media_vol = (v, a.clock + 2.);
                 if d > 0. { a.media_cut = false; }
             }
+            Msg::DiscordVol(v) => if let Some(v) = v { a.dc_vol = (v, a.clock + 2.); },
             Msg::MediaMuted(on) => match on { Some(on) => a.media_cut = on, None => { let on = !a.audio.mute; a.audio.mute = on; let _ = self.work.ask.send(Ask::Mute(false)); } },
             Msg::Light(s) => a.light = Some(s),
             Msg::Tidy(s, said) => self.tidied(s, said),
@@ -672,26 +675,62 @@ impl Core {
     }
     fn wheel(&mut self, h: isize, d: f32) {
         if self.hover.as_ref().is_some_and(|h| h.y.is_some()) { (self.tip, self.hover) = (None, None); }
+        // une liste qu'on fait défiler ne change pas un volume au passage
+        let rolling = self.rolled.elapsed() < Duration::from_millis(350);
         let Some(v) = self.view(h) else { return };
         let Some(m) = v.mouse else { return };
-        if let Some(id) = v.hits.iter().rev().find_map(|x| match x.act { Act::Scroll(id) if x.r.has(m) => Some(id), _ => None }) {
+        let on = v.hits.iter().rev().find_map(|x| match x.act { Act::Slide(s) if x.r.pad(-4., -6.).has(m) => Some(s), _ => None }).filter(|_| !rolling);
+        let list = v.hits.iter().rev().find_map(|x| match x.act { Act::Scroll(id) if x.r.has(m) => Some(id), _ => None }).filter(|id| v.m.scroll.get(id).is_some_and(|s| s.1 > 1.));
+        // rien à faire défiler : toute la ligne règle son curseur, pas seulement le trait
+        let row = v.hits.iter().rev().find_map(|x| match x.act { Act::Slide(s) if x.r.pad(0., -14.).has((x.r.cx(), m.1)) => Some(s), _ => None });
+        if on.is_none() { if let Some(id) = list {
             let s = v.m.scroll.entry(id).or_default();
             s.0 = (s.0 - d * 96.).clamp(0., s.1);
             v.dirty = true;
+            self.rolled = Instant::now();
             return;
-        }
-        match v.at(m).map(|x| x.act.clone()) {
+        } }
+        let under = v.at(m).map(|x| x.act.clone());
+        let mini = self.pop.iter().chain(&self.parked).any(|p| p.v.h.0 as isize == h && p.p == Panel::Voice).then(|| ((m.0 - M - 14.) / crate::panels::FACE_STEP).floor() as usize);
+        match under {
             Some(Act::Open(Panel::Media) | Act::Media(_)) if self.a.media.is_some() => { let p = self.a.media.as_ref().map(|m| m.app.clone()).unwrap_or_default(); let _ = self.work.ask.send(Ask::MediaTurn(p, d.signum() * 0.04)); }
             Some(Act::Dial(k)) => self.turn(k, d.signum() as i32),
-            Some(Act::Open(Panel::Sound | Panel::System)) | Some(Act::Slide(Sl::Volume)) => { let n = (self.a.audio.vol + d.signum() * 0.02).clamp(0., 1.); self.a.audio.vol = n; self.a.vol_until = self.a.clock + 2.; let _ = self.work.ask.send(Ask::Volume(false, n)); }
+            Some(Act::Open(Panel::Sound | Panel::System)) => self.notch(Sl::Volume, d.signum()),
+            Some(Act::Open(Panel::Discord)) if self.bars.iter().any(|b| b.v.h.0 as isize == h) => { let _ = self.work.ask.send(Ask::DiscordTurn(d.signum() * 0.04)); }
             Some(Act::App(k)) => { let l: Vec<isize> = self.a.wins_of(&k).iter().map(|w| w.hwnd).collect(); if l.len() > 1 { let i = l.iter().position(|w| *w == self.a.active).unwrap_or(0) as i32; wins::show(l[(i - d.signum() as i32).rem_euclid(l.len() as i32) as usize]); } }
-            _ => {}
+            // vocal en tout petit : le volume de la personne sous la souris
+            Some(Act::Carry) if mini.is_some_and(|i| self.a.voice.members.get(i).is_some_and(|m| !m.me)) => { let i = mini.unwrap_or(0); self.notch(Sl::Voice(i), d.signum()); self.a.voice_turn = (i, self.a.clock + 1.5); }
+            _ => if let Some(s) = on.or(row) { self.notch(s, d.signum()); }
         }
         self.dirty();
     }
+    /// Un cran de molette sur un curseur : 2 %, ou cinq secondes de musique.
+    fn notch(&mut self, s: Sl, d: f32) {
+        let a = &self.a;
+        let shade = |v: f32| (v - 0.1) / 0.85;
+        let step = match s { Sl::Seek => 5. / a.media.as_ref().map_or(1., |m| m.dur.max(1.)), _ => 0.02 };
+        let now = match s {
+            Sl::Volume => Some(a.audio.vol), Sl::Mic => Some(a.audio.mic), Sl::Mixer(i) => a.audio.mix.get(i).map(|m| m.vol), Sl::Voice(i) => a.voice.members.get(i).map(|m| m.volume / 200.),
+            Sl::Glow => Some(a.lueur.bright), Sl::Dim => Some(shade(a.cfg.dim)), Sl::Shade(i) => a.screens.get(i).map(|s| shade(a.cfg.dim_at(s.at))), Sl::Light(i) => a.screens.get(i).and_then(|s| s.light),
+            Sl::Chime => Some(a.cfg.chime), Sl::Dawn => a.form.edit.and_then(|i| a.alarms.get(i)).map(|x| x.high as f32 / 100.), Sl::Evening => Some(a.cfg.evening.level), Sl::Game(i) => a.cfg.games.get(i).and_then(|g| g.vol),
+            Sl::Seek => a.media.as_ref().filter(|m| m.dur > 0.).map(|m| m.pos / m.dur), Sl::Hue | Sl::Ink => None,
+        };
+        let Some(v) = now else { return };
+        self.level(s, (v + d * step).clamp(0., 1.));
+        match s {
+            Sl::Volume => self.a.vol_until = self.a.clock + 2.,
+            Sl::Seek => if let Some(m) = &self.a.media { let _ = self.work.ask.send(Ask::Seek(m.pos)); },
+            Sl::Dawn => self.save_alarms(),
+            Sl::Dim | Sl::Shade(_) | Sl::Chime | Sl::Evening | Sl::Game(_) => self.save(),
+            _ => {}
+        }
+    }
     fn slide(&mut self, x: f32) {
         let Some((s, r)) = self.grab else { return };
-        let f = ((x - r.x - 8.) / (r.w - 16.)).clamp(0., 1.);
+        self.level(s, ((x - r.x - 8.) / (r.w - 16.)).clamp(0., 1.));
+    }
+    /// Met un curseur à `f`, de 0 à 1.
+    fn level(&mut self, s: Sl, f: f32) {
         let ask = &self.work.ask;
         match s {
             Sl::Game(i) => if let Some(g) = self.a.cfg.games.get_mut(i) { g.vol = Some(f); },
