@@ -465,6 +465,17 @@ move(600, 300); film = subprocess.Popen([sys.executable, '-c', "import tkinter; 
 check('plein écran : barre rangée', until(lambda: not shown(), 10))
 move(960, 1079); check('plein écran : revient au bord', until(shown, 5)); time.sleep(0.6); shot('48-au-bord')
 move(600, 300); check('plein écran : repart', until(lambda: not shown(), 5))
+# jeu sans bord : Windows peut faire passer la barre derrière tout. Affichée ne suffit pas, elle doit être devant, au bord comme après Alt+Tab
+def barre():
+    h = None
+    while h := u.FindWindowExW(None, h, 'AyBar2', None):
+        r = wintypes.RECT(); u.GetWindowRect(h, ctypes.byref(r))
+        if r.right - r.left > 1500: return h
+def devant(): s = zone('Open(Start)', 'barre'); return s and u.WindowFromPoint(wintypes.POINT(*s)) == barre()
+def coule(): u.SetWindowPos(barre(), 1, 0, 0, 0, 0, 0x13)
+coule(); move(960, 1079); check('jeu sans bord : barre devant au bord', until(devant, 6)); move(600, 300); until(lambda: not shown(), 5); coule()
+autre = subprocess.Popen([sys.executable, '-c', "import tkinter; r = tkinter.Tk(); r.geometry('500x300+200+200'); r.after(200, r.focus_force); r.mainloop()"])
+check('jeu sans bord : barre devant après Alt+Tab', until(devant, 10) and film.poll() is None); shot('48b-alt-tab'); coule(); check('jeu sans bord : elle repasse devant toute seule', until(devant, 4)); autre.kill(); time.sleep(1)
 film.kill(); check('plein écran fini : barre là', until(shown, 5))
 # alléger ce PC : couper le démarrage puis tout rendre, effets de Windows, priorité au jeu
 import shutil, winreg

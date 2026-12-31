@@ -109,6 +109,20 @@ pub fn cover(m: isize, wins: &[Win]) -> (bool, bool) {
         (max, fills(GetForegroundWindow().0 as isize) == Some(m))
     }
 }
+/// Remet `h` devant si une fenêtre ordinaire la recouvre : pendant un jeu sans bord, Windows fait passer la barre derrière tout,
+/// sans lui retirer son style « toujours devant ».
+pub fn lift(h: HWND) {
+    unsafe {
+        let mut up = h;
+        while let Ok(w) = GetWindow(up, GW_HWNDPREV) {
+            up = w;
+            if IsWindowVisible(w).as_bool() && !cloaked(w) && WINDOW_EX_STYLE(GetWindowLongW(w, GWL_EXSTYLE) as u32) & WS_EX_TOPMOST != WS_EX_TOPMOST {
+                let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                return;
+            }
+        }
+    }
+}
 /// Écran de la fenêtre au premier plan.
 pub fn front_screen() -> isize { unsafe { MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST).0 as isize } }
 /// Écran que la fenêtre `h` remplit en entier (film, jeu).

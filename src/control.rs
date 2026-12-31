@@ -207,6 +207,7 @@ impl Core {
                 b.v.dirty = true;
                 unsafe { let _ = ShowWindow(b.v.h, if hide { SW_HIDE } else { SW_SHOWNOACTIVATE }); }
             }
+            if !b.hidden { wins::lift(b.v.h); }
         }
         self.rewatch();
     }
@@ -334,6 +335,7 @@ impl Core {
         self.morning();
         self.tidy_alone();
         if self.parked.is_empty() && self.bars.iter().all(|b| b.hidden) { self.cover(); return; }
+        for b in self.bars.iter().filter(|b| !b.hidden) { wins::lift(b.v.h); }
         if self.taskbar.is_some() { shell::hide_again(); self.keep_room(); }
         if self.ai_at <= now { self.ai_at = now + Duration::from_secs(300); let _ = self.work.slow.send(Slow::Ai(self.a.cfg.claude.clone())); }
         if self.wx_at <= now { self.wx_at = now + Duration::from_secs(if self.a.cfg.rain { 600 } else { 1200 }); let _ = self.work.slow.send(Slow::Weather(self.a.cfg.city.clone(), self.a.cfg.city.as_ref().map(|c| c.name.clone()).unwrap_or_default())); }

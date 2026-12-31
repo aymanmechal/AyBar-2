@@ -1,5 +1,9 @@
 # AyBar 2
 
+## 2.0.0-alpha.39 · 31 décembre 2026
+
+- Jeu en fenêtre sans bord (LoL par exemple) : après Alt+Tab, la barre revient bien devant. Elle restait cachée derrière le jeu.
+
 ## 2.0.0-alpha.38 · 31 décembre 2026
 
 - Au premier lancement, le dossier « Utilitaires » va à l'essentiel : Calculatrice, Capture d'écran, Photos, Paramètres, et deux de tes propres outils au plus.

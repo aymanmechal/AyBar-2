@@ -31,7 +31,8 @@ Alpha.35 :
 
 Alpha.20, impossible à essayer sur GitHub :
 
-- [ ] LoL et Valorant avec leur anti-triche, AyBar ouvert. À faire avant de l'envoyer à ceux qui y jouent.
+- [ ] LoL : se lance et tourne avec Vanguard, AyBar ouvert (31 décembre, alpha.38). Reste à revoir Alt+Tab en sans bord avec l'alpha.39.
+- [ ] Valorant avec son anti-triche, AyBar ouvert. À faire avant de l'envoyer à ceux qui y jouent.
 - [ ] Vrai OBS, option activée : barre visible, agenda et notes absents de l'aperçu.
 - [ ] Vraie connexion Twitch.
 - [x] Discord (alpha.30) : validé par Ayman le 30 décembre.
@@ -50,6 +51,8 @@ Un point raté : note ici l'action faite et ce que tu as vu.
 - Place de la barre perdue au hasard (fenêtre agrandie derrière la barre, surtout après un changement de taille ou à deux écrans) :
   les demandes d'AyBar arrivaient à sa propre fausse barre, posée pour lire les icônes cachées. Corrigé dans l'alpha.22 : elle
   s'écarte pendant la demande (`aside` dans `src/sys/tray.rs`). Mesuré : 24 changements de taille sur 24 ; avant, 1 sur 4 à un passage et 4 sur 4 au suivant.
+- Barre absente après Alt+Tab depuis LoL en sans bord : Windows l'avait mise derrière toutes les fenêtres, et AyBar la remontrait sans la
+  repasser devant. Vu sur le PC d'Ayman, corrigé dans l'alpha.39 (`lift` dans `src/sys/windows.rs`).
 - Panneau fermé ou annonce en retard dans les essais : Everything s'installait à un moment imprévisible, et son installeur passait devant.
   L'essai attend maintenant la fin de l'installation avant Twitch, les transports et les séries (après l'alpha.38).
 - Clics à côté dans les essais quand la barre bougeait (rappel ou réveil qui sonne) : AyBar pose un fichier `.bouge` pendant une
