@@ -1,11 +1,11 @@
 # AyBar 2 : où on en est
 
-Mis à jour le 31 décembre 2026. Dernière version publiée : **2.0.0-alpha.32**. Moins de 80 lignes : retire ce qui est terminé.
+Mis à jour le 31 décembre 2026. Dernière version publiée : **2.0.0-alpha.35**. Moins de 80 lignes : retire ce qui est terminé.
 
-**En cours** : l'alpha.35 réunit les profils de barre (huit modèles), la photo Discord, le sous-dossier par glisser et les alpha.33 et .34,
-jamais publiées : leurs passages ont échoué sur des défauts des essais, corrigés. Aucune vraie photo Discord vue encore. Coupure
-d'Internet jamais essayée en vrai, Ayman verra plus tard. Mentions d'un serveur Discord : format supposé. Ayman attend d'être sûr avant
-de proposer AyBar à ses amis. Signature : seul le Microsoft Store évite l'avertissement ; reporté.
+**État** : l'alpha.35 réunit les profils de barre (huit modèles), la photo Discord, le sous-dossier par glisser et les alpha.33 et .34, jamais
+publiées. Aucune vraie photo Discord vue encore. Coupure d'Internet jamais essayée en vrai, Ayman verra plus tard. Mentions d'un serveur
+Discord : format supposé. Ayman attend d'être sûr avant de proposer AyBar à ses amis. Signature : seul le Microsoft Store évite
+l'avertissement ; reporté.
 
 **Prochaine action** : Ayman essaie les profils et dit quels modèles garder ou changer, puis Transports, la météo, puis son espace Fifa (posé dans ses réglages, jamais lancé). Ensuite : inviter ses
 amis comme testeurs de l'app Discord et donner le guide (`docs/AyBar-2-guide.pdf`) à un premier ami. Plus tard : une tuile de
@@ -21,6 +21,12 @@ Testé sur GitHub avec une souris simulée. Aucun retour noté ici pour l'instan
 - [ ] Ménage : ranger, puis tout remettre en place (alpha.18).
 - [ ] Étagère : poser un fichier sur la barre, puis le glisser dans une autre app (alpha.18).
 - [ ] Grand rangement : relire le plan avant « Appliquer », puis tout remettre en place (alpha.19).
+
+Alpha.35 :
+
+- [ ] Profils : essayer les huit modèles, dire lesquels garder ou changer.
+- [ ] Dossier JEUX : poser Acs sur Content Manager pour faire « Assetto » ; dire si le glisser est encore trop sensible.
+- [ ] Photo Discord avec un vrai message privé, Discord ouvert et pas réduit.
 
 Alpha.20, impossible à essayer sur GitHub :
 
@@ -43,6 +49,8 @@ Un point raté : note ici l'action faite et ce que tu as vu.
 - Place de la barre perdue au hasard (fenêtre agrandie derrière la barre, surtout après un changement de taille ou à deux écrans) :
   les demandes d'AyBar arrivaient à sa propre fausse barre, posée pour lire les icônes cachées. Corrigé dans l'alpha.22 : elle
   s'écarte pendant la demande (`aside` dans `src/sys/tray.rs`). Mesuré : 24 changements de taille sur 24 ; avant, 1 sur 4 à un passage et 4 sur 4 au suivant.
+- Clics à côté dans les essais quand la barre bougeait (rappel ou réveil qui sonne) : AyBar pose un fichier `.bouge` pendant une
+  animation, et `go` attend (alpha.35).
 - Clics perdus au hasard dans les essais (réglages, Démarrer) : le fichier `AYBAR_ZONES` restait périmé si l'essai le lisait
   pendant son remplacement. Corrigé dans l'alpha.20. Une annonce qui se termine ne bouge plus la barre sous la souris ,
   et une annonce qui arrive attend la fin du geste (`still`).

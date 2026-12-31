@@ -60,7 +60,7 @@ h1 {{ font: 38pt/1 Titre }} h2 {{ font: 21pt/1.15 Titre }} b {{ font-family: For
 {''.join(f'<div class="j{" nous" if n == "AyBar" else ""}"><span>{n}</span><div><i style="width: {m / MEMOIRE["Chrome"] * 100:.1f}mm"></i>{f"{m:,}".replace(",", " ")} Mo</div></div>' for n, m in MEMOIRE.items())}
 <p><b>{round(MEMOIRE["Discord"] / MEMOIRE["AyBar"])} fois moins que Discord.</b> PC de 16 Go : 0,3 %. PC de 8 Go : 0,6 %.</p></div>
 <div class="trois">
-<div class="carte"><div class="gros">3,6 Mo</div><p>à télécharger, comme une photo de téléphone</p></div>
+<div class="carte"><div class="gros">5 Mo</div><p>à télécharger, comme une photo de téléphone</p></div>
 <div class="carte"><div class="gros">Moins de 1 %</div><p>du processeur,<br>en moyenne</p></div>
 <div class="carte"><div class="gros">En jeu</div><p>elle se cache quand tu es en plein écran</p></div>
 </div>
