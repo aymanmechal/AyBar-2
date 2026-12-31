@@ -1,9 +1,10 @@
 # AyBar 2 : où on en est
 
-Mis à jour le 31 décembre 2026. Dernière version publiée : **2.0.0-alpha.38**. Moins de 80 lignes : retire ce qui est terminé.
+Mis à jour le 31 décembre 2026. Dernière version publiée : **2.0.0-alpha.40**. Moins de 80 lignes : retire ce qui est terminé.
 
 **État** : l'alpha.37 met quatre barres de base (Printemps, Été, Automne, Hiver) à l'accueil et dans « Nouveau profil », et un dossier Réseaux
-au premier lancement ; l'alpha.36 n'a pas été publiée. L'alpha.38 réduit le dossier Utilitaires. L'alpha.35 réunit les profils de barre (huit modèles), la photo Discord, le sous-dossier par glisser et les alpha.33 et .34, jamais
+au premier lancement ; l'alpha.36 n'a pas été publiée. L'alpha.38 réduit le dossier Utilitaires. L'alpha.39 remet la barre
+devant après Alt+Tab depuis un jeu sans bord, l'alpha.40 corrige le serveur des mentions Discord. Un premier ami a reçu le guide. L'alpha.35 réunit les profils de barre (huit modèles), la photo Discord, le sous-dossier par glisser et les alpha.33 et .34, jamais
 publiées. Aucune vraie photo Discord vue encore. Coupure d'Internet jamais essayée en vrai, Ayman verra plus tard. Mentions d'un serveur
 Discord : format supposé. Ayman attend d'être sûr avant de proposer AyBar à ses amis. Signature : seul le Microsoft Store évite
 l'avertissement ; reporté.
