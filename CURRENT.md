@@ -2,7 +2,7 @@
 
 Mis à jour le 31 décembre 2026. Dernière version publiée : **2.0.0-alpha.35**. Moins de 80 lignes : retire ce qui est terminé.
 
-**En cours** : l'alpha.36 met quatre barres de base à l'accueil et dans « Nouveau profil ».
+**En cours** : l'alpha.37 met quatre barres de base (Printemps, Été, Automne, Hiver) à l'accueil et dans « Nouveau profil ».
 
 **État** : l'alpha.35 réunit les profils de barre (huit modèles), la photo Discord, le sous-dossier par glisser et les alpha.33 et .34, jamais
 publiées. Aucune vraie photo Discord vue encore. Coupure d'Internet jamais essayée en vrai, Ayman verra plus tard. Mentions d'un serveur
@@ -26,7 +26,7 @@ Testé sur GitHub avec une souris simulée. Aucun retour noté ici pour l'instan
 
 Alpha.35 :
 
-- [ ] Barres de base (alpha.36, tirées de ses profils) : dire si les noms Complet, Foot, Lives et Trajets vont. Et quels modèles « Pour un moment » garder.
+- [ ] Dire quels modèles « Pour un moment » garder.
 - [ ] Dossier JEUX : poser Acs sur Content Manager pour faire « Assetto » ; dire si le glisser est encore trop sensible.
 - [ ] Photo Discord avec un vrai message privé, Discord ouvert et pas réduit.
 

@@ -1,9 +1,10 @@
 # AyBar 2
 
-## 2.0.0-alpha.36 · 31 décembre 2026
+## 2.0.0-alpha.37 · 31 décembre 2026
 
-- Accueil : choisis ta barre parmi quatre toutes prêtes, Complet, Foot, Lives ou Trajets. Elle se pose tout de suite, sur chaque écran. Ajoute ou retire ensuite ce que tu veux.
+- Accueil : choisis ta barre parmi quatre toutes prêtes : Printemps, Été, Automne ou Hiver. Elle se pose tout de suite, sur chaque écran. Ajoute ou retire ensuite ce que tu veux.
 - Les mêmes quatre barres dans « Nouveau profil », avec le logo de base. Les barres pour un moment (Étude, Jeu, Soirée…) sont juste dessous.
+- Au premier lancement, tes apps de discussion ont leur dossier « Réseaux » dès qu'il y en a trois.
 - Le logo de base se choisit aussi comme icône de profil.
 
 ## 2.0.0-alpha.35 · 31 décembre 2026

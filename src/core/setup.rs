@@ -20,8 +20,8 @@ const GROUPS: [Group; 6] = [
     Group { id: "creation", name: "Création", color: "#9b5de5", words: &["adobe photoshop", "photoshop", "adobe illustrator", "adobe premiere pro", "adobe after effects", "adobe lightroom", "adobe lightroom classic", "adobe indesign", "davinci resolve", "capcut", "canva", "figma", "blender", "gimp", "krita", "inkscape", "affinity", "clip studio paint", "obs studio", "audacity", "fl studio", "ableton live", "reaper", "paint net", "cinema 4d", "sketchup", "vegas pro", "paint", "microsoft clipchamp", "clipchamp"], basic: &["paint", "microsoft clipchamp", "clipchamp"] },
     Group { id: "jeux", name: "Jeux", color: "#0a84ff", words: &["steam", "epic games launcher", "riot client", "valorant", "league of legends", "minecraft", "minecraft launcher", "roblox player", "roblox", "fortnite", "battle net", "ea", "ea app", "ubisoft connect", "gog galaxy", "rockstar games launcher", "xbox", "ps remote play", "geforce now", "curseforge", "playnite", "prism launcher", "genshin impact", "hoyoplay", "overwatch", "world of warcraft", "dofus", "faceit"], basic: &["xbox"] },
 ];
-/// Discussions : pas de dossier, les deux plus utiles à portée de clic.
-const CHATS: [&str; 16] = ["discord", "whatsapp", "messenger", "telegram", "telegram desktop", "signal", "snapchat", "instagram", "slack", "zoom", "zoom workplace", "teamspeak", "teamspeak 3 client", "viber", "thunderbird", "mozilla thunderbird"];
+/// Discussions : à portée de clic si elles sont une ou deux, sinon dans le dossier « Réseaux ».
+const CHATS: [&str; 17] = ["discord", "whatsapp", "messenger", "telegram", "telegram desktop", "signal", "snapchat", "instagram", "slack", "zoom", "zoom workplace", "teamspeak", "teamspeak 3 client", "viber", "thunderbird", "mozilla thunderbird", "tiktok"];
 const BROWSERS: [&str; 12] = ["google chrome", "firefox", "mozilla firefox", "brave", "opera gx", "opera gx browser", "opera", "opera browser", "vivaldi", "arc", "zen browser", "microsoft edge"];
 /// Épinglées par Windows lui-même, pas par la personne.
 const PRESET: [&str; 7] = ["microsoft store", "copilot", "microsoft copilot", "microsoft 365 copilot", "microsoft edge", "outlook", "dev home"];
@@ -78,7 +78,8 @@ pub fn arrange(apps: &[Found], bar: &[Found], web: &str) -> Vec<Pin> {
     loose.extend(bar.iter().filter(|f| !PRESET.contains(&plain(&f.name).as_str()) && take(f)).take(MAX_LOOSE).map(pin));
     let mut chats: Vec<(usize, &Found)> = apps.iter().filter_map(|f| Some((rank(&plain(&f.name), &CHATS)?, f))).collect();
     chats.sort_by_key(|x| x.0);
-    loose.extend(chats.into_iter().map(|x| x.1).filter(|f| take(f)).take(2).map(pin));
+    let chats: Vec<Pin> = chats.into_iter().map(|x| x.1).filter(|f| take(f)).take(MAX).map(pin).collect();
+    if chats.len() > 2 { folders.push(Pin::Folder(Folder { id: "auto-reseaux".into(), name: "Réseaux".into(), color: "#1fb5a3".into(), apps: chats })); } else { loose.extend(chats); }
     loose.extend(folders);
     loose
 }
@@ -131,6 +132,12 @@ mod tests {
         let apps = [f("Microsoft Edge"), f("Google Chrome"), files(), f("Steam"), game("Among Us"), game("Rocket League"), game("Rocket League Support"), f("Spotify"), f("VLC media player"), f("Discord"), f("WhatsApp"), f("Blender 4.2"), f("Bloc-notes"), f("Word"), f("Calculatrice"), f("Paramètres"), f("Wordle Helper"), f("Terminal")];
         let bar = [f("Microsoft Edge"), f("Disquaire"), f("Discord"), f("Microsoft Store")];
         assert_eq!(show(&arrange(&apps, &bar, "chrome")), ["Explorateur de fichiers", "Disquaire", "Discord", "WhatsApp", "Médias : Google Chrome, Spotify, VLC media player", "Utilitaires : Calculatrice, Paramètres, Bloc-notes", "Word", "Blender 4.2", "Jeux : Among Us, Rocket League, Steam"]);
+    }
+    #[test]
+    fn reseaux() {
+        let apps = [f("TikTok"), f("Instagram"), f("WhatsApp"), f("Discord"), files()];
+        assert_eq!(show(&arrange(&apps, &[f("Discord")], "")), ["Explorateur de fichiers", "Discord", "Réseaux : WhatsApp, Instagram, TikTok"]);
+        assert_eq!(show(&arrange(&apps, &[], "")), ["Explorateur de fichiers", "Réseaux : Discord, WhatsApp, Instagram, TikTok"]);
     }
     #[test]
     fn pc_neuf() {

@@ -27,13 +27,13 @@ pub const MAX: usize = 12;
 pub struct Base { pub name: &'static str, pub line: &'static str, main: &'static str, other: &'static str, all: &'static str, /// Limites d'IA en très grand quand tout est sur une barre.
     big: bool }
 pub const BASES: [Base; 4] = [
-    Base { name: "Complet", line: "Foot et transports", big: true, main: "start apps | media todos foot discord twitch series deck transit | lueur notes sound system clock", other: "start apps | monitor timer time discord deck clip tidy ai | sound system clock",
+    Base { name: "Printemps", line: "Un peu de tout", big: true, main: "start apps | media todos foot discord twitch series deck transit | lueur notes sound system clock", other: "start apps | monitor timer time discord deck clip tidy ai | sound system clock",
         all: "start apps | monitor ai media todos foot timer time discord twitch series deck transit tidy clip | lueur notes system sound clock" },
-    Base { name: "Foot", line: "Foot, séries et lives", big: false, main: "start apps | media todos foot discord series deck | notes sound system clock", other: "start apps | monitor timer discord twitch clip tidy | sound system clock",
+    Base { name: "Été", line: "Foot, séries et lives", big: false, main: "start apps | media todos foot discord series deck | notes sound system clock", other: "start apps | monitor timer discord twitch clip tidy | sound system clock",
         all: "start apps | monitor media todos foot timer discord twitch series deck clip tidy | notes system sound clock" },
-    Base { name: "Lives", line: "Lives et séries", big: false, main: "start apps | media todos discord twitch series deck | notes sound system clock", other: "start apps | monitor timer discord twitch clip tidy ai | sound system clock",
+    Base { name: "Automne", line: "Lives et séries", big: false, main: "start apps | media todos discord twitch series deck | notes sound system clock", other: "start apps | monitor timer discord twitch clip tidy ai | sound system clock",
         all: "start apps | monitor media todos timer discord twitch clip tidy ai series deck | notes system sound clock" },
-    Base { name: "Trajets", line: "Lives et transports", big: false, main: "start apps | media todos discord twitch series deck transit | notes sound system clock", other: "start apps | monitor timer discord twitch clip tidy ai | sound system clock",
+    Base { name: "Hiver", line: "Lives et transports", big: false, main: "start apps | media todos discord twitch series deck transit | notes sound system clock", other: "start apps | monitor timer discord twitch clip tidy ai | sound system clock",
         all: "start apps | monitor media todos timer discord twitch clip tidy ai series deck transit | notes system sound clock" },
 ];
 impl Base {
