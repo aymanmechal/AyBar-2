@@ -1,9 +1,9 @@
 # AyBar 2 : où on en est
 
-Mis à jour le 31 décembre 2026. Dernière version publiée : **2.0.0-alpha.37**. Moins de 80 lignes : retire ce qui est terminé.
+Mis à jour le 31 décembre 2026. Dernière version publiée : **2.0.0-alpha.38**. Moins de 80 lignes : retire ce qui est terminé.
 
 **État** : l'alpha.37 met quatre barres de base (Printemps, Été, Automne, Hiver) à l'accueil et dans « Nouveau profil », et un dossier Réseaux
-au premier lancement ; l'alpha.36 n'a pas été publiée. L'alpha.35 réunit les profils de barre (huit modèles), la photo Discord, le sous-dossier par glisser et les alpha.33 et .34, jamais
+au premier lancement ; l'alpha.36 n'a pas été publiée. L'alpha.38 réduit le dossier Utilitaires. L'alpha.35 réunit les profils de barre (huit modèles), la photo Discord, le sous-dossier par glisser et les alpha.33 et .34, jamais
 publiées. Aucune vraie photo Discord vue encore. Coupure d'Internet jamais essayée en vrai, Ayman verra plus tard. Mentions d'un serveur
 Discord : format supposé. Ayman attend d'être sûr avant de proposer AyBar à ses amis. Signature : seul le Microsoft Store évite
 l'avertissement ; reporté.
@@ -31,7 +31,7 @@ Alpha.35 :
 
 Alpha.20, impossible à essayer sur GitHub :
 
-- [ ] LoL et Valorant avec leur anti-triche, AyBar ouvert.
+- [ ] LoL et Valorant avec leur anti-triche, AyBar ouvert. À faire avant de l'envoyer à ceux qui y jouent.
 - [ ] Vrai OBS, option activée : barre visible, agenda et notes absents de l'aperçu.
 - [ ] Vraie connexion Twitch.
 - [x] Discord (alpha.30) : validé par Ayman le 30 décembre.
@@ -50,6 +50,8 @@ Un point raté : note ici l'action faite et ce que tu as vu.
 - Place de la barre perdue au hasard (fenêtre agrandie derrière la barre, surtout après un changement de taille ou à deux écrans) :
   les demandes d'AyBar arrivaient à sa propre fausse barre, posée pour lire les icônes cachées. Corrigé dans l'alpha.22 : elle
   s'écarte pendant la demande (`aside` dans `src/sys/tray.rs`). Mesuré : 24 changements de taille sur 24 ; avant, 1 sur 4 à un passage et 4 sur 4 au suivant.
+- Panneau fermé ou annonce en retard dans les essais : Everything s'installait à un moment imprévisible, et son installeur passait devant.
+  L'essai attend maintenant la fin de l'installation avant Twitch, les transports et les séries (après l'alpha.38).
 - Clics à côté dans les essais quand la barre bougeait (rappel ou réveil qui sonne) : AyBar pose un fichier `.bouge` pendant une
   animation, et `go` attend (alpha.35).
 - Clics perdus au hasard dans les essais (réglages, Démarrer) : le fichier `AYBAR_ZONES` restait périmé si l'essai le lisait

@@ -746,6 +746,12 @@ check('copie du jour', (lambda l: len(l) == 1 and (l[0] / 'reglages.json').exist
 go('Close'); go('Open(Folder(', 'barre'); shot('73-dossier-neuf'); check('PC neuf : un dossier s\'ouvre', zone('Run(', 'panneau') or zone('App(', 'panneau')); close()
 go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(1)'); n = len(mine()['pins'])
 go('ArrangeAsk'); go('Arrange'); check('refaire ma barre', until(lambda: zone('Restore', 'barre'), 15)); time.sleep(3); shot('74-refaite'); go('Restore', 'barre'); time.sleep(1); check('refaire : annulé', len(mine()['pins']) == n, (n, len(mine()['pins'])))
+# Everything : installé tout seul, puis relancé s'il se ferme. Ici et pas plus tard : l'installeur passe devant, et fermerait un panneau de la suite
+ev = lambda: u.FindWindowW('EVERYTHING_TASKBAR_NOTIFICATION', None); move(700, 300)
+def wait_ev(s): return until(lambda: move(700 + int(time.time()) % 9, 300) or ev(), s)
+check('Everything installé tout seul', wait_ev(150), (NEUF / 'AyBar 2' / 'aybar.log').read_text(encoding='utf8')[-400:]); time.sleep(3); shot('80-everything')
+sv = subprocess.run(['sc', 'query', 'Everything'], capture_output=True, text=True).stdout; check('Everything : service', 'RUNNING' in sv, sv)
+subprocess.run(['taskkill', '/f', '/im', 'Everything.exe'], capture_output=True); time.sleep(1); print('fermé :', not ev()); check('Everything relancé', wait_ev(80)); time.sleep(8)
 # Twitch : relié avec un code, chaînes en direct, alerte au début d'une chaîne
 direct.append({'type': 'live', 'user_id': '1', 'user_login': 'lapote', 'user_name': 'LaPote', 'game_name': 'League of Legends', 'title': 'Essai', 'viewer_count': 84, 'started_at': '2026-12-29T18:00:00Z'})
 go('Open(Twitch)', 'barre'); shot('110-twitch-relier'); go('TwitchLogin'); check('Twitch : relié', until(lambda: (NEUF / 'AyBar 2' / 'twitch.bin').exists(), 20), demandes)
@@ -829,12 +835,6 @@ go('Open(Start)', 'barre'); go('Open(Settings)'); go('Tab(0)'); go('Set("stream"
 check('direct : agenda absent de l\'image', not seen('Open(Agenda)', '116-direct-agenda')); check('direct : barre et Twitch à l\'image', orange() > 200 and seen('Open(Twitch)', '117-direct-twitch'))
 go('Open(Agenda)', 'barre'); check('direct : l\'agenda marche toujours', until(panel, 5)); close()
 olog('==== Shutting down ===='); q.kill(); time.sleep(12); check('direct fini : agenda à l\'image', seen('Open(Agenda)', '118-direct-fini'))
-# Everything : installé tout seul, puis relancé s'il se ferme
-ev = lambda: u.FindWindowW('EVERYTHING_TASKBAR_NOTIFICATION', None); move(700, 300)
-def wait_ev(s): return until(lambda: move(700 + int(time.time()) % 9, 300) or ev(), s)
-check('Everything installé tout seul', wait_ev(150), (NEUF / 'AyBar 2' / 'aybar.log').read_text(encoding='utf8')[-400:]); time.sleep(3); shot('80-everything')
-sv = subprocess.run(['sc', 'query', 'Everything'], capture_output=True, text=True).stdout; check('Everything : service', 'RUNNING' in sv, sv)
-subprocess.run(['taskkill', '/f', '/im', 'Everything.exe'], capture_output=True); time.sleep(1); print('fermé :', not ev()); check('Everything relancé', wait_ev(80)); time.sleep(8)
 go('Open(Start)', 'barre'); text('charmap'); check('fichiers trouvés', until(lambda: sum(a.startswith('Result(') for n, a, x, y in zones()) > 4, 90)); time.sleep(0.5); shot('81-fichiers'); close()
 go('Open(Agenda)', 'barre', right=True); go('Quit'); check('PC neuf : quitter rend la barre de Windows', until(lambda: p.poll() is not None and tray(), 8)); p.kill() if p.poll() is None else None
 # installer, se mettre à jour (fausse version), redémarrer, désinstaller
