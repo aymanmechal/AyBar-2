@@ -18,7 +18,7 @@ Rien de Windows n'est supprimé ni remplacé.
 ## Avec tes jeux
 
 - En plein écran, la barre se cache et AyBar retire son écoute du clavier.
-- AyBar ne lit pas et ne modifie pas les jeux. L'essai avec les anti-triche (Vanguard, EA) est encore à faire sur un vrai PC.
+- AyBar ne lit pas et ne modifie pas les jeux. LoL a été essayé avec Vanguard, AyBar ouvert. Valorant et l'anti-triche d'EA restent à essayer.
 - Avec deux écrans, le second garde une barre complète pendant que tu joues.
 - Tu fais des directs avec OBS ? Réglages, Apparence, « Cacher mes infos perso en direct » : la barre reste à l'image, pas ton agenda, tes notes ni tes messages. Vérifie dans ton aperçu avant ton premier direct.
 
