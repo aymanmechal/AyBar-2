@@ -49,7 +49,8 @@ print('écrans', S)
 check('deux écrans', len(S) > 1, S)
 if len(S) < 2: sys.exit(1)
 A, B = S[0], S[1]
-(DIR / 'reglages.json').write_text(json.dumps({'mode': 'clair', 'morning': False, 'replace': True, 'tiles': ['start', 'apps', 'now', 'deck', 'notes', 'system', 'clock'], 'deck': [{'id': 'e1', 'label': 'Jeu', 'icon': 'manette', 'color': '#3478f6', 'mood': {'veil': 2, 'panels': [['timer', B[0] + 40, B[1] + 40]]}}], 'bars': {f'{B[0]},{B[1]}': ['start', 'apps', 'monitor', 'time', 'clock']}}), encoding='utf8')
+# sans Everything : son installeur passe devant et ferme le panneau ouvert ; `reel.py` l'essaie déjà
+(DIR / 'reglages.json').write_text(json.dumps({'mode': 'clair', 'morning': False, 'replace': True, 'everything': False, 'tiles': ['start', 'apps', 'now', 'deck', 'notes', 'system', 'clock'], 'deck': [{'id': 'e1', 'label': 'Jeu', 'icon': 'manette', 'color': '#3478f6', 'mood': {'veil': 2, 'panels': [['timer', B[0] + 40, B[1] + 40]]}}], 'bars': {f'{B[0]},{B[1]}': ['start', 'apps', 'monitor', 'time', 'clock']}}), encoding='utf8')
 p = subprocess.Popen([str(EXE)], env={**os.environ, 'AYBAR_DIR': str(DIR), 'AYBAR_ZONES': str(ZONES)})
 check('une barre par écran', until(lambda: has(A, 'Open(Start)') and has(B, 'Open(Start)'), 15)); time.sleep(3); shot('01-deux-barres')
 check('barres de Windows cachées', not bars('Shell_SecondaryTrayWnd'), bars('Shell_SecondaryTrayWnd'))
