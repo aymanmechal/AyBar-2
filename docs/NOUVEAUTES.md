@@ -1,5 +1,9 @@
 # AyBar 2
 
+## 2.0.0-alpha.38 · 31 décembre 2026
+
+- Au premier lancement, le dossier « Utilitaires » va à l'essentiel : Calculatrice, Capture d'écran, Photos, Paramètres, et deux de tes propres outils au plus.
+
 ## 2.0.0-alpha.37 · 31 décembre 2026
 
 - Accueil : choisis ta barre parmi quatre toutes prêtes : Printemps, Été, Automne ou Hiver. Elle se pose tout de suite, sur chaque écran. Ajoute ou retire ensuite ce que tu veux.

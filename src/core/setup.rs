@@ -14,7 +14,7 @@ struct Group { id: &'static str, name: &'static str, color: &'static str, /// Du
     basic: &'static [&'static str] }
 const GROUPS: [Group; 6] = [
     Group { id: "medias", name: "Médias", color: "#e5484d", words: &["spotify", "deezer", "apple music", "youtube music", "tidal", "amazon music", "soundcloud", "qobuz", "itunes", "vlc media player", "vlc", "netflix", "disney", "prime video", "amazon prime video", "crunchyroll", "twitch", "plex", "emby", "jellyfin", "kodi", "stremio", "apple tv", "mpc hc", "mpc be", "potplayer", "lecteur multimedia", "media player", "films et tv", "movies tv"], basic: &["lecteur multimedia", "media player", "films et tv", "movies tv"] },
-    Group { id: "outils", name: "Utilitaires", color: "#f2a93a", words: &["calculatrice", "calculator", "outil capture d ecran", "outil capture", "snipping tool", "photos", "parametres", "settings", "bloc notes", "notepad", "gestionnaire des taches", "task manager", "appareil photo", "camera", "everything", "7 zip file manager", "winrar", "nvidia app", "nvidia geforce experience", "amd software", "msi afterburner", "logitech g hub", "razer synapse", "corsair icue", "steelseries gg", "bitwarden", "keepass", "qbittorrent", "teamviewer", "anydesk", "magnetophone", "enregistreur vocal"], basic: &["calculatrice", "calculator", "outil capture d ecran", "outil capture", "snipping tool", "photos", "parametres", "settings", "bloc notes", "notepad", "gestionnaire des taches", "task manager", "appareil photo", "camera", "everything", "7 zip file manager", "winrar", "nvidia app", "nvidia geforce experience", "amd software", "msi afterburner", "logitech g hub", "razer synapse", "corsair icue", "steelseries gg", "bitwarden", "keepass", "qbittorrent", "teamviewer", "anydesk", "magnetophone", "enregistreur vocal"] },
+    Group { id: "outils", name: "Utilitaires", color: "#f2a93a", words: &["calculatrice", "calculator", "outil capture d ecran", "outil capture", "snipping tool", "photos", "parametres", "settings", "everything", "7 zip file manager", "winrar", "nvidia app", "nvidia geforce experience", "amd software", "msi afterburner", "logitech g hub", "razer synapse", "corsair icue", "steelseries gg", "bitwarden", "keepass", "qbittorrent", "teamviewer", "anydesk"], basic: &["calculatrice", "calculator", "outil capture d ecran", "outil capture", "snipping tool", "photos", "parametres", "settings", "everything", "7 zip file manager", "winrar", "nvidia app", "nvidia geforce experience", "amd software", "msi afterburner", "logitech g hub", "razer synapse", "corsair icue", "steelseries gg", "bitwarden", "keepass", "qbittorrent", "teamviewer", "anydesk"] },
     Group { id: "code", name: "IA et code", color: "#36b25b", words: &["claude", "chatgpt", "perplexity", "lm studio", "visual studio code", "cursor", "visual studio", "intellij idea", "pycharm", "webstorm", "rider", "android studio", "sublime text", "notepad++", "github desktop", "docker desktop", "postman", "git bash", "unity hub", "unity", "unreal engine", "godot", "filezilla", "putty", "winscp", "windows terminal", "terminal"], basic: &["windows terminal", "terminal"] },
     Group { id: "documents", name: "Documents", color: "#c544c0", words: &["word", "excel", "powerpoint", "microsoft word", "microsoft excel", "microsoft powerpoint", "notion", "obsidian", "onenote", "libreoffice writer", "libreoffice calc", "libreoffice impress", "libreoffice", "wps office", "adobe acrobat", "acrobat reader", "foxit pdf reader", "google drive", "dropbox", "evernote", "anki", "onedrive", "pense betes", "sticky notes"], basic: &["onenote", "onedrive", "pense betes", "sticky notes"] },
     Group { id: "creation", name: "Création", color: "#9b5de5", words: &["adobe photoshop", "photoshop", "adobe illustrator", "adobe premiere pro", "adobe after effects", "adobe lightroom", "adobe lightroom classic", "adobe indesign", "davinci resolve", "capcut", "canva", "figma", "blender", "gimp", "krita", "inkscape", "affinity", "clip studio paint", "obs studio", "audacity", "fl studio", "ableton live", "reaper", "paint net", "cinema 4d", "sketchup", "vegas pro", "paint", "microsoft clipchamp", "clipchamp"], basic: &["paint", "microsoft clipchamp", "clipchamp"] },
@@ -28,6 +28,8 @@ const PRESET: [&str; 7] = ["microsoft store", "copilot", "microsoft copilot", "m
 /// Raccourcis posés à côté d'une app : aide, réglages, pilotes…
 const SIDE: [&str; 27] = ["support", "manual", "manuel", "setup", "installer", "install", "configuration", "config", "help", "aide", "notes", "readme", "documentation", "website", "site", "sdk", "server", "redistributable", "crash", "safe", "reset", "update", "updater", "license", "repair", "benchmark", "editor"];
 const MAX: usize = 9;
+/// Utilitaires : quatre de Windows, et de quoi en ajouter deux.
+const TOOLS: usize = 6;
 const MAX_LOOSE: usize = 6;
 /// Jeux, avant leurs lanceurs.
 const GAMES: usize = 8;
@@ -69,7 +71,7 @@ pub fn arrange(apps: &[Found], bar: &[Found], web: &str) -> Vec<Pin> {
         if g.id == "medias" && basic { loose.extend(web.map(pin)); continue; }
         // seules des apps fournies avec Windows : un dossier si elles sont plusieurs, sinon rien
         if l.len() < 2 && basic { continue; }
-        let mut l: Vec<Pin> = l.into_iter().map(|x| x.1).filter(|f| take(f)).take(if g.id == "jeux" { MAX + 3 } else { MAX }).map(pin).collect();
+        let mut l: Vec<Pin> = l.into_iter().map(|x| x.1).filter(|f| take(f)).take(match g.id { "jeux" => MAX + 3, "outils" => TOOLS, _ => MAX }).map(pin).collect();
         if g.id == "medias" { if let Some(w) = web { l.insert(0, pin(w)); } }
         if l.len() > 1 { folders.push(Pin::Folder(Folder { id: format!("auto-{}", g.id), name: g.name.into(), color: g.color.into(), apps: l })); } else { folders.extend(l); }
     }
@@ -131,7 +133,7 @@ mod tests {
         let game = |n: &str| Found { game: true, ..f(n) };
         let apps = [f("Microsoft Edge"), f("Google Chrome"), files(), f("Steam"), game("Among Us"), game("Rocket League"), game("Rocket League Support"), f("Spotify"), f("VLC media player"), f("Discord"), f("WhatsApp"), f("Blender 4.2"), f("Bloc-notes"), f("Word"), f("Calculatrice"), f("Paramètres"), f("Wordle Helper"), f("Terminal")];
         let bar = [f("Microsoft Edge"), f("Disquaire"), f("Discord"), f("Microsoft Store")];
-        assert_eq!(show(&arrange(&apps, &bar, "chrome")), ["Explorateur de fichiers", "Disquaire", "Discord", "WhatsApp", "Médias : Google Chrome, Spotify, VLC media player", "Utilitaires : Calculatrice, Paramètres, Bloc-notes", "Word", "Blender 4.2", "Jeux : Among Us, Rocket League, Steam"]);
+        assert_eq!(show(&arrange(&apps, &bar, "chrome")), ["Explorateur de fichiers", "Disquaire", "Discord", "WhatsApp", "Médias : Google Chrome, Spotify, VLC media player", "Utilitaires : Calculatrice, Paramètres", "Word", "Blender 4.2", "Jeux : Among Us, Rocket League, Steam"]);
     }
     #[test]
     fn reseaux() {
@@ -142,7 +144,7 @@ mod tests {
     #[test]
     fn pc_neuf() {
         let apps = [f("Microsoft Edge"), files(), f("Bloc-notes"), f("Paint"), f("Calculatrice"), f("Outil Capture d’écran"), f("Lecteur multimédia")];
-        assert_eq!(show(&arrange(&apps, &[], "edge")), ["Microsoft Edge", "Explorateur de fichiers", "Utilitaires : Calculatrice, Outil Capture d’écran, Bloc-notes"]);
+        assert_eq!(show(&arrange(&apps, &[], "edge")), ["Microsoft Edge", "Explorateur de fichiers", "Utilitaires : Calculatrice, Outil Capture d’écran"]);
         assert!(arrange(&[], &[], "").is_empty());
     }
     #[test]
