@@ -78,16 +78,17 @@ pub fn senders(w: &Work, h: isize) {
     thread(move || { let mut said = String::new(); for ms in [300, 1200, 3500] {
         std::thread::sleep(Duration::from_millis(ms));
         let l = super::badge::senders(h);
-        if l.is_empty() { continue; }
         let n = l.len();
-        o.send(Msg::Senders(l));
-        let f = super::badge::faces(h);
+        if n > 0 { o.send(Msg::Senders(l)); }
+        let f = if n > 0 { super::badge::faces(h) } else { vec![] };
         // des nombres seulement, jamais un nom
         let s = format!("Discord : {n} non lu(s), {} photo(s)", f.len());
         if s != said { super::log(&s); said = s; }
         for (who, px) in f { o.send(Msg::Crest(format!("dc:{who}"), Some(px))); }
     } });
 }
+/// Fenêtre cachée derrière une autre : Discord ne la redessine plus, la photo d'un nouveau message n'y est pas encore.
+pub fn faces(w: &Work, h: isize) { let o = w.out.clone(); thread(move || for (who, px) in super::badge::faces(h) { o.send(Msg::Crest(format!("dc:{who}"), Some(px))); }); }
 pub fn enter(h: isize, who: String) { thread(move || super::badge::enter(h, &who)); }
 pub fn net_check(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Fault(net::check()))); }
 /// `h` : fenêtre du jeu, ou 0. Une seule mesure à la fois.

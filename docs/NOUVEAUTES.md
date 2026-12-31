@@ -1,5 +1,10 @@
 # AyBar 2
 
+## 2.0.0-alpha.41 · 31 décembre 2026
+
+- Discord : la photo de qui t'écrit reste quand plusieurs messages arrivent, y compris si tu les lis dans AyBar. Si Discord était caché derrière une autre fenêtre, elle arrive dès qu'il redevient visible.
+- Un dossier de serveurs fermé est reconnu avec les vrais textes de Discord, et un groupe s'affiche avec son nom seul.
+
 ## 2.0.0-alpha.40 · 31 décembre 2026
 
 - Discord : une mention venue d'un dossier de serveurs n'est plus attribuée au premier serveur du dossier. AyBar montre le dossier, car Discord ne dit pas lequel quand il est fermé.

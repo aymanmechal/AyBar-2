@@ -37,15 +37,21 @@ pub fn from_text(s: &str) -> u8 { s.split(|c: char| !c.is_ascii_digit()).find(|x
 pub struct Sender { pub who: String, pub n: u32, pub server: bool, /// Dossier de serveurs fermé : Discord ne dit pas lequel.
     pub folder: bool }
 fn number(s: &str) -> Option<u32> { s.split_whitespace().next()?.parse().ok().filter(|n| *n > 0) }
-/// « Léa , 2 messages non lus ».
-pub fn dm(s: &str) -> Option<Sender> { let (who, n) = s.rsplit_once(',')?; Some(Sender { who: Some(who.trim()).filter(|w| !w.is_empty())?.into(), n: number(n)?, server: false, folder: false }) }
-/// « 2 mentions, Les potes », dans un sens ou dans l'autre. Un dossier sans nom s'appelle comme ses serveurs : « 1 mention, A, B, ..., dossier ».
+/// « Léa , 2 messages non lus ». Un groupe : « Les potes, message de groupe , 2 messages non lus ».
+pub fn dm(s: &str) -> Option<Sender> {
+    let (who, n) = s.rsplit_once(',')?;
+    let who = [", message de groupe", ", Group Message"].iter().find_map(|x| who.trim().strip_suffix(x)).unwrap_or(who);
+    Some(Sender { who: Some(who.trim()).filter(|w| !w.is_empty())?.into(), n: number(n)?, server: false, folder: false })
+}
+/// « 2 mentions, Les potes », dans un sens ou dans l'autre. Un dossier sans nom s'appelle comme ses serveurs : « A, B, ..., dossier , 1 mention non lue, réduit ».
 pub fn server(s: &str) -> Option<Sender> {
     let l: Vec<&str> = s.split(',').map(str::trim).collect();
     let i = l.iter().position(|x| x.to_lowercase().contains("mention") && number(x).is_some())?;
     let is = |x: &str, w: &[&str]| w.contains(&x.to_lowercase().as_str());
-    let folder = l.last().is_some_and(|x| is(x, &["dossier", "folder"]));
-    let end = l.len() - folder as usize;
+    // après « dossier » : ses mentions et son état, jamais un nom
+    let end = l.iter().rposition(|x| is(x, &["dossier", "folder"])).filter(|k| *k > 0 && (*k + 1 == l.len() || *k + 1 == i));
+    let folder = end.is_some();
+    let end = end.unwrap_or(l.len());
     let who: Vec<&str> = l[..end].iter().enumerate().filter(|(j, x)| *j != i && !x.is_empty() && !is(x, &["non lu", "non lus", "unread"])).map(|x| if *x.1 == "..." { "…" } else { *x.1 }).collect();
     Some(Sender { who: Some(who.join(", ")).filter(|w| !w.is_empty())?, n: number(l[i])?, server: true, folder })
 }
@@ -81,6 +87,9 @@ mod tests {
         assert_eq!((server("2 mentions, Les potes"), server("non lu, Les potes, 1 mention"), server("non lu, Les potes"), server("mention, 3 amis")), (s("Les potes", 2, true), s("Les potes", 1, true), None, None));
         let f = |w: &str, n| Some(Sender { who: w.into(), n, server: true, folder: true });
         assert_eq!((server("1 mention, Zenkai , Les potes , ... , dossier"), server("non lu, Jeux, 3 mentions, dossier"), server("Zenkai , Les potes , dossier")), (f("Zenkai, Les potes, …", 1), f("Jeux", 3), None));
+        // textes relevés dans Discord
+        assert_eq!((server("Zenkai , Les potes , ... , dossier , 1\u{a0}mention non lue, réduit"), server("Jeux, folder , 3 unread mentions"), server("2\u{a0}mentions, Les potes")), (f("Zenkai, Les potes, …", 1), f("Jeux", 3), s("Les potes", 2, true)));
+        assert_eq!((dm("Les potes, message de groupe , 4 messages non lus"), dm("Léa , 3 messages non lus")), (s("Les potes", 4, false), s("Léa", 3, false)));
     }
     #[test]
     fn photo_du_bon_expediteur() {

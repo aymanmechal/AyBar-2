@@ -87,9 +87,10 @@ fn read_at(h: isize, open: Option<&str>) -> windows::core::Result<Vec<(Sender, O
                 let e = all.GetElement(i)?;
                 let Some(s) = dm(&e.CachedName()?.to_string()) else { continue };
                 if open == Some(s.who.as_str()) { ui.ControlViewWalker()?.GetParentElement(&e)?.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId)?.Invoke()?; return Ok(l); }
+                // la liste bouge pendant la lecture : une photo introuvable n'efface pas les autres
                 let (w, mut e, mut at) = (ui.ControlViewWalker()?, e, None);
                 for _ in 0..4 {
-                    let r = e.CurrentBoundingRectangle()?;
+                    let Ok(r) = e.CurrentBoundingRectangle() else { break };
                     if square(&r) { at = Some(r); break; }
                     let Ok(p) = w.GetParentElement(&e) else { break };
                     e = p;

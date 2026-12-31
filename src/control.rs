@@ -326,6 +326,7 @@ impl Core {
         if let Some(t) = self.a.todos.iter_mut().find(|t| !t.done && !t.rung && t.due == Some(n.day) && t.min.is_some_and(|m| m <= n.min && n.min < m + 5)) { t.rung = true; let s = t.text.clone(); self.ring(s); self.save(); }
         if let Some(m) = &mut self.a.media { if m.playing && m.dur > 0. { m.pos = (m.pos + 1.).min(m.dur); } }
         self.alarms(now);
+        self.faces();
         self.upkeep(now);
         self.keep_everything(now);
         self.offer_glow();
@@ -374,7 +375,7 @@ impl Core {
             Msg::Update(r) => self.updated(r),
             Msg::Everything(r) => { self.got_everything(r); return; }
             Msg::Unread(h, n) => self.unread(h, n),
-            Msg::Senders(l) => if a.held.is_some_and(|n| n > 0) { a.senders = l; },
+            Msg::Senders(l) => if a.unread().is_some_and(|n| n > 0) { a.senders = l; },
             Msg::Solo(r) => self.solo(r),
             Msg::MediaVol(v, d) => {
                 // lecteur absent du mélangeur : le volume général

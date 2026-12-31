@@ -237,7 +237,7 @@ impl Core {
             Panel::Discord => {
                 self.a.own_app = false;
                 // Discord était réduit quand le message est arrivé : nouvel essai
-                if self.a.senders.iter().any(|s| self.a.face_of(s).is_none()) { if let Some((h, _)) = self.a.unread.iter().max_by_key(|x| *x.1) { crate::sys::worker::senders(&self.work, *h); } }
+                if self.a.senders.is_empty() || self.faceless() { if let Some((h, _)) = self.a.unread.iter().max_by_key(|x| *x.1) { crate::sys::worker::senders(&self.work, *h); } }
             }
             Panel::Tidy => self.tidy_look(),
             Panel::Big => self.big_look(),

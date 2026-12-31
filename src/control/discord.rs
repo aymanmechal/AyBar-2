@@ -12,6 +12,12 @@ impl Core {
         if n.is_some_and(|n| n > 0) { crate::sys::worker::senders(&self.work, h); }
         self.forget_senders();
     }
+    /// Quelqu'un attend une réponse, sans sa photo.
+    pub(super) fn faceless(&self) -> bool { self.a.senders.iter().any(|s| !s.folder && self.a.face_of(s).is_none()) }
+    pub(super) fn faces(&self) {
+        if self.a.now.sec % 15 != 0 || self.playing() || !self.faceless() { return; }
+        if let Some((h, _)) = self.a.unread.iter().max_by_key(|x| *x.1) { crate::sys::worker::faces(&self.work, *h); }
+    }
     fn forget_senders(&mut self) { if self.a.held.is_none_or(|n| n == 0) { self.a.senders.clear(); } }
     /// Discord ouvert devant : il montre lui-même ses messages, la pastille gardée repart de la sienne.
     pub(super) fn discord_seen(&mut self) {

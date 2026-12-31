@@ -353,6 +353,8 @@ pub fn run(rx: Receiver<Ask>, out: impl Fn(Out)) {
         if l.s != was { show(&l.s); }
         if let Some(f) = l.faces.pop() {
             let px = http::get("cdn.discordapp.com", &format!("/avatars/{f}.png?size=64"), "").filter(|r| r.0 == 200).and_then(|r| wall::decode(&r.1, 64));
+            // pas reçue : redemandée au prochain message
+            if px.is_none() { l.had.retain(|x| *x != f); }
             out(Out::Face(f, px));
         }
     }

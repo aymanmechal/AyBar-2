@@ -409,6 +409,10 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         let px = (0..48 * 48).flat_map(|i| { let (x, y) = (i % 48, i / 48); let d = ((x as f32 - 39.).powi(2) + (y as f32 - 39.).powi(2)).sqrt(); let (hx, hy) = (x as f32 - 24., y as f32 - 20.); if d < 8. { [60, 63, 242, 255] } else if d < 12. { [40, 34, 32, 255] } else if hx * hx + hy * hy < 90. || (y > 32 && hx.abs() < 15.) { [120, 170, 225, 255] } else { [150, 110, (60 + y) as u8, 255] } }).collect();
         a.crests.insert("dc:Léa".into(), Img::new(48, 48, px));
         s.panel(&format!("{mode}-discord-qui"), &mut a, Panel::Discord, None);
+        // les mêmes, lus dans AyBar : la photo reste
+        a.voice.inbox = (0..3).map(|i| crate::sys::discord::Note { channel: "2".into(), who: "Léa".into(), text: "t'es là ?".into(), at: a.unix - 60 * (3 - i), ..Default::default() }).collect();
+        s.panel(&format!("{mode}-discord-plusieurs"), &mut a, Panel::Discord, None);
+        a.voice.inbox.clear();
         a.crests.remove("dc:Léa");
         (a.voice.notes, a.senders) = (false, vec![]);
         a.cfg.discord.unread = true;

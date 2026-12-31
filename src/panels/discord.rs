@@ -98,6 +98,16 @@ pub fn set(ui: &mut Ui, a: &App, c: R) -> f32 {
     y + 34. + P
 }
 
+/// Le nombre tombe là où Discord a mis le sien.
+fn count(ui: &mut Ui, k: R, n: usize) {
+    let t = ui.t;
+    let n = n.min(99).to_string();
+    let w = 11. + 6.5 * n.len() as f32;
+    let q = r(k.right() + 3. - w, k.bottom() - 14.5, w, 17.5);
+    ui.c.rect(q.pad(-2., -2.), 11., t.surface);
+    ui.c.rect(q, 9., t.accent);
+    ui.c.text(&n, q, Font::Strong, 11., t.on_accent, Al::M);
+}
 /// Qui a écrit, par conversation, la plus récente en premier. Un clic la déplie ; répondre se fait dans Discord.
 fn inbox(ui: &mut Ui, a: &App, c: R, mut y: f32) -> f32 {
     use crate::sys::discord::{Ask, Note, Status};
@@ -133,12 +143,14 @@ fn inbox(ui: &mut Ui, a: &App, c: R, mut y: f32) -> f32 {
             if i > 0 { ui.filet(b.x + S4, b.y, b.w - 2. * S4); }
             ui.row_bg(key("inbox", i), b.pad(2., 2.), false);
             let k = r(b.x + 10., b.cy() - 17., 34., 34.);
-            match a.crests.get(&n.face) { Some(im) => ui.c.image(im, k, 17., 1.), None => { ui.c.circle(k.cx(), k.cy(), 17., t.accent_soft); ui.c.text(&n.who.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), k, Font::Strong, 14., t.ink, Al::M); } }
+            let face = a.note_face(n);
+            let worn = face.is_some_and(|f| f.1);
+            match face { Some((im, _)) => { ui.c.image(im, k, 17., 1.); if worn { count(ui, k, g.len()); } } None => { ui.c.circle(k.cx(), k.cy(), 17., t.accent_soft); ui.c.text(&n.who.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), k, Font::Strong, 14., t.ink, Al::M); } }
             let ago = (a.unix - n.at) / 60;
             ui.c.text(&if ago < 1 { "maintenant".into() } else if ago < 60 { format!("{ago} min") } else { format!("{} h", ago / 60) }, r(b.right() - 84., b.y + 8., 72., 18.), Font::Text, 11.5, t.muted, Al::R);
             ui.text(&if n.place.is_empty() { n.who.clone() } else { [n.who.as_str(), n.guild.as_str(), n.place.as_str()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ") }, r(b.x + 54., b.y + 8., b.w - 144., 19.), Font::Strong, 13.5, t.ink);
             ui.text(&n.text.replace('\n', " "), r(b.x + 54., b.y + 27., b.w - 104., 18.), Font::Text, 12.5, t.muted);
-            if g.len() > 1 { let k = r(b.right() - 32., b.y + 27., 20., 18.); ui.c.rect(k, 9., t.accent); ui.c.text(&g.len().min(99).to_string(), k, Font::Strong, 11., t.on_accent, Al::M); }
+            if g.len() > 1 && !worn { let k = r(b.right() - 32., b.y + 27., 20., 18.); ui.c.rect(k, 9., t.accent); ui.c.text(&g.len().min(99).to_string(), k, Font::Strong, 11., t.on_accent, Al::M); }
             ui.hit(b, Act::DcOpen(n.channel.clone()));
             y += ROW;
             if a.dc_open != n.channel { continue; }
@@ -178,16 +190,7 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.row_bg(key("sender", i), q.pad(2., 2.), false);
             let k = r(q.x + 10., q.cy() - 17., 34., 34.);
             match a.face_of(s) {
-                Some(im) => {
-                    ui.c.image(im, k, 17., 1.);
-                    // le nombre tombe là où Discord a mis le sien
-                    let n = s.n.min(99).to_string();
-                    let w = 11. + 6.5 * n.len() as f32;
-                    let q = r(k.right() + 3. - w, k.bottom() - 14.5, w, 17.5);
-                    ui.c.rect(q.pad(-2., -2.), 11., t.surface);
-                    ui.c.rect(q, 9., t.accent);
-                    ui.c.text(&n, q, Font::Strong, 11., t.on_accent, Al::M);
-                }
+                Some(im) => { ui.c.image(im, k, 17., 1.); count(ui, k, s.n as usize); }
                 None if s.folder => { ui.c.circle(k.cx(), k.cy(), 17., t.accent_soft); ui.c.glyph(ic::FOLDER, k.cx(), k.cy(), 18., t.ink, Font::Icon); }
                 None => { ui.c.circle(k.cx(), k.cy(), 17., t.accent_soft); ui.c.text(&s.who.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), k, Font::Strong, 14., t.ink, Al::M); }
             }

@@ -475,6 +475,10 @@ impl App {
         let known = || v.members.iter().chain(v.there.iter().flatten()).find(|m| m.name == s.who).map(|m| &m.face).or_else(|| v.inbox.iter().find(|n| n.who == s.who).map(|n| &n.face)).and_then(|f| self.crests.get(f));
         self.crests.get(&format!("dc:{}", s.who)).or_else(|| if s.server { None } else { known() })
     }
+    /// Photo d'un message reçu : la sienne, sinon celle prise dans Discord, qui porte déjà une pastille.
+    pub fn note_face(&self, n: &crate::sys::discord::Note) -> Option<(&Rc<Img>, bool)> {
+        self.crests.get(&n.face).map(|i| (i, false)).or_else(|| self.crests.get(&format!("dc:{}", n.who)).filter(|_| n.place.is_empty()).map(|i| (i, true)))
+    }
     /// Prochain jour compté : titre, et jours restants.
     pub fn countdown(&self) -> Option<(&str, i64)> { self.cfg.counts.values().map(|(t, d)| (t.as_str(), d.num() - self.now.day.num())).filter(|x| x.1 >= 0).min_by_key(|x| x.1) }
     /// Un téléchargement vient d'arriver : la tuile se montre trois minutes.
