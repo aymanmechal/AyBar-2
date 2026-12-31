@@ -403,8 +403,8 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         a.unread.insert(0, 3);
         a.audio.mix.push(Mix { pid: 0, name: "Discord".into(), path: "C:\\Discord\\Discord.exe".into(), vol: 0.8, mute: false });
         s.panel(&format!("{mode}-discord"), &mut a, Panel::Discord, None);
-        let from = |who: &str, n, server| crate::core::badge::Sender { who: who.into(), n, server };
-        (a.voice.notes, a.senders) = (true, vec![from("Léa", 2, false), from("Les potes", 1, true)]);
+        let from = |who: &str, n, server| crate::core::badge::Sender { who: who.into(), n, server, folder: false };
+        (a.voice.notes, a.senders) = (true, vec![from("Léa", 2, false), from("Les potes", 1, true), crate::core::badge::Sender { folder: true, ..from("Zenkai, Révisions, FC27 entre nous, …", 1, true) }]);
         // une photo comme Discord la donne, sa pastille rouge comprise
         let px = (0..48 * 48).flat_map(|i| { let (x, y) = (i % 48, i / 48); let d = ((x as f32 - 39.).powi(2) + (y as f32 - 39.).powi(2)).sqrt(); let (hx, hy) = (x as f32 - 24., y as f32 - 20.); if d < 8. { [60, 63, 242, 255] } else if d < 12. { [40, 34, 32, 255] } else if hx * hx + hy * hy < 90. || (y > 32 && hx.abs() < 15.) { [120, 170, 225, 255] } else { [150, 110, (60 + y) as u8, 255] } }).collect();
         a.crests.insert("dc:Léa".into(), Img::new(48, 48, px));
@@ -482,7 +482,7 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             a.cfg.small = Some([(String::new(), vec!["twitch".to_string()])].into());
             s.bar_on(&format!("{mode}-barre-twitch-petit"), &mut a, (900., &["start", "twitch", "sound", "clock"].map(String::from)), false, None);
             a.cfg.small = None;
-            let nt = |c: &str, who: &str, place: &str, s: &str, m: i64| crate::sys::discord::Note { channel: c.into(), who: who.into(), place: place.into(), text: s.into(), face: String::new(), at: a.unix - m * 60 };
+            let nt = |c: &str, who: &str, place: &str, s: &str, m: i64| crate::sys::discord::Note { channel: c.into(), who: who.into(), place: place.into(), guild: if place.is_empty() { String::new() } else { "Les potes".into() }, text: s.into(), face: String::new(), at: a.unix - m * 60 };
             let (l, held) = (vec![nt("1", "Karim", "#général", "quelqu'un lance un LoL ce soir ?", 42), nt("2", "Léa", "", "t'es là ?", 9), nt("2", "Léa", "", "j'ai fini le visuel pour le site, dis-moi ce que tu en penses avant que je l'envoie", 8), nt("3", "Tom", "#foot", "BUUUT", 0)], a.held);
             a.held = Some(2);
             s.panel(&format!("{mode}-discord-proposer"), &mut a, Panel::Discord, None);

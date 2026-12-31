@@ -30,7 +30,7 @@ pub struct State { pub status: Status, pub error: String, pub user: String, /// 
     pub inbox: Vec<Note>, pub notes: bool, pub asking: bool, pub refused: bool }
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Note { pub channel: String, pub who: String, /// Salon ; vide : message privé.
-    pub place: String, pub text: String, pub face: String, pub at: i64 }
+    pub place: String, pub guild: String, pub text: String, pub face: String, pub at: i64 }
 /// Une notification de Discord : « Messi (#général) » et son texte.
 fn note(d: &Value, now: i64) -> Option<(Note, Option<String>)> {
     let title = d["title"].as_str().unwrap_or("");
@@ -39,7 +39,7 @@ fn note(d: &Value, now: i64) -> Option<(Note, Option<String>)> {
     let face = u["id"].as_str().zip(u["avatar"].as_str()).map(|(i, a)| format!("{i}/{a}"));
     let who = if who.is_empty() { u["global_name"].as_str().or(u["username"].as_str()).unwrap_or("?") } else { who };
     let text = d["body"].as_str().filter(|s| !s.trim().is_empty()).or(d["message"]["content"].as_str()).unwrap_or("").trim();
-    Some((Note { channel: d["channel_id"].as_str()?.into(), who: who.into(), place: place.into(), text: if text.is_empty() { "Image ou fichier".into() } else { text.chars().take(600).collect() }, face: face.clone().unwrap_or_default(), at: now }, face))
+    Some((Note { channel: d["channel_id"].as_str()?.into(), who: who.into(), place: place.into(), guild: String::new(), text: if text.is_empty() { "Image ou fichier".into() } else { text.chars().take(600).collect() }, face: face.clone().unwrap_or_default(), at: now }, face))
 }
 #[derive(Clone, PartialEq, Debug)]
 pub enum Ask { /// Numéro de l'app et son code secret ; vide : app d'AyBar.
@@ -141,7 +141,7 @@ fn member(v: &Value, me: &str, old: &[Member]) -> Option<(Member, Option<String>
         mute: on("mute", "self_mute"), deaf: on("deaf", "self_deaf"), talks: old.iter().any(|m| m.id == id && m.talks), volume: v["volume"].as_f64().unwrap_or(100.) as f32, me: id == me }, face))
 }
 
-struct Link { c: Option<Creds>, rpc: Option<Rpc>, s: State, me: String, chan: String, faces: Vec<String>, had: Vec<String>, follow: String, look: Instant }
+struct Link { c: Option<Creds>, rpc: Option<Rpc>, s: State, me: String, chan: String, faces: Vec<String>, had: Vec<String>, follow: String, look: Instant, guilds: std::collections::HashMap<String, String> }
 impl Link {
     /// `AYBAR_DISCORD` remplace le site de Discord pendant les essais.
     fn token(&mut self, form: &str) -> Result<(), Fail> {
@@ -230,6 +230,14 @@ impl Link {
         if let Some(f) = face { if !self.had.contains(&f) { self.had.push(f.clone()); self.faces.push(f); } }
         match self.s.members.iter_mut().find(|x| x.id == m.id) { Some(x) => *x = m, None => self.s.members.push(m) }
     }
+    /// Serveur d'un salon, demandé une fois par salon. Vide si Discord ne répond pas.
+    fn guild_of(&mut self, channel: &str) -> String {
+        if let Some(g) = self.guilds.get(channel) { return g.clone(); }
+        let id = self.ask("GET_CHANNEL", json!({ "channel_id": channel }), None).ok().and_then(|c| c["guild_id"].as_str().map(String::from));
+        let name = id.and_then(|g| self.ask("GET_GUILD", json!({ "guild_id": g }), None).ok()).and_then(|g| g["name"].as_str().map(String::from));
+        if let Some(n) = &name { self.guilds.insert(channel.into(), n.clone()); }
+        name.unwrap_or_default()
+    }
     fn events(&mut self) -> Result<(), Fail> {
         let Some(r) = &mut self.rpc else { return Ok(()) };
         r.poll()?;
@@ -241,7 +249,8 @@ impl Link {
                     Some(c) => { let v = self.ask("GET_CHANNEL", json!({ "channel_id": c }), None)?; self.channel(&v)?; }
                     None => self.channel(&Value::Null)?,
                 },
-                "NOTIFICATION_CREATE" => if let Some((n, face)) = note(&d, super::ai::unix()) {
+                "NOTIFICATION_CREATE" => if let Some((mut n, face)) = note(&d, super::ai::unix()) {
+                    if !n.place.is_empty() { n.guild = self.guild_of(&n.channel); }
                     if let Some(f) = face { if !self.had.contains(&f) { self.had.push(f.clone()); self.faces.push(f); } }
                     self.s.inbox.push(n);
                     let k = self.s.inbox.len().saturating_sub(40);
@@ -317,7 +326,7 @@ impl Link {
 /// Fil à part. S'arrête d'interroger dès que rien n'est relié.
 pub fn run(rx: Receiver<Ask>, out: impl Fn(Out)) {
     let c: Option<Creds> = secret::read("discord");
-    let mut l = Link { s: State { status: if c.is_some() { Status::Closed } else { Status::Off }, ..Default::default() }, c, rpc: None, me: String::new(), chan: String::new(), faces: vec![], had: vec![], follow: String::new(), look: Instant::now() };
+    let mut l = Link { s: State { status: if c.is_some() { Status::Closed } else { Status::Off }, ..Default::default() }, c, rpc: None, me: String::new(), chan: String::new(), faces: vec![], had: vec![], follow: String::new(), look: Instant::now(), guilds: Default::default() };
     let show = |s: &State| out(Out::State(s.clone()));
     show(&l.s);
     let mut first = true;

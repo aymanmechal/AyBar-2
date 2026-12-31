@@ -1,5 +1,10 @@
 # AyBar 2
 
+## 2.0.0-alpha.40 · 31 décembre 2026
+
+- Discord : une mention venue d'un dossier de serveurs n'est plus attribuée au premier serveur du dossier. AyBar montre le dossier, car Discord ne dit pas lequel quand il est fermé.
+- Si tu lis tes messages dans AyBar, chacun porte maintenant le nom de son serveur.
+
 ## 2.0.0-alpha.39 · 31 décembre 2026
 
 - Jeu en fenêtre sans bord (LoL par exemple) : après Alt+Tab, la barre revient bien devant. Elle restait cachée derrière le jeu.

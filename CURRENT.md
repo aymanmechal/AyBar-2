@@ -27,6 +27,7 @@ Alpha.35 :
 
 - [ ] Dire quels modèles « Pour un moment » garder.
 - [ ] Dossier JEUX : poser Acs sur Content Manager pour faire « Assetto » ; dire si le glisser est encore trop sensible.
+- [ ] Mention venue d'un dossier de serveurs (alpha.40) : le dossier s'affiche, et le bon serveur devant le message si la lecture est activée.
 - [ ] Photo Discord avec un vrai message privé, Discord ouvert et pas réduit.
 
 Alpha.20, impossible à essayer sur GitHub :

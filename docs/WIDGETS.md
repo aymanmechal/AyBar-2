@@ -195,11 +195,11 @@ Tourner règle le curseur sous la souris, ou celui de sa ligne si rien ne défil
 
 ## Qui t'écrit
 
-Deux sources. **Qui a écrit** (`senders` dans `src/sys/badge.rs`) : quand la pastille change, AyBar lit par l'accessibilité de Windows la liste des messages privés non lus dans la fenêtre de Discord (`guild-list-unread-dms`), et les mentions des serveurs. Marche en « Ne pas déranger » et sans compte relié ; donne le nom et le nombre, pas le texte. Rien n'est écrit ni envoyé. Si Discord change sa page, on retombe sur le simple nombre.
+Deux sources. **Qui a écrit** (`senders` dans `src/sys/badge.rs`) : quand la pastille change, AyBar lit par l'accessibilité de Windows la liste des messages privés non lus dans la fenêtre de Discord (`guild-list-unread-dms`), et les mentions des serveurs. Marche en « Ne pas déranger » et sans compte relié ; donne le nom et le nombre, pas le texte. Rien n'est écrit ni envoyé. Un dossier fermé porte le nom de ses serveurs (« A, B, ..., dossier ») sans dire lequel te mentionne : AyBar montre le dossier entier. Dossier ouvert : seuls ses serveurs comptent. Si Discord change sa page, on retombe sur le simple nombre.
 
 **La photo** : Discord ne donne pas l'adresse des photos par l'accessibilité. Elle est donc relue dans l'image de sa fenêtre (`faces` dans `src/sys/badge.rs`), même derrière une autre. Fenêtre réduite : pas d'image, l'initiale reste, ou la photo déjà connue du vocal. Recouverte, la fenêtre peut garder une image ancienne : sans la pastille rouge à sa place, ou si la photo est déjà celle d'un autre, elle est refusée. En mémoire seulement.
 
-**Le texte** : événement `NOTIFICATION_CREATE` de Discord, avec l'autorisation `rpc.notifications.read`, demandée à part (`Notes`) : un refus laisse le vocal tel quel. En « Ne pas déranger », ou notifications de bureau coupées dans Discord, il n'envoie rien. Discord ne donne que ce qui arrive pendant qu'AyBar tourne, et ne permet pas de répondre par cette voie. Quarante messages au plus, en mémoire seulement, vidés dès que Discord passe devant. Jamais dans le journal ni dans le rapport « Ça bug ».
+**Le texte** : événement `NOTIFICATION_CREATE` de Discord (le serveur est demandé ensuite avec `GET_CHANNEL` et `GET_GUILD`, une fois par salon), avec l'autorisation `rpc.notifications.read`, demandée à part (`Notes`) : un refus laisse le vocal tel quel. En « Ne pas déranger », ou notifications de bureau coupées dans Discord, il n'envoie rien. Discord ne donne que ce qui arrive pendant qu'AyBar tourne, et ne permet pas de répondre par cette voie. Quarante messages au plus, en mémoire seulement, vidés dès que Discord passe devant. Jamais dans le journal ni dans le rapport « Ça bug ».
 
 ## Amis en vocal
 

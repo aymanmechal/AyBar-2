@@ -99,11 +99,13 @@ fn read_at(h: isize, open: Option<&str>) -> windows::core::Result<Vec<(Sender, O
         }
         if open.is_some() { return Ok(l); }
         let all = root.FindAllBuildCache(TreeScope_Descendants, &item, &cache)?;
-        for i in 0..all.Length()? { let e = all.GetElement(i)?; if let Some(s) = server(&e.CachedName()?.to_string()) { l.push((s, e.CurrentBoundingRectangle().ok().filter(square))); } }
+        for i in 0..all.Length()? { let e = all.GetElement(i)?; if let Some(s) = server(&e.CachedName()?.to_string()).filter(|s| !s.folder || !spread(&e)) { l.push((s, e.CurrentBoundingRectangle().ok().filter(square))); } }
         Ok(l)
     }
 }
 
+/// Dossier ouvert : ses serveurs sont dans la liste, chacun avec ses mentions.
+fn spread(e: &IUIAutomationElement) -> bool { unsafe { e.GetCurrentPatternAs::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId).and_then(|p| p.CurrentExpandCollapseState()).is_ok_and(|s| s == ExpandCollapseState_Expanded) } }
 fn square(r: &windows::Win32::Foundation::RECT) -> bool { let (w, h) = (r.right - r.left, r.bottom - r.top); (28..=160).contains(&w) && (w - h).abs() * 8 <= w }
 
 fn small((w, h, px): &Px) -> Vec<u8> { if (*w, *h) == (16, 16) { px.clone() } else { crate::ui::canvas::resize(px, (*w, *h), (16, 16)) } }

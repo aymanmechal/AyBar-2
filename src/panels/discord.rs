@@ -136,7 +136,7 @@ fn inbox(ui: &mut Ui, a: &App, c: R, mut y: f32) -> f32 {
             match a.crests.get(&n.face) { Some(im) => ui.c.image(im, k, 17., 1.), None => { ui.c.circle(k.cx(), k.cy(), 17., t.accent_soft); ui.c.text(&n.who.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), k, Font::Strong, 14., t.ink, Al::M); } }
             let ago = (a.unix - n.at) / 60;
             ui.c.text(&if ago < 1 { "maintenant".into() } else if ago < 60 { format!("{ago} min") } else { format!("{} h", ago / 60) }, r(b.right() - 84., b.y + 8., 72., 18.), Font::Text, 11.5, t.muted, Al::R);
-            ui.text(&if n.place.is_empty() { n.who.clone() } else { format!("{} · {}", n.who, n.place) }, r(b.x + 54., b.y + 8., b.w - 144., 19.), Font::Strong, 13.5, t.ink);
+            ui.text(&if n.place.is_empty() { n.who.clone() } else { [n.who.as_str(), n.guild.as_str(), n.place.as_str()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ") }, r(b.x + 54., b.y + 8., b.w - 144., 19.), Font::Strong, 13.5, t.ink);
             ui.text(&n.text.replace('\n', " "), r(b.x + 54., b.y + 27., b.w - 104., 18.), Font::Text, 12.5, t.muted);
             if g.len() > 1 { let k = r(b.right() - 32., b.y + 27., 20., 18.); ui.c.rect(k, 9., t.accent); ui.c.text(&g.len().min(99).to_string(), k, Font::Strong, 11., t.on_accent, Al::M); }
             ui.hit(b, Act::DcOpen(n.channel.clone()));
@@ -188,11 +188,12 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
                     ui.c.rect(q, 9., t.accent);
                     ui.c.text(&n, q, Font::Strong, 11., t.on_accent, Al::M);
                 }
+                None if s.folder => { ui.c.circle(k.cx(), k.cy(), 17., t.accent_soft); ui.c.glyph(ic::FOLDER, k.cx(), k.cy(), 18., t.ink, Font::Icon); }
                 None => { ui.c.circle(k.cx(), k.cy(), 17., t.accent_soft); ui.c.text(&s.who.chars().next().unwrap_or('?').to_uppercase().collect::<String>(), k, Font::Strong, 14., t.ink, Al::M); }
             }
             ui.text(&s.who, r(q.x + 54., q.y + 7., q.w - 100., 19.), Font::Strong, 13.5, t.ink);
             let (what, more) = (if s.server { "mention" } else { "message" }, if s.n > 1 { "s" } else { "" });
-            ui.text(&format!("{} {what}{more}", s.n), r(q.x + 54., q.y + 26., q.w - 100., 17.), Font::Text, 12.5, t.muted);
+            ui.text(&format!("{} {what}{more}{}", s.n, if s.folder { " dans ce dossier" } else { "" }), r(q.x + 54., q.y + 26., q.w - 100., 17.), Font::Text, 12.5, t.muted);
             ui.c.glyph(ic::ARROW_SQUARE_OUT, q.right() - 24., q.cy(), 17., t.muted, Font::Icon);
             ui.hit(q, if s.server { Act::DiscordShow } else { Act::DcFrom(s.who.clone()) });
         });
