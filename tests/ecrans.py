@@ -29,7 +29,11 @@ def zones(where): return [(a, int(x), int(y)) for n, a, x, y in (l.split('\t') f
 def inside(z, s): return s[0] <= z[1] < s[2] and s[1] <= z[2] < s[3]
 def on(s, where='barre'): return [z for z in zones(where) if inside(z, s)]
 def has(s, act, where='barre'): return next((z for z in on(s, where) if z[0].startswith(act)), None)
-def click(z):
+def click(z):  # la barre ou un panneau bouge (`.bouge`, 2 s au plus) : attendre, puis reprendre la place de la même case
+    end = time.time() + 2
+    while ZONES.with_suffix('.bouge').exists() and time.time() < end: time.sleep(0.03)
+    same = z[0] and until(lambda: [q for q in (l.split('\t') for l in ZONES.read_text(encoding='utf8').splitlines()) if q[1] == z[0]], 1)
+    if same: z = min(((q[1], int(q[2]), int(q[3])) for q in same), key=lambda q: abs(q[1] - z[1]) + abs(q[2] - z[2]))
     u.SetCursorPos(z[1], z[2]); u.mouse_event(1, 1, 0, 0, 0); time.sleep(0.15); u.mouse_event(2, 0, 0, 0, 0); time.sleep(0.05); u.mouse_event(4, 0, 0, 0, 0); time.sleep(0.8)
 def shot(n): ImageGrab.grab(all_screens=True).save(OUT / f'{n}.png')
 def bars(c):

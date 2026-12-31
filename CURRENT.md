@@ -53,7 +53,7 @@ Un point raté : note ici l'action faite et ce que tu as vu.
 - Panneau fermé ou annonce en retard dans les essais : Everything s'installait à un moment imprévisible, et son installeur passait devant.
   L'essai attend maintenant la fin de l'installation avant Twitch, les transports et les séries (après l'alpha.38).
 - Clics à côté dans les essais quand la barre bougeait (rappel ou réveil qui sonne) : AyBar pose un fichier `.bouge` pendant une
-  animation, et `go` attend (alpha.35).
+  animation, et `go` attend (alpha.35). Même attente dans `click` de `tests/ecrans.py` (après l'alpha.38).
 - Clics perdus au hasard dans les essais (réglages, Démarrer) : le fichier `AYBAR_ZONES` restait périmé si l'essai le lisait
   pendant son remplacement. Corrigé dans l'alpha.20. Une annonce qui se termine ne bouge plus la barre sous la souris ,
   et une annonce qui arrive attend la fin du geste (`still`).
