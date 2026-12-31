@@ -1,12 +1,12 @@
 //! Profils de barre : la bande de choix dans les réglages, les modèles, et les réglages d'un profil.
 use super::*;
-use crate::core::{config::Pin, profile::{Profile, HOME, MAX, MODELS}};
+use crate::core::{config::Pin, profile::{Profile, BASES, HOME, LOGO, MAX, MODELS}};
 
 /// Pastille d'un profil, à sa couleur.
 fn mark(c: &Canvas, b: R, icon: &str, color: &str, t: &Theme) {
-    let col = parse(color).unwrap_or(t.accent);
-    c.rect(b, b.w * 0.28, col);
-    c.glyph(super::more::deck_icon(icon), b.cx(), b.cy(), b.w * 0.58, super::more::on(col), Font::Fill);
+    let col = parse(color);
+    c.rect(b, b.w * 0.28, col.unwrap_or(t.accent));
+    c.glyph(super::more::deck_icon(icon), b.cx(), b.cy(), b.w * 0.58, col.map_or(t.on_accent, super::more::on), Font::Fill);
 }
 /// En haut des tuiles : le profil qu'on règle est celui qu'on porte. Rend le y du dessous.
 pub fn strip(ui: &mut Ui, a: &App, c: R) -> f32 {
@@ -38,23 +38,43 @@ pub fn strip(ui: &mut Ui, a: &App, c: R) -> f32 {
     y += l.len().div_ceil(n) as f32 * 44. - 6.;
     y + S3
 }
+/// Les barres de base, deux par ligne. `on` : celle qu'on porte. Rend le y du dessous.
+pub fn bases(ui: &mut Ui, c: R, on: Option<usize>, act: impl Fn(usize) -> Act) -> f32 {
+    const H: f32 = 54.;
+    let t = ui.t;
+    let w = (c.w - S2) / 2.;
+    for (i, x) in BASES.iter().enumerate() {
+        let b = r(c.x + (i % 2) as f32 * (w + S2), c.y + (i / 2) as f32 * (H + S2), w, H);
+        let v = ui.ease(key("base", i), if on == Some(i) { 1. } else { 0. });
+        ui.card(b);
+        ui.row_bg(key("baseh", i), b, false);
+        ui.c.rect(b, R_CARD, t.accent_soft.a(v));
+        ui.c.stroke(b, R_CARD, t.line.mix(t.accent, v), 1. + 0.6 * v);
+        mark(ui.c, r(b.x + 10., b.cy() - 15., 30., 30.), LOGO, "", &t);
+        ui.text(x.name, r(b.x + 50., b.y + 9., b.w - 56., 19.), Font::Strong, 14., t.ink);
+        ui.text(x.line, r(b.x + 50., b.y + 28., b.w - 56., 17.), Font::Text, 12., t.muted);
+        ui.hit(b, act(i));
+    }
+    c.y + BASES.len().div_ceil(2) as f32 * (H + S2) - S2
+}
 pub fn models(ui: &mut Ui, a: &App, c: R) -> f32 {
-    const ROW: f32 = 58.;
+    const ROW: f32 = 40.;
     let t = ui.t;
     let y = ui.head(r(c.x + 38., c.y, c.w - 38., 0.), "Nouveau profil", "");
     ui.icon_btn(r(c.x - 4., c.y, 32., 32.), ic::CARET_LEFT, "Retour", Act::Tab(1));
-    let k = r(c.x, y, c.w, MODELS.len() as f32 * ROW);
-    ui.card(k);
+    let y = ui.section(c.x, y, c.w, "Barres de base");
+    let y = bases(ui, r(c.x, y, c.w, 0.), None, Act::ProfileBase) + S4;
+    let y = ui.section(c.x, y, c.w, "Pour un moment");
+    let w = (c.w - S2) / 2.;
     for (i, m) in MODELS.iter().enumerate() {
-        let q = r(k.x, k.y + i as f32 * ROW, k.w, ROW);
-        if i > 0 { ui.filet(q.x + 60., q.y, q.w - 60. - S4); }
-        ui.row_bg(key("pmodel", i), q.pad(2., 2.), false);
-        mark(ui.c, r(q.x + 12., q.cy() - 18., 36., 36.), m.icon, m.color, &t);
-        ui.text(m.name, r(q.x + 60., q.y + 11., q.w - 72., 19.), Font::Strong, 14., t.ink);
-        ui.text(m.line, r(q.x + 60., q.y + 30., q.w - 72., 17.), Font::Text, 12.5, t.muted);
-        ui.hit(q, Act::ProfileNew(Some(i)));
+        let b = r(c.x + (i % 2) as f32 * (w + S2), y + (i / 2) as f32 * (ROW + S2), w, ROW);
+        ui.card(b);
+        ui.row_bg(key("pmodel", i), b, false);
+        mark(ui.c, r(b.x + 10., b.cy() - 12., 24., 24.), m.icon, m.color, &t);
+        ui.text(m.name, r(b.x + 44., b.y, b.w - 50., b.h), Font::Strong, 13.5, t.ink);
+        ui.hit_tip(b, Act::ProfileNew(Some(i)), m.line);
     }
-    let y = k.bottom() + S3;
+    let y = y + MODELS.len().div_ceil(2) as f32 * (ROW + S2) - S2 + S3;
     ui.button(r(c.x, y, c.w, 38.), "À partir de ma barre actuelle", Some(ic::COPY), Kind::Soft, Act::ProfileNew(None));
     let y = y + 38. + S2;
     ui.c.text(if a.cfg.profiles.is_empty() { "Ta barre d'aujourd'hui est gardée, sous le nom « Habituel »." } else { "Tout se change après : tuiles, tailles et options." }, r(c.x, y, c.w, 20.), Font::Text, 12.5, t.muted, Al::M);

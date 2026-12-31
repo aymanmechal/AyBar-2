@@ -64,7 +64,7 @@ L'ampoule de Lueur prend les couleurs des LED, le pense-bête devient jaune quan
 Au premier lancement sans AyBar 1, et par Réglages → Tuiles → « Refaire ma barre » (annulable) :
 
 - **Apps** (`src/core/setup.rs`) : Explorateur, épingles de la barre de Windows, deux discussions, puis un dossier par thème : Médias (avec le navigateur par défaut), Utilitaires, IA et code, Documents, Création, Jeux. Sans app de musique ou de vidéo, le navigateur reste seul. Pas de dossier de réseaux sociaux.
-- **Tuiles** : celles d'Ayman (29/12/2026), une liste par écran et une pour le relais ; un seul écran les réunit. L'accueil demande « Tu fais quoi sur ton PC ? » : chaque réponse montre ou retire ses tuiles (`group` et `want`), rangées à la même place.
+- **Tuiles** : celles d'Ayman (29/12/2026), une liste par écran et une pour le relais ; un seul écran les réunit. L'accueil propose les quatre barres de base (`BASES` dans `src/core/profile.rs`, faites à partir des profils d'Ayman du 31/12/2026), puis « Ajoute ou retire » : chaque choix montre ou retire ses tuiles (`group` et `want`), rangées à la même place. Une barre de base ne pose ni Discord, ni Claude, ni Lueur si le PC ne les a pas (`pc` dans `src/app.rs`). La revoir plus tard remplace la barre, avec « Annuler ».
 - Une app fournie avec Windows n'a jamais sa place à elle seule.
 - **Ce qui est lu** (`src/sys/setup.rs`) : menu Démarrer, bureau, épingles de Windows, jeux Steam et Epic installés. Les jeux que Windows a reconnus servent seulement à classer une app déjà visible, jamais à en montrer une autre.
 - **Fenêtre agrandie** : chaque écran garde sa barre, étirée. Seules les barres allégées d'avant l'alpha.17 passent à celle du principal.
@@ -112,7 +112,7 @@ Dans Ressources. `src/core/lag.rs` (les causes), `src/sys/lag.rs` (trois seconde
 - **Options** : notifications de Windows coupées, « Rien pour me distraire » (pastille Discord, lives, séries, vocal), Focus lancé à l'arrivée, apps et dossiers cachés. Une app cachée mais ouverte reste visible.
 - **Changer** : clic droit sur la barre, réglages des tuiles, Démarrer (« étude »), Ctrl+Alt+Maj+P, ou un espace qui l'emporte avec lui et rend la barre d'avant en partant.
 - **Sur Démarrer** : l'icône et la couleur du profil remplacent le logo. « Habituel » garde le logo.
-- **Modèles** : `MODELS`, huit au départ ; douze profils au plus. Une tuile en très grand vient de `GRAND` (limites d'IA, minuteur).
+- **Modèles** : quatre barres de base (`BASES`, logo et couleur d'accent), et huit pour un moment (`MODELS`) ; douze profils au plus. Une tuile en très grand vient de `GRAND` (limites d'IA, minuteur).
 
 ## Espaces
 

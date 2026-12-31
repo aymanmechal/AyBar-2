@@ -10,11 +10,12 @@ pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let g = &a.cfg;
     if a.tour { return tour(ui, a, c); }
-    let mut y = ui.head(c, "Bienvenue dans AyBar 2", "");
+    let mut apps = vec![];
+    crate::bar::flat(&g.pins, &mut apps);
+    let sorted = if g.from_v1 { String::new() } else if a.arranging { "Je range tes apps…".into() } else { format!("{} apps rangées", apps.len()) };
+    let mut y = ui.head(c, "Bienvenue dans AyBar 2", &sorted);
     if g.from_v1 {
         y = ui.section(c.x, y, c.w, "Repris d'AyBar 1, qui n'a pas changé");
-        let mut apps = vec![];
-        crate::bar::flat(&g.pins, &mut apps);
         let folders = g.pins.iter().filter(|p| matches!(p, crate::core::config::Pin::Folder(_))).count();
         let l = [(apps.len(), "app", "apps"), (folders, "dossier", "dossiers"), (g.deck.len(), "raccourci", "raccourcis"), (a.notes.len(), "note ou dessin", "notes et dessins"), (a.todos.iter().filter(|t| !t.done).count(), "tâche", "tâches"), (a.usage.days.len(), "jour d'écran", "jours d'écran")];
         let w = (c.w - 2. * S2) / 3.;
@@ -26,22 +27,16 @@ pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
         }
         y += 2. * (66. + S2) + S2;
     } else {
-        y = ui.section(c.x, y, c.w, if a.arranging { "Je range tes apps…" } else { "Ta barre est prête, avec tes apps" });
-        let mut l: Vec<String> = g.pins.iter().filter_map(|p| if let crate::core::config::Pin::Folder(f) = p { Some(f.name.clone()) } else { None }).collect();
-        let b = r(c.x, y, c.w, 66.);
-        ui.card(b);
-        let mut apps = vec![];
-        crate::bar::flat(&g.pins, &mut apps);
-        ui.text(&if l.is_empty() { format!("{} apps", apps.len()) } else { format!("{} apps, {} dossiers", apps.len(), l.len()) }, r(b.x + S4, b.y + 12., b.w - 2. * S4, 22.), Font::Strong, 14., t.ink);
-        if l.is_empty() { l.push("Clic droit sur une app pour la garder dans la barre".into()); }
-        ui.text(&l.join(", "), r(b.x + S4, b.y + 34., b.w - 2. * S4, 20.), Font::Text, 12.5, t.muted);
-        y += 66. + S4;
-        y = ui.section(c.x, y, c.w, "Tu fais quoi sur ton PC ?");
-        let mut l = vec![("jeux", ic::GAME_CONTROLLER, "Je joue"), ("travail", ic::GRADUATION_CAP, "Cours ou travail"), ("series", ic::TELEVISION, "Séries et animes"), ("foot", ic::SOCCER_BALL, "Je suis le foot"), ("transit", ic::TRAIN, "Train, métro, bus"), ("ai", ic::CLAUDE_LOGO, "J'utilise Claude"), ("lueur", ic::LIGHTBULB, "J'ai des LED"), ("obs", ic::FILM_STRIP, "Je garde des clips")];
-        if !a.ids.1.is_empty() { l.insert(1, ("twitch", ic::TWITCH_LOGO, "Je regarde Twitch")); }
-        let (w, h) = ((c.w - S2) / 2., 34.);
+        y = ui.section(c.x, y, c.w, "Choisis ta barre");
+        let has = a.pc();
+        let on = crate::core::profile::BASES.iter().position(|b| g.is_base(b, has));
+        y = super::profile::bases(ui, r(c.x, y, c.w, 0.), on, |i| if a.arranging { Act::None } else { Act::Base(i) }) + S4;
+        y = ui.section(c.x, y, c.w, "Ajoute ou retire");
+        let mut l = vec![("jeux", ic::GAME_CONTROLLER, "Jeux"), ("travail", ic::GRADUATION_CAP, "Travail"), ("series", ic::TELEVISION, "Séries"), ("foot", ic::SOCCER_BALL, "Foot"), ("transit", ic::TRAIN, "Transports"), ("ai", ic::CLAUDE_LOGO, "Claude"), ("lueur", ic::LIGHTBULB, "LED"), ("obs", ic::FILM_STRIP, "Clips OBS")];
+        if !a.ids.1.is_empty() { l.insert(1, ("twitch", ic::TWITCH_LOGO, "Twitch")); }
+        let (w, h) = ((c.w - 2. * S2) / 3., 34.);
         for (i, (id, icon, name)) in l.iter().enumerate() {
-            let b = r(c.x + (i % 2) as f32 * (w + S2), y + (i / 2) as f32 * (h + S2), w, h);
+            let b = r(c.x + (i % 3) as f32 * (w + S2), y + (i / 3) as f32 * (h + S2), w, h);
             let on = !a.arranging && crate::core::setup::group(id).iter().any(|t| g.uses(t));
             let v = ui.ease(key(id, 90), if on { 1. } else { 0. });
             ui.card(b);
@@ -51,7 +46,7 @@ pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.text(name, r(b.x + 46., b.y, b.w - 52., b.h), Font::Strong, 13.5, t.ink);
             ui.hit(b, if a.arranging { Act::None } else { Act::Want(id.to_string()) });
         }
-        y += l.len().div_ceil(2) as f32 * (h + S2) - S2 + S4;
+        y += l.len().div_ceil(3) as f32 * (h + S2) - S2 + S4;
     }
     y = ui.section(c.x, y, c.w, "À toi de voir");
     let keep = !a.installed;

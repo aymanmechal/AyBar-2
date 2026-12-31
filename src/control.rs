@@ -1187,7 +1187,7 @@ impl Core {
     pub fn act(&mut self, act: Act, x: i32, bar: usize) {
         let ask = |s: &Core, a| { let _ = s.work.ask.send(a); };
         let gone = match &act { Act::Unpin(_) => "App retirée", Act::Arrange => "Barre refaite", Act::DeleteFolder(_) => "Dossier supprimé", Act::TodoDel(_) => "Tâche supprimée", Act::TodoSweep => "Tâches effacées", Act::AlarmDel(_) => "Réveil supprimé", Act::FeedDel(_) => "Calendrier retiré", Act::TeamDel(_) => "Équipe retirée", Act::DeckDel(_) => "Raccourci supprimé", Act::PostitClear => "Pense-bête effacé", _ => "" };
-        if !gone.is_empty() { let a = &mut self.a; a.undo = Some(Removed { what: gone, until: a.clock + 8., pins: a.cfg.pins.clone(), bars: (a.cfg.tiles.clone(), a.cfg.second.clone(), a.cfg.bars.clone()), deck: a.cfg.deck.clone(), teams: a.cfg.teams.clone(), feeds: a.cfg.feeds.clone(), todos: a.todos.clone(), alarms: a.alarms.clone(), postit: a.postit.text.clone(), all: None }); }
+        if !gone.is_empty() { self.a.keep(gone, 8., false); }
         match act {
             Act::None | Act::Scroll(_) | Act::Slide(_) => {}
             Act::Close => self.close(),

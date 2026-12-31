@@ -188,9 +188,9 @@ pub fn foot(ui: &mut Ui, a: &App, c: R) -> f32 {
 }
 
 pub const DECK_ICONS: [(&str, char, &str); 24] = [
-    ("eclair", ic::LIGHTNING, "Éclair"), ("note", ic::NOTE, "Note"), ("film", ic::FILM_STRIP, "Vidéo"), ("dossier", ic::FOLDER_SIMPLE, "Dossier"), ("manette", ic::GAME_CONTROLLER, "Jeu"), ("musique", ic::MUSIC_NOTE, "Musique"), ("globe", ic::GLOBE, "Site"), ("clavier", ic::KEYBOARD, "Clavier"),
+    ("logo", ic::SQUARES_FOUR, "Logo de base"), ("eclair", ic::LIGHTNING, "Éclair"), ("note", ic::NOTE, "Note"), ("film", ic::FILM_STRIP, "Vidéo"), ("dossier", ic::FOLDER_SIMPLE, "Dossier"), ("manette", ic::GAME_CONTROLLER, "Jeu"), ("musique", ic::MUSIC_NOTE, "Musique"), ("globe", ic::GLOBE, "Site"), ("clavier", ic::KEYBOARD, "Clavier"),
     ("balle", ic::SOCCER_BALL, "Foot"), ("lampe", ic::LIGHTBULB, "Lumière"), ("micro", ic::MICROPHONE, "Micro"), ("ecran", ic::MONITOR, "Écran"), ("coeur", ic::HEART, "Cœur"), ("etoile", ic::STAR, "Étoile"), ("menage", ic::TRASH, "Ménage"), ("code", ic::COMMAND, "Commande"),
-    ("maison", ic::HOUSE, "Maison"), ("diplome", ic::GRADUATION_CAP, "Étude"), ("mallette", ic::BRIEFCASE, "Travail"), ("popcorn", ic::POPCORN, "Popcorn"), ("palette", ic::PALETTE, "Palette"), ("antenne", ic::BROADCAST, "Direct"), ("plume", ic::FEATHER, "Plume"), ("cafe", ic::COFFEE, "Café"),
+    ("maison", ic::HOUSE, "Maison"), ("diplome", ic::GRADUATION_CAP, "Étude"), ("mallette", ic::BRIEFCASE, "Travail"), ("popcorn", ic::POPCORN, "Popcorn"), ("palette", ic::PALETTE, "Palette"), ("antenne", ic::BROADCAST, "Direct"), ("plume", ic::FEATHER, "Plume"),
 ];
 /// Icône d'un raccourci ; celles d'AyBar 1 sont rapprochées des nôtres.
 pub fn deck_icon(s: &str) -> char {

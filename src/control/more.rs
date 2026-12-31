@@ -585,7 +585,7 @@ impl Core {
             }
             a @ (Act::TidyGo | Act::TidyAll | Act::TidyBack | Act::TidyClean | Act::TidyKind(_) | Act::TidyLine(_) | Act::TidyBin) => self.tidy_act(a),
             a @ (Act::ShelfItem(_) | Act::ShelfDel(_) | Act::ShelfAll | Act::ShelfClear) => self.shelf_act(a),
-            a @ (Act::Profile(_) | Act::ProfileNew(_) | Act::ProfileDel(_) | Act::ProfileSet(..) | Act::ProfileIcon(..) | Act::ProfileColor(..) | Act::ProfileHide(..)) => self.profile_act(a, from, bar),
+            a @ (Act::Profile(_) | Act::ProfileNew(_) | Act::ProfileBase(_) | Act::Base(_) | Act::ProfileDel(_) | Act::ProfileSet(..) | Act::ProfileIcon(..) | Act::ProfileColor(..) | Act::ProfileHide(..)) => self.profile_act(a, from, bar),
             a @ (Act::Lag | Act::LagAgain | Act::LagBack | Act::NoticeGo | Act::ShelfUp(_) | Act::GotItem(_) | Act::GotKeep(_) | Act::Paper(_) | Act::TripOpen(_) | Act::TripTime(..) | Act::TripDay(..) | Act::TripOff(_) | Act::PlanCount) => self.alert_act(a, from, bar),
             a @ (Act::TidyAuto | Act::BigShow(_) | Act::BigAsk(_) | Act::BigBin(_)) => self.big_act(a),
             a @ (Act::SortOn(_) | Act::SortOpen(_) | Act::SortName(_) | Act::SortTick(_) | Act::SortTickAll(_) | Act::SortPick(_) | Act::SortTo(_) | Act::SortNew | Act::SortGo) => self.sort_act(a, from, bar),

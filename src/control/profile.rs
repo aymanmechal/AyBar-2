@@ -1,6 +1,6 @@
 //! Profils de barre : passer de l'un à l'autre, et ce qui change avec.
 use super::*;
-use crate::core::profile::{Profile, HOME, MODELS};
+use crate::core::profile::{Profile, BASES, HOME, MODELS};
 use crate::sys::{ai::unix, worker};
 use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT};
 
@@ -47,10 +47,22 @@ impl Core {
         let edit = |c: &mut Core, id: &str, f: &dyn Fn(&mut Profile)| { if let Some(p) = c.a.cfg.profiles.iter_mut().find(|p| p.id == id) { f(p); } };
         match act {
             Act::Profile(id) => { self.wear(&id); if self.in_menu() { self.close(); } }
-            Act::ProfileNew(m) => {
+            Act::Base(i) => {
+                let (Some(b), has) = (BASES.get(i), self.a.pc()) else { return };
+                // l'accueil se revoit plus tard : la barre d'avant se retrouve
+                if self.a.installed { self.a.keep("Barre changée", 20., true); }
+                self.a.cfg.base(b, has);
+                self.worn();
+            }
+            Act::ProfileNew(_) | Act::ProfileBase(_) => {
                 if self.a.cfg.profiles.len() >= crate::core::profile::MAX { return; }
                 let id = format!("p{}", unix());
-                self.a.cfg.add_profile(id.clone(), m.and_then(|i| MODELS.get(i)));
+                let new = match act {
+                    Act::ProfileBase(i) => BASES.get(i).map(|b| b.profile(self.a.pc())),
+                    Act::ProfileNew(Some(i)) => MODELS.get(i).map(|m| m.profile(&self.a.cfg.pins)),
+                    _ => None,
+                };
+                self.a.cfg.add_profile(id.clone(), new);
                 self.profile_key();
                 self.wear(&id);
                 self.save();

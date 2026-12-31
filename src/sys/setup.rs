@@ -178,7 +178,7 @@ pub fn ready() -> (Vec<Pin>, Has) {
     let l = scan();
     let discord = l.iter().chain(&bar).any(|f| f.name.eq_ignore_ascii_case("discord"));
     let screens = unsafe { windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(windows::Win32::UI::WindowsAndMessaging::SM_CMONITORS) } as usize;
-    (arrange(&l, &bar, browser()), Has { discord, screens })
+    (arrange(&l, &bar, browser()), Has { discord, screens, ..Default::default() })
 }
 #[cfg(test)]
 mod tests {

@@ -190,7 +190,7 @@ impl Bar<'_, '_> {
                 let p = self.base(id, b, Act::Open(Panel::Start), &pro.map_or("Démarrer et rechercher".into(), |p| format!("Démarrer · profil {}", p.name)), false);
                 let k = b.pad(5., 5.).zoom(p);
                 // un profil met son icône à la place du logo
-                let (ch, col, ink) = pro.map_or((ic::SQUARES_FOUR, t.accent, t.on_accent), |p| { let c = parse(&p.color).unwrap_or(t.accent); (crate::panels::deck_icon(&p.icon), c, crate::panels::on(c)) });
+                let (ch, col, ink) = pro.map_or((ic::SQUARES_FOUR, t.accent, t.on_accent), |p| { let c = parse(&p.color); (crate::panels::deck_icon(&p.icon), c.unwrap_or(t.accent), c.map_or(t.on_accent, crate::panels::on)) });
                 self.ui.c.rect(k, R_CTL, col);
                 self.ui.c.glyph(ch, k.cx(), k.cy(), k.h * 0.6, ink, Font::Fill);
             }

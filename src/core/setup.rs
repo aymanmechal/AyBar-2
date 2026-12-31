@@ -7,7 +7,7 @@ use super::search::fold;
 pub struct Found { pub name: String, pub path: String, pub key: String, pub game: bool }
 /// Ce que le PC a, pour choisir les tuiles.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Has { pub discord: bool, pub screens: usize }
+pub struct Has { pub discord: bool, pub ai: bool, pub lueur: bool, pub screens: usize }
 
 struct Group { id: &'static str, name: &'static str, color: &'static str, /// Du plus utile au moins utile.
     words: &'static [&'static str], /// Fournies avec Windows : pas de place à elles seules dans la barre.
@@ -146,7 +146,7 @@ mod tests {
     #[test]
     fn tuiles() {
         let mut c = Config::default();
-        let two = Has { discord: true, screens: 2 };
+        let two = Has { discord: true, screens: 2, ..Default::default() };
         tiles(&mut c, two, &[]);
         assert_eq!((c.tiles.join(" ").as_str(), c.tiles_at((-1920, 0)).join(" ").as_str()), ("start apps | media todos discord deck | notes sound system clock", "start apps | monitor timer time discord deck clip | sound system clock"));
         // fenêtre agrandie : l'autre écran garde sa barre ; ses réglages ne sont pas ceux du principal
@@ -160,7 +160,7 @@ mod tests {
         let was = same(&c);
         for on in [false, true] { for id in group("travail") { want(&mut c, id, on, true); } }
         assert_eq!(same(&c), was);
-        tiles(&mut c, Has { discord: false, screens: 1 }, &["ai"]);
+        tiles(&mut c, Has { screens: 1, ..Default::default() }, &["ai"]);
         assert_eq!(c.tiles.join(" "), "start apps | monitor ai media todos timer time deck clip | notes system sound clock");
         c.follow_main((-1920, 0));
         assert_eq!(c.tiles_at((-1920, 0)), &c.tiles);
@@ -168,7 +168,7 @@ mod tests {
     #[test]
     fn tailles_claude() {
         let mut c = Config::default();
-        tiles(&mut c, Has { discord: true, screens: 2 }, &ASKED);
+        tiles(&mut c, Has { discord: true, screens: 2, ..Default::default() }, &ASKED);
         assert_eq!([c.size_at((0, 0), "ai"), c.size_at((-1920, 0), "ai"), c.size_at(RELAY, "ai")], [0, 1, 1]);
         c.set_size((0, 0), "ai", 2);
         assert_eq!([c.size_at((0, 0), "ai"), c.size_at((-1920, 0), "ai"), c.size_at(RELAY, "ai")], [2, 1, 1]);

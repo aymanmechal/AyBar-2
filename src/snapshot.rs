@@ -513,7 +513,8 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
                 s.panel(&format!("{mode}-profils-modeles"), &mut a, Panel::Profiles, None);
                 for (i, m) in MODELS.iter().enumerate() {
                     let id = format!("m{i}");
-                    a.cfg.add_profile(id.clone(), Some(m));
+                    let new = m.profile(&a.cfg.pins);
+                    a.cfg.add_profile(id.clone(), Some(new));
                     a.cfg.wear(&id);
                     a.rebuild();
                     a.timer = Default::default();
@@ -573,6 +574,19 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             let (v1, tiles) = (std::mem::take(&mut a.cfg.from_v1), a.cfg.tiles.clone());
             a.cfg.tiles.retain(|t| !["ai", "lueur", "foot"].contains(&t.as_str()));
             s.panel(&format!("{mode}-accueil-neuf"), &mut a, Panel::Welcome, None);
+            {
+                use crate::core::profile::BASES;
+                let was = a.cfg.clone();
+                for (i, b) in BASES.iter().enumerate() {
+                    let has = a.pc();
+                    a.cfg.base(b, has);
+                    a.rebuild();
+                    if i == 1 { s.panel(&format!("{mode}-accueil-choisi"), &mut a, Panel::Welcome, None); }
+                    s.bar(&format!("{mode}-barre-base-{i}"), &mut a, false, None);
+                }
+                a.cfg = was;
+                a.rebuild();
+            }
             (a.cfg.from_v1, a.cfg.tiles, a.twitch) = (v1, tiles, Default::default());
             (a.cfg.twitch, a.cfg.twitch_top) = (vec![], None);
             let it = |icon, l: &str| Item { icon, label: l.into(), act: if icon == ' ' { Act::None } else { Act::Close }, danger: false };

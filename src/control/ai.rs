@@ -95,7 +95,7 @@ impl Core {
             backup::Event::Bad(e) => self.a.saved = Some(e),
             backup::Event::Look(l, pins) => {
                 let a = &mut self.a;
-                a.undo = Some(Removed { what: "Barre changée", until: a.clock + 30., pins: a.cfg.pins.clone(), bars: (a.cfg.tiles.clone(), a.cfg.second.clone(), a.cfg.bars.clone()), deck: a.cfg.deck.clone(), teams: a.cfg.teams.clone(), feeds: a.cfg.feeds.clone(), todos: a.todos.clone(), alarms: a.alarms.clone(), postit: a.postit.text.clone(), all: Some(Box::new(a.cfg.clone())) });
+                a.keep("Barre changée", 30., true);
                 crate::core::share::wear(&mut a.cfg, *l, pins);
                 self.screens();
                 self.pins_changed();

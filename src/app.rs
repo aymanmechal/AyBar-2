@@ -58,7 +58,8 @@ pub enum Act {
     ArrangeAsk, Arrange, /// Tuile en icône seule ou en grand, sur la barre du clic ; `SmallAt` : depuis les réglages.
     Small(String), SmallAt(usize), /// Limites d'IA : 0 petite, 1 moyenne, 2 grande.
     TileSize(String, usize), /// Profil : le mettre, en créer un (modèle), le retirer, option, icône, couleur, épingle cachée.
-    Profile(String), ProfileNew(Option<usize>), ProfileDel(String), ProfileSet(String, &'static str), ProfileIcon(String, usize), ProfileColor(String, String), ProfileHide(String, String), /// Accueil : usage du PC, voulu ou non (`setup::group`).
+    Profile(String), ProfileNew(Option<usize>), ProfileBase(usize), /// Accueil : cette barre de base.
+    Base(usize), ProfileDel(String), ProfileSet(String, &'static str), ProfileIcon(String, usize), ProfileColor(String, String), ProfileHide(String, String), /// Accueil : usage du PC, voulu ou non (`setup::group`).
     Want(String), /// Changer de bloc sur la barre du clic : 0 gauche, 1 milieu, 2 droite. Dans les réglages : ligne à glisser, et titre d'un bloc.
     /// Places des fenêtres : retenir (clé d'app), oublier, choisir, poser (moitiés, agrandie), tout ranger, carte, reprendre l'ancien script.
     PlaceKeep(String), PlaceForget(usize), PlaceSel(usize), PlaceTo(usize), PlaceAll, PlaceMap, PlaceImport,
@@ -443,6 +444,18 @@ impl App {
     /// Première ligne suivie qui a un passage à venir : celle de la barre.
     pub fn next_pass(&self) -> Option<(&crate::core::transit::Line, &crate::core::transit::Pass)> { self.cfg.transit.iter().find_map(|l| Some((l, crate::core::transit::next(l, self.line_passes(l), self.unix)?))) }
     pub fn discreet(&self) -> bool { self.streaming && self.cfg.stream }
+    /// Ce que ce PC a, pour une barre de base.
+    pub fn pc(&self) -> crate::core::setup::Has {
+        let mut l = vec![];
+        crate::bar::flat(&self.cfg.pins, &mut l);
+        let discord = l.iter().map(|x| &x.name).chain(self.index.iter().map(|x| &x.0)).any(|n| n.eq_ignore_ascii_case("discord"));
+        crate::core::setup::Has { discord, ai: self.accounts.iter().any(|x| x.error.is_empty()), lueur: self.lueur.up || self.lueur.installed, screens: self.screens.len() }
+    }
+    /// Tout ce qu'« Annuler » rend. `all` : les réglages entiers aussi.
+    pub fn keep(&mut self, what: &'static str, secs: f32, all: bool) {
+        let c = &self.cfg;
+        self.undo = Some(Removed { what, until: self.clock + secs, pins: c.pins.clone(), bars: (c.tiles.clone(), c.second.clone(), c.bars.clone()), deck: c.deck.clone(), teams: c.teams.clone(), feeds: c.feeds.clone(), todos: self.todos.clone(), alarms: self.alarms.clone(), postit: self.postit.text.clone(), all: all.then(|| Box::new(c.clone())) });
+    }
     /// Message qui prend la place d'une tuile, le temps qu'il faut : le plus important.
     pub fn banner(&self) -> Option<Banner> {
         if self.ring.is_some() { return Some(Banner::Ring); }
