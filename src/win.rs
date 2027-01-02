@@ -67,7 +67,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         WM_POWERBROADCAST if w.0 == 7 || w.0 == 18 => push(Ev::Wake),
         WM_QUERYENDSESSION => return LRESULT(1),
         // arrêt annulé : AyBar reste. Vrai arrêt : Windows peut nous tuer dès la réponse, tout est donc rangé avant
-        WM_ENDSESSION => { if w.0 != 0 { let c = IDLE.replace(std::ptr::null_mut()); if c.is_null() { push(Ev::End); } else { (*c).end(); ENDED.set(true); } } return LRESULT(0); }
+        WM_ENDSESSION => { if w.0 != 0 { let c = IDLE.replace(std::ptr::null_mut()); if c.is_null() { push(Ev::End); } else { (*c).end(true); ENDED.set(true); } } return LRESULT(0); }
         WM_CLOSE => { push(Ev::End); return LRESULT(0); }
         WM_ERASEBKGND => return LRESULT(1),
         _ if m == hook && m != 0 => { if w.0 & 0x7fff == 6 { push(Ev::Flash(l.0)); } }
@@ -283,7 +283,8 @@ impl Core {
         };
         for p in &mut self.parked { draw(p); }
         let gone = self.pop.as_mut().is_some_and(draw);
-        if gone { self.pop = None; }
+        // les images copiées pèsent : relues à la prochaine ouverture
+        if gone && self.pop.take().is_some_and(|p| p.p == Panel::Clip) && self.a.clips.is_some() && !self.parked.iter().any(|p| p.p == Panel::Clip) { self.a.clips = Some(vec![]); }
         if let Some(t) = &mut self.tip {
             if t.v.dirty { let b = &self.bars[t.bar.min(self.bars.len() - 1)]; draw_tip(t, b, &self.g, &self.a); }
         }
@@ -384,12 +385,12 @@ pub fn run(try_only: bool) -> Result<()> {
             let due = -(wait as i64 * 10_000).max(1);
             let _ = SetWaitableTimer(timer, &due, 0, None, None, false);
             MsgWaitForMultipleObjectsEx(Some(&[timer, door]), INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-            if WaitForSingleObject(door, 0) == WAIT_OBJECT_0 { core.end(); return Ok(()); }
+            if WaitForSingleObject(door, 0) == WAIT_OBJECT_0 { core.end(false); return Ok(()); }
             IDLE.set(&mut core);
             while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() { let _ = TranslateMessage(&m); DispatchMessageW(&m); }
             IDLE.set(std::ptr::null_mut());
             if ENDED.get() { return Ok(()); }
-            for e in Q.with_borrow_mut(std::mem::take) { if !core.event(e) { core.end(); return Ok(()); } }
+            for e in Q.with_borrow_mut(std::mem::take) { if !core.event(e) { core.end(false); return Ok(()); } }
             core.tick();
         }
     }

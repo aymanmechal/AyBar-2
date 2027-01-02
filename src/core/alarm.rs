@@ -62,6 +62,30 @@ pub fn slept(d: Day, min: u32, from: Now, to: Now) -> bool {
     let (t, a, b) = (at(d, min), at(from.day, from.min), at(to.day, to.min));
     t > a && t + 5 <= b
 }
+/// Une sonnerie, et le réveil dont elle vient. Même `topic` (un match) : la dernière remplace l'autre.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bell { pub text: String, pub topic: String, pub wake: Option<Alarm> }
+/// Celle qu'on entend, puis celles qui attendent « Arrêter ». Un réveil passe toujours devant.
+#[derive(Default)]
+pub struct Bells { pub now: Option<Bell>, wait: Vec<Bell> }
+impl Bells {
+    pub fn add(&mut self, b: Bell) {
+        let like = |x: &Bell| x.text == b.text || !b.topic.is_empty() && x.topic == b.topic;
+        self.wait.retain(|x| !like(x));
+        match self.now.take() {
+            Some(n) if !like(&n) && b.wake.is_some() && n.wake.is_none() => { self.wait.insert(0, n); self.now = Some(b); }
+            Some(n) if !like(&n) => { self.now = Some(n); self.wait.push(b); }
+            _ => self.now = Some(b),
+        }
+    }
+    /// Arrêtée : la suivante.
+    pub fn next(&mut self) -> Option<&Bell> {
+        let i = self.wait.iter().position(|b| b.wake.is_some()).unwrap_or(0);
+        self.now = (i < self.wait.len()).then(|| self.wait.remove(i));
+        self.now.as_ref()
+    }
+    pub fn waking(&self) -> bool { self.now.as_ref().is_some_and(|b| b.wake.is_some()) }
+}
 pub enum Typed { Timer(u32), Alarm(Alarm) }
 /// Tapé dans le panneau du minuteur : « 12 », « 12 min », « 1h30 » : minuteur ; « réveil 7h » : réveil.
 pub fn typed(s: &str, n: Now) -> Option<Typed> {
@@ -94,6 +118,23 @@ pub fn from_v1(v: &serde_json::Value) -> Vec<Alarm> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sonneries_en_file() {
+        let b = |t: &str, topic: &str| Bell { text: t.into(), topic: topic.into(), wake: None };
+        let wake = Bell { wake: Some(Alarm::new(420, Repeat::Daily)), ..b("Réveil", "") };
+        let now = |l: &Bells| l.now.as_ref().map(|b| b.text.clone()).unwrap_or_default();
+        let mut l = Bells::default();
+        for x in [b("But 1-0", "m"), b("Pain", ""), b("But 2-0", "m"), b("Pain", "")] { l.add(x); }
+        assert_eq!((now(&l), l.wait.len()), ("But 2-0".into(), 1), "un seul but par match, une seule fois le pain");
+        l.add(wake.clone());
+        assert_eq!((now(&l), l.waking(), l.wait.len()), ("Réveil".into(), true, 2), "un vieux rappel ne cache pas un réveil");
+        l.add(b("Loyer", ""));
+        l.next();
+        assert_eq!((now(&l), l.waking()), ("But 2-0".into(), false));
+        l.next(); l.next();
+        assert_eq!(now(&l), "Loyer");
+        assert!(l.next().is_none() && l.now.is_none());
+    }
     #[test]
     fn manques() {
         let n = |d, h: u32, m: u32| Now { day: Day { y: 2026, m: 12, d }, min: h * 60 + m, sec: 0 };

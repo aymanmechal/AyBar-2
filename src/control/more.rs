@@ -1,6 +1,6 @@
 //! Tuiles à part : Lueur, foot, raccourcis.
 use super::*;
-use crate::core::{alarm::{parse_alarm, Alarm}, deck, foot::State, paint::{Paint, Tool}};
+use crate::core::{alarm::{parse_alarm, Alarm, Bell}, deck, foot::State, paint::{Paint, Tool}};
 use std::sync::Arc;
 use crate::sys::{ai::unix, cal, discord, lueur, notes};
 
@@ -12,11 +12,12 @@ pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: 
     note_at: Option<Instant>, /// Prochain enregistrement du pense-bête.
     postit_at: Option<Instant>, busy: bool, /// Dessin du jour et note quittés d'un clic, pour y revenir ; bascule qui attend la fin de l'enregistrement.
     art: Option<(crate::core::time::Day, std::path::PathBuf)>, text: Option<std::path::PathBuf>, swap: bool, /// La liste des notes attend aussi cette fin. Dernière minute vue : un trou veut dire que le PC dormait.
-    list: bool, seen: Option<crate::core::time::Now>, /// Sonneries qui attendent leur tour.
-    pub(super) rings: Vec<String>, /// Événement envoyé, à remettre dans le champ s'il n'est pas passé ; demandes envoyées et réponses reçues.
+    list: bool, seen: Option<crate::core::time::Now>, /// Sonnerie en cours et celles qui attendent.
+    pub(super) bells: crate::core::alarm::Bells, /// Événement refusé rendu dans le champ : la prochaine ouverture n'y touche pas.
+    draft: bool, /// Événement envoyé, à remettre dans le champ s'il n'est pas passé ; demandes envoyées et réponses reçues.
     plan: Option<Draft>, cals: std::cell::Cell<(u32, u32)>, told: Vec<String>, /// Aube : ce que Lueur montre, et jusqu'à quand la garder après l'arrêt (secondes Unix).
     dawn: Option<(u32, f32)>, hold: i64, /// Réveil qui sonne, et rappel « dans 5 min ».
-    awake: Option<Alarm>, later: Option<(String, Instant)>, /// Limites d'IA déjà signalées : compte, limite, heure de remise à zéro.
+    awake: Option<Alarm>, later: Vec<(Bell, Instant)>, /// Limites d'IA déjà signalées : compte, limite, heure de remise à zéro.
     warned: Vec<(String, String, i64)>, /// Sessions relancées : compte et heure.
     woke: Vec<(std::path::PathBuf, i64)>, /// PC gardé éveillé pour un réveil ; minuterie qui l'en sort, et son heure.
     pub(super) stay: bool, waker: Option<(i64, shell::Waker)>, pub(super) ears: crate::core::pods::Ears, listen: Option<Arc<std::sync::atomic::AtomicBool>> }
@@ -24,7 +25,7 @@ pub(super) fn speeds_file() -> std::path::PathBuf { config::dir().join("debits.j
 pub(super) fn postit_file() -> std::path::PathBuf { config::dir().join("pense-bete.json") }
 pub(super) fn alarms_file() -> std::path::PathBuf { config::dir().join("reveils.json") }
 fn shot(p: &Paint) -> Rc<Img> { Img::new(p.w as u32, p.h as u32, p.bgra()) }
-impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), twitch_at: Instant::now(), transit_at: Instant::now(), net_at: Instant::now(), note_at: None, postit_at: None, busy: false, list: false, seen: None, rings: vec![], plan: None, cals: Default::default(), art: None, text: None, swap: false, told: vec![], dawn: None, hold: 0, awake: None, later: None, warned: vec![], woke: vec![], stay: false, waker: None, ears: Default::default(), listen: None } } }
+impl More { pub fn new() -> More { More { run: None, glow_at: Instant::now(), foot_at: Instant::now(), cal_at: Instant::now(), twitch_at: Instant::now(), transit_at: Instant::now(), net_at: Instant::now(), note_at: None, postit_at: None, busy: false, list: false, seen: None, bells: Default::default(), draft: false, plan: None, cals: Default::default(), art: None, text: None, swap: false, told: vec![], dawn: None, hold: 0, awake: None, later: vec![], warned: vec![], woke: vec![], stay: false, waker: None, ears: Default::default(), listen: None } } }
 
 impl Core {
     pub(super) fn has(&self, t: &str) -> bool { self.a.cfg.uses(t) }
@@ -84,25 +85,25 @@ impl Core {
     // ---------- réveils ----------
     pub(super) fn save_alarms(&self) { config::later(&alarms_file(), &self.a.alarms); }
     pub(super) fn alarms(&mut self, now: Instant) {
-        if let Some((s, _)) = self.more.later.take_if(|l| l.1 <= now) { self.ring(s); }
+        while let Some(i) = self.more.later.iter().position(|l| l.1 <= now) { let b = self.more.later.remove(i).0; self.bell(b); }
         let n = self.a.now;
         if let Some(from) = self.more.seen.replace(n) { self.missed(from, n); }
         if let Some(a) = self.a.alarms.iter_mut().find(|a| a.due(n)) {
             a.ring(n.day);
-            self.more.awake = Some(a.clone());
-            self.ring(format!("Réveil, il est {}", n.hm()));
+            let wake = Some(a.clone());
+            self.bell(Bell { text: format!("Réveil, il est {}", n.hm()), topic: String::new(), wake });
             self.save_alarms();
         }
         // PC en veille : une minuterie de Windows l'en sort une minute avant l'aube, puis il reste éveillé jusqu'à l'arrêt
         let first = self.a.alarms.iter().filter(|a| a.wake).filter_map(|a| Some((a.left(n)? - a.dawn as i64) * 60 - n.sec as i64)).min();
         let at = first.filter(|s| *s > 90).map(|s| (unix() + s - 60) / 30 * 30);
         if at.is_none_or(|t| self.more.waker.as_ref().is_none_or(|w| (w.0 - t).abs() > 60)) { self.more.waker = at.and_then(|t| Some((t, shell::Waker::set(t)?))); }
-        let stay = first.is_some_and(|s| s <= 90) || (self.a.ring.is_some() && self.more.awake.is_some());
+        let stay = first.is_some_and(|s| s <= 90) || self.more.bells.waking();
         if self.a.awake && self.a.awake_until > 0 && unix() >= self.a.awake_until { (self.a.awake, self.a.awake_until) = (false, 0); shell::awake(false, stay); }
         if stay != self.more.stay { self.more.stay = stay; shell::awake(self.a.awake, stay); }
         // l'aube change doucement : un envoi toutes les cinq secondes suffit
         if n.sec % 5 != 0 { return; }
-        let end = self.more.awake.as_ref().filter(|a| a.dawn > 0 && (self.a.ring.is_some() || unix() < self.more.hold)).map(|a| a.glow(1.));
+        let end = self.more.awake.as_ref().filter(|a| a.dawn > 0 && (self.more.bells.waking() || unix() < self.more.hold)).map(|a| a.glow(1.));
         let want = self.a.alarms.iter().filter_map(|a| a.light(n)).next().or(end)
             // une sonnerie sans aube : les LED respirent en corail
             .or((self.a.ring.is_some() && self.a.cfg.ring_leds && self.a.lueur.up).then_some((0xFF6B45, if n.sec % 10 < 5 { 1. } else { 0.3 })));
@@ -139,20 +140,30 @@ impl Core {
         if !l.is_empty() { self.save_alarms(); }
         for t in self.a.todos.iter_mut().filter(|t| !t.done && !t.rung) { if let (Some(d), Some(m)) = (t.due, t.min) { if slept(d, m, from, to) { t.rung = true; l.push(t.text.clone()); } } }
         if l.is_empty() { return; }
-        self.a.notice = Some(("Manqué pendant la veille".into(), l.join(", "), self.a.clock + 600.));
+        self.a.missed = Some(l.join(", "));
         self.save();
         self.dirty();
     }
     pub(super) fn stop_ring(&mut self) {
         // premier clic : il demande si tu es levé, et continue de sonner
-        if self.more.awake.as_ref().is_some_and(|a| a.sure) && !self.a.sure { self.a.sure = true; self.dirty(); return; }
+        if self.more.bells.now.as_ref().and_then(|b| b.wake.as_ref()).is_some_and(|a| a.sure) && !self.a.sure { self.a.sure = true; self.dirty(); return; }
         self.end_ring();
     }
     fn end_ring(&mut self) {
         crate::sys::chime::stop();
-        if let Some(a) = &mut self.more.awake { self.more.hold = unix() + a.hold as i64 * 60; a.sure = false; }
+        if let Some(a) = self.more.awake.as_ref().filter(|_| self.more.bells.waking()) { self.more.hold = unix() + a.hold as i64 * 60; }
         (self.a.ring, self.ring_at, self.a.sure) = (None, None, false);
-        if !self.more.rings.is_empty() { let s = self.more.rings.remove(0); self.ring(s); }
+        if self.more.bells.next().is_some() { self.belled(); }
+    }
+    /// Nouvelle sonnerie : le rythme rapide reprend, même si une autre attendait depuis longtemps.
+    pub(super) fn bell(&mut self, b: Bell) { self.more.bells.add(b); self.belled(); }
+    fn belled(&mut self) {
+        let Some(b) = &self.more.bells.now else { return };
+        if self.a.ring.as_ref() != Some(&b.text) { self.a.sure = false; }
+        self.a.ring = Some(b.text.clone());
+        if b.wake.is_some() { self.more.awake = b.wake.clone(); }
+        (self.ring_at, self.ringing) = (Some(Instant::now()), Instant::now());
+        self.dirty();
     }
     /// Lueur rend l'ambiance si AyBar se ferme pendant l'aube.
     pub(super) fn end_dawn(&self) { if self.more.dawn.is_some() { lueur::send(&lueur::Cmd::Dawn(None)); } }
@@ -213,9 +224,14 @@ impl Core {
         let c = &self.more.cals;
         c.set((c.get().0, c.get().1 + 1));
         let Some(d) = self.more.plan.take_if(|d| d.turn <= c.get().1) else { return };
-        if self.a.cal.error.is_empty() { return; }
+        if !self.a.cal.refused { return; }
         self.a.notice = Some((if d.edit.is_some() { "Modification pas enregistrée" } else { "Événement pas enregistré" }.into(), self.a.cal.error.clone(), self.a.clock + 15.));
-        if self.a.plan.text.trim().is_empty() { self.a.plan.set(&d.text); (self.a.plan_opt, self.a.plan_count, self.a.cal_edit) = (d.opt, d.count, d.edit); }
+        if self.a.plan.text.trim().is_empty() { self.a.plan.set(&d.text); (self.a.plan_opt, self.a.plan_count, self.a.cal_edit) = (d.opt, d.count, d.edit); self.more.draft = self.pop.as_ref().is_none_or(|p| p.p != Panel::Agenda || p.closing); }
+    }
+    /// L'agenda s'ouvre : champ vide, sauf un événement qui n'est pas passé.
+    pub(super) fn plan_open(&mut self) {
+        if !std::mem::take(&mut self.more.draft) { if self.a.cal_edit.take().is_some() { self.a.plan.clear(); } (self.a.plan_opt, self.a.plan_count) = ((0, 10, false), false); }
+        (self.a.month, self.a.day) = (self.a.now.day, self.a.now.day);
     }
     pub(super) fn in_menu(&self) -> bool { self.pop.as_ref().is_some_and(|p| matches!(p.p, Panel::Menu(_))) }
     /// Entrée dans l'agenda : iCloud si le compte est relié, sinon l'agenda de ce PC. Ou un lien .ics.
@@ -292,10 +308,10 @@ impl Core {
             let Some(old) = self.a.foot.iter().find(|o| o.team.id == f.team.id) else { continue };
             for m in f.next.iter().filter(|m| f.team.goals && m.state == State::Live) {
                 let before = old.next.iter().find(|o| o.id == m.id).and_then(|o| o.score);
-                if let (Some(b), Some(s)) = (before, m.score) { if s.0 + s.1 > b.0 + b.1 { let t = format!("But ! {} {}–{} {}", f.team.name, s.0, s.1, m.opp); goals.push(t); } }
+                if let (Some(b), Some(s)) = (before, m.score) { if s.0 + s.1 > b.0 + b.1 { let t = format!("But ! {} {}–{} {}", f.team.name, s.0, s.1, m.opp); goals.push((t, m.id.clone())); } }
             }
         }
-        for t in goals { self.ring(t); }
+        for (text, topic) in goals { self.bell(Bell { text, topic, wake: None }); }
         self.a.foot = l;
     }
 
@@ -308,6 +324,13 @@ impl Core {
         let mut n = self.a.note.clone()?;
         match (&n.art, &self.a.paint) { (Some(_), Some(p)) => n.art = Some(Arc::new((p.w as u32, p.h as u32, p.bgra()))), _ => n.text = self.a.note_text.text.clone() }
         Some(n)
+    }
+    /// Dossier des notes introuvable (clé USB retirée) : la note est mise de côté, rien n'est perdu.
+    fn note_aside(&mut self) -> bool {
+        let Some(name) = self.on_screen().and_then(notes::aside) else { return false };
+        (self.a.note_dirty, self.more.note_at, self.more.list) = (false, None, false);
+        self.a.notice = Some(("Note mise de côté".into(), name, self.a.clock + 15.));
+        true
     }
     fn note(&self, a: notes::Ask) { let _ = self.work.notes.send(a); }
     pub(super) fn note_typed(&mut self) { self.a.note_info = ""; self.a.note_dirty = true; self.more.note_at = Some(Instant::now() + Duration::from_millis(600)); }
@@ -328,7 +351,7 @@ impl Core {
         self.flush_postit();
         while self.more.busy { match self.work.rx.recv_timeout(Duration::from_secs(2)) { Ok(Msg::Notes(m)) => self.noted(m), Ok(_) => {} Err(_) => break } }
         // pas encore répondu, ou refusé : écrite ici
-        if let (true, Some(n)) = (self.a.note_dirty || self.more.busy, self.on_screen()) { let _ = notes::save(n); }
+        if let (true, Some(n)) = (self.a.note_dirty || self.more.busy, self.on_screen()) { if notes::save(n.clone()).is_err() { notes::aside(n); } }
     }
     pub(super) fn noted(&mut self, m: notes::Out) {
         let a = &mut self.a;
@@ -378,6 +401,9 @@ impl Core {
             notes::Out::Error(e) => {
                 // pas enregistrée : gardée à l'écran, et réessayée
                 if self.more.busy && a.note.is_some() { a.note_dirty = true; self.more.note_at = Some(Instant::now() + Duration::from_secs(5)); }
+                // on voulait quitter cette note : une copie chez AyBar, et la liste s'ouvre
+                if self.more.list && a.note_dirty { self.more.busy = false; if self.note_aside() { self.all_my_notes(); self.a.note_error = e; return; } }
+                let a = &mut self.a;
                 (self.more.busy, self.more.swap, self.more.list) = (false, false, false); if a.note.as_ref().is_some_and(|n| !n.path.exists()) && !a.note_dirty { a.note = None; let _ = self.work.notes.send(notes::Ask::List(a.cfg.notes_dir(), a.cfg.draw_dir())); } self.a.note_error = e; }
         }
     }
@@ -505,12 +531,13 @@ impl Core {
             Act::NoteNew => self.note(notes::Ask::New(self.a.cfg.notes_dir())),
             Act::NoteBack => self.all_my_notes(),
             Act::NoticeOff => self.a.notice = None,
+            Act::MissedOff => self.a.missed = None,
             Act::PostitKeep => self.note(notes::Ask::Keep(self.a.cfg.notes_dir(), self.a.postit.text.clone())),
             Act::PostitClear => { self.a.postit.clear(); self.save_postit(); self.a.focus = Some(Field::Postit); }
             Act::NoteDel(p) => { (self.a.note, self.a.paint, self.a.paint_img) = (None, None, None); self.a.note_dirty = false; self.more.note_at = None; self.a.focus = None; self.note(notes::Ask::Delete(p)); self.note(self.all_notes()); }
             a @ (Act::Ai(_) | Act::AiName(_) | Act::ChatModel(_) | Act::AiFirst(_) | Act::AiHide(_) | Act::AiShow | Act::AiLogin(_) | Act::AiAdd | Act::ChatStop | Act::ChatNew | Act::ChatCopy(_) | Act::Export | Act::Import | Act::ShareBar | Act::Install | Act::Update | Act::Relaunch) => self.ai(a, from, bar),
             Act::Score(id) => self.a.score.push(id),
-            Act::Snooze => { if let Some(s) = self.a.ring.clone() { self.more.later = Some((s, Instant::now() + Duration::from_secs(300))); } let sure = self.more.awake.as_ref().is_some_and(|a| a.sure); self.end_ring(); if let Some(a) = &mut self.more.awake { a.sure = sure; } }
+            Act::Snooze => { if let Some(b) = self.more.bells.now.clone() { self.more.later.push((b, Instant::now() + Duration::from_secs(300))); } self.end_ring(); }
             Act::Alarm(i) => { if let Some(a) = self.a.alarms.get_mut(i) { a.on = !a.on; a.rung = a.passed(self.a.now).then_some(self.a.now.day); } self.save_alarms(); }
             Act::DawnTime(n) => { if let Some(a) = self.a.form.edit.and_then(|i| self.a.alarms.get_mut(i)) { a.dawn = crate::core::alarm::DAWN[n]; } self.save_alarms(); }
             Act::DawnColor(n) => { if let Some(a) = self.a.form.edit.and_then(|i| self.a.alarms.get_mut(i)) { let k = crate::core::alarm::SKIES[n]; (a.from, a.to) = (k.1, k.2); } self.save_alarms(); }

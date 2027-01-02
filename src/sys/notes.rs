@@ -72,6 +72,13 @@ pub fn save(mut o: Open) -> std::result::Result<Open, String> {
     o.at = when(&o.path);
     Ok(o)
 }
+/// Copie dans le dossier d'AyBar, quand le vrai ne répond plus. Rend son chemin.
+pub fn aside(o: Open) -> Option<String> {
+    let d = crate::core::config::dir().join("notes");
+    std::fs::create_dir_all(&d).ok()?;
+    let p = free(&d, &title(&o.path), if o.art.is_some() { "png" } else { "md" });
+    save(Open { path: p, at: None, ..o }).map_err(|e| super::log(&format!("note perdue : {e}"))).ok().map(|o| o.path.display().to_string())
+}
 fn recycle(p: &Path) -> bool {
     let from: Vec<u16> = p.to_string_lossy().encode_utf16().chain([0, 0]).collect();
     let mut s = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(from.as_ptr()), fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI).0 as u16, ..Default::default() };

@@ -9,7 +9,8 @@ pub struct Cal { pub url: String, pub name: String, pub color: String, pub on: b
 struct Login { user: String, pass: String, cals: Vec<Cal> }
 /// Ce que voit l'interface : jamais le mot de passe.
 #[derive(Clone, Default, Debug, PartialEq)]
-pub struct State { pub user: String, pub cals: Vec<Cal>, pub events: Vec<Event>, pub error: String, pub feeds: Vec<(String, String)> }
+pub struct State { pub user: String, pub cals: Vec<Cal>, pub events: Vec<Event>, pub error: String, /// L'événement demandé n'est pas écrit. Une relecture ratée, elle, ne dit rien de lui.
+    pub refused: bool, pub feeds: Vec<(String, String)> }
 pub enum Ask { Read(Vec<Feed>), Login(String, String), Logout, Toggle(String), /// Identifiant, titre, jour, minute, règle de répétition.
     Add(String, String, Day, Option<u32>, String), /// Adresse, puis de même ; règle : `None` si elle ne change pas.
     Edit(String, String, Day, Option<u32>, Option<String>), /// Un seul jour d'une série.
@@ -124,6 +125,7 @@ impl Cals {
     fn save(&self) { if let Some(l) = &self.l { secret::write("icloud", l); } }
     pub fn ask(&mut self, a: Ask) {
         self.s.error.clear();
+        self.s.refused = false;
         match a {
             Ask::Read(f) => { self.feeds = f; if self.turn % 12 == 11 { if let Some(l) = &mut self.l { let _ = l.discover(); } self.save(); } self.turn += 1; }
             Ask::Login(user, pass) => {
@@ -137,9 +139,9 @@ impl Cals {
             Ask::Add(id, t, d, m, rule) => {
                 // iCloud s'il est relié et coché, sinon ce PC
                 let to = self.l.as_ref().and_then(|l| l.cals.iter().find(|c| c.on && c.url != BIRTHS)).map_or(format!("{HERE}{id}"), |c| format!("{}{id}.ics", c.url));
-                if let Err(e) = self.put(&to, &ical::write(&id, &t, d, m, 60, &rule)) { self.s.error = e; return; }
+                if let Err(e) = self.put(&to, &ical::write(&id, &t, d, m, 60, &rule)) { (self.s.error, self.s.refused) = (e, true); return; }
             }
-            Ask::Edit(h, t, d, m, rule) => if let Err(e) = self.rewrite(&h, |x| { let x = ical::change(x, &t, d, m, &local)?; match &rule { Some(r) => ical::rule(&x, r), None => Some(x) } }) { self.s.error = e; return; },
+            Ask::Edit(h, t, d, m, rule) => if let Err(e) = self.rewrite(&h, |x| { let x = ical::change(x, &t, d, m, &local)?; match &rule { Some(r) => ical::rule(&x, r), None => Some(x) } }) { (self.s.error, self.s.refused) = (e, true); return; },
             Ask::Skip(h, d) => if let Err(e) = self.rewrite(&h, |x| ical::skip(x, d, &local)) { self.s.error = e; return; },
             Ask::Delete(h) => if let Err(e) = self.delete(&h) { self.s.error = e; return; },
         }
@@ -184,7 +186,7 @@ impl Cals {
             }
         }
         o.sort_by_key(|e| (e.day, e.min));
-        self.s = State { user: self.l.as_ref().map(|l| l.user.clone()).unwrap_or_default(), cals: self.l.as_ref().map(|l| l.cals.clone()).unwrap_or_default(), events: o, error: std::mem::take(&mut self.s.error), feeds: names };
+        self.s = State { refused: false, user: self.l.as_ref().map(|l| l.user.clone()).unwrap_or_default(), cals: self.l.as_ref().map(|l| l.cals.clone()).unwrap_or_default(), events: o, error: std::mem::take(&mut self.s.error), feeds: names };
     }
 }
 #[cfg(test)]

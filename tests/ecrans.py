@@ -136,6 +136,14 @@ def winp(n=1):
     u.keybd_event(91, 0, 0, 0)
     for _ in range(n): u.keybd_event(80, 0, 0, 0); time.sleep(0.05); u.keybd_event(80, 0, 2, 0); time.sleep(0.25)
     u.keybd_event(91, 0, 2, 0); time.sleep(0.9)
+def gdi():  # nom de la sortie allumée
+    class D(ctypes.Structure): _fields_ = [('cb', wintypes.DWORD), ('name', wintypes.WCHAR * 32), ('text', wintypes.WCHAR * 128), ('flags', wintypes.DWORD), ('id', wintypes.WCHAR * 128), ('key', wintypes.WCHAR * 128)]
+    l = []
+    for i in range(16):
+        d = D(); d.cb = ctypes.sizeof(D)
+        if u.EnumDisplayDevicesW(None, i, ctypes.byref(d), 0) and d.flags & 1:
+            m = D(); m.cb = ctypes.sizeof(D); u.EnumDisplayDevicesW(d.name, 0, ctypes.byref(m), 0); l.append((d.name, d.text, m.id.split('\\')[1] if '\\' in m.id else m.id))
+    return sorted(l)
 def views(): return [z for z in zones('panneau') if z[0].startswith('Display("view"')]
 def press(k): u.keybd_event(k, 0, 0, 0); time.sleep(0.05); u.keybd_event(k, 0, 2, 0)
 u.SetCursorPos((A[0] + A[2]) // 2, (A[1] + A[3]) // 2); winp(); check('Win+P : le panneau d\'AyBar', until(lambda: len(views()) == 4, 4), zones('panneau')[:6]); shot('21-win-p')
@@ -146,9 +154,9 @@ check('étendre : les deux barres reviennent', until(lambda: has(A, 'Open(Start)
 winp(); until(views, 4); press(0x32); check('dupliquer', until(lambda: len(screens()) == 1, 12), screens()); time.sleep(2.5); shot('23-dupliquer')
 winp(); until(views, 4); press(0x31); check('dupliquer, puis étendre', until(lambda: len(screens()) == 2, 12), screens()); time.sleep(2.5)
 # écran éteint choisi : il faut confirmer, sinon tout revient
-winp(); until(views, 4); press(0x33); until(lambda: len(screens()) == 1, 12); time.sleep(2.5); winp(); until(views, 4); press(0x34)
-check('écran éteint choisi : confirmation demandée', until(lambda: any(z[0].startswith('Display("keep"') for z in zones('panneau')), 12), zones('panneau')[:6]); shot('24-confirmer')
-check('sans réponse, le panneau part et l\'affichage revient', until(lambda: not any(z[0].startswith('Display("keep"') for z in zones('panneau')), 25), zones('panneau')[:6]); time.sleep(3)
+winp(); until(views, 4); press(0x33); until(lambda: len(screens()) == 1, 12); time.sleep(2.5); before = gdi(); winp(); until(views, 4); press(0x34)
+check('écran éteint choisi : confirmation demandée', until(lambda: any(z[0].startswith('Display("keep"') for z in zones('panneau')), 12), zones('panneau')[:6]); shot('24-confirmer'); print('avant', before, 'pendant', gdi())
+check('sans réponse, le panneau part et l\'affichage revient', until(lambda: not any(z[0].startswith('Display("keep"') for z in zones('panneau')), 25), zones('panneau')[:6]); check('c\'est bien l\'écran d\'avant', until(lambda: gdi() == before, 8), (before, gdi())); time.sleep(3)
 winp(); until(views, 4); press(0x31); check('fin : deux écrans, deux barres', until(lambda: len(screens()) == 2 and has(A, 'Open(Start)') and has(B, 'Open(Start)'), 15), (screens(), zones('barre')[:4])); time.sleep(2)
 # réglages : le second écran garde sa barre
 u.SetCursorPos((B[0] + B[2]) // 2, (B[1] + B[3]) // 2); u.keybd_event(91, 0, 0, 0); u.keybd_event(91, 0, 2, 0); time.sleep(1.2); shot('04-touche-windows')

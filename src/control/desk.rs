@@ -96,6 +96,7 @@ impl Core {
 
     // ---------- affichage ----------
     pub(super) fn display(&self, a: Do) { crate::sys::worker::display(&self.work, a); }
+    pub(super) fn unsure(&self) -> bool { self.desk.sure.is_some() || self.a.showing && self.desk.ask }
     /// Win+P, sur l'écran de la souris. Ouvert : l'affichage suivant.
     pub(super) fn show_key(&mut self, bar: usize) {
         if self.pop.as_ref().is_some_and(|p| p.p == Panel::Show && !p.closing) { if self.a.view_ask.is_none() { self.view_step(1); self.desk.picked = true; } return; }

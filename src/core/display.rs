@@ -17,8 +17,8 @@ impl Displays {
         let on: Vec<usize> = (0..self.list.len()).filter(|i| self.list[*i].on).collect();
         match on[..] { [] => None, [i] => Some(View::Only(i)), _ if self.twin => Some(View::Twin), _ => Some(View::Extend) }
     }
-    /// Cet affichage peut ne laisser qu'un écran éteint, ou une télé sur une autre entrée : il faut le confirmer.
-    pub fn risky(&self, v: View) -> bool { matches!(v, View::Only(i) if self.list.get(i).is_some_and(|d| !d.on)) }
+    /// Ne garder que l'écran principal est sûr. Un autre est peut-être éteint au bouton, ou sur une autre entrée, même si Windows le croit allumé.
+    pub fn risky(&self, v: View) -> bool { matches!(v, View::Only(i) if self.twin || !self.list.get(i).is_some_and(|d| d.on && d.main)) }
     /// De gauche à droite, comme sur le bureau ; les écrans éteints à la fin.
     pub fn row(&self) -> Vec<usize> { let mut l: Vec<usize> = (0..self.list.len()).collect(); l.sort_by_key(|i| { let d = &self.list[*i]; (!d.on, if d.on { d.at.0 } else { 0 }) }); l }
     /// L'écran à cet endroit du bureau.
@@ -38,11 +38,12 @@ pub fn name_all(l: &mut [Display]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn d(name: &str, on: bool, x: i32) -> Display { Display { name: name.into(), on, at: (x, 0), hz: 60, best: 144, ..Default::default() } }
+    fn d(name: &str, on: bool, x: i32) -> Display { Display { name: name.into(), on, main: on && x == 0, at: (x, 0), hz: 60, best: 144, ..Default::default() } }
     #[test]
     fn affichages() {
         let mut l = Displays { list: vec![d("A", true, 0), d("B", true, -1920)], twin: false };
         assert_eq!((l.views().len(), l.now(), l.row(), l.at((-1920, 0))), (4, Some(View::Extend), vec![1, 0], Some(1)));
+        assert!(l.risky(View::Only(1)) && !l.risky(View::Only(0)), "allumé d'après Windows, éteint au bouton");
         l.twin = true;
         assert_eq!(l.now(), Some(View::Twin));
         (l.twin, l.list[1].on) = (false, false);

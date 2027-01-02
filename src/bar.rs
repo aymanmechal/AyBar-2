@@ -615,6 +615,7 @@ impl Bar<'_, '_> {
         let mut s = match k {
             Banner::Ring => Strip { icon: ic::BELL, title: a.ring.clone().unwrap_or_default(), sub: if a.sure { "Tu es bien levé ?" } else { "Ça sonne" }.into(), warn: true, act: Act::Open(Panel::Timer), btns: vec![(ic::STOP, Act::RingStop, if a.sure { "Je suis levé" } else { "Arrêter" })], ..Default::default() },
             Banner::Undo => Strip { icon: ic::TRASH, title: a.undo.as_ref().map_or("", |u| u.what).into(), sub: "Clique pour annuler".into(), act: Act::Restore, btns: vec![(ic::ARROW_U_UP_LEFT, Act::Restore, "Annuler")], ..Default::default() },
+            Banner::Missed => Strip { icon: ic::BELL, title: "Manqué pendant la veille".into(), sub: a.missed.clone().unwrap_or_default(), act: Act::MissedOff, ..Default::default() },
             Banner::Notice => { let (title, sub, _) = a.notice.clone().unwrap_or_default(); let (icon, act) = a.notice_to.as_ref().filter(|x| x.0 == title).map_or((ic::SPARKLE, Act::NoticeOff), |x| (x.1, Act::NoticeGo)); Strip { icon, title, sub, act, ..Default::default() } }
             Banner::Glow => Strip { icon: ic::LIGHTBULB, title: format!("Tes LED {}", a.glow.map_or("", |g| g.0)), sub: "Choisis leur couleur ici".into(), act: Act::Open(Panel::Lueur), btns: vec![(ic::X, Act::GlowNo, "Non merci")], ..Default::default() },
             Banner::Next => { let (n, m) = a.soon().unwrap_or_default(); Strip { icon: ic::CALENDAR_CHECK, title: n.into(), sub: if m <= 0 { "C'est maintenant".into() } else { format!("Dans {m} min") }, act: Act::Open(Panel::Agenda), ..Default::default() } }
@@ -622,7 +623,7 @@ impl Bar<'_, '_> {
         // en direct, le vrai texte n'est que dans la bulle au survol, que les spectateurs ne voient pas
         if a.discreet() {
             s.tip = format!("{} · {}", s.title, s.sub);
-            match k { Banner::Ring => s.title = "Réveil".into(), Banner::Notice => (s.title, s.sub) = ("Notification".into(), "Survole pour lire".into()), Banner::Next => s.title = "Rendez-vous".into(), _ => {} }
+            match k { Banner::Ring => s.title = "Réveil".into(), Banner::Notice | Banner::Missed => (s.title, s.sub) = ("Notification".into(), "Survole pour lire".into()), Banner::Next => s.title = "Rendez-vous".into(), _ => {} }
         }
         self.strip(id, b, s);
     }

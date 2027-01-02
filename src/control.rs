@@ -264,7 +264,6 @@ impl Core {
     fn rewatch(&mut self) {
         let on = |l: &[Panel]| self.pop.iter().filter(|p| !p.closing).chain(&self.parked).any(|p| l.contains(&p.p));
         let w = Watch { mix: on(&[Panel::Sound, Panel::Discord, Panel::Media]), net: on(&[Panel::System, Panel::Net]), procs: on(&[Panel::Monitor]), gpu: self.a.cfg.gpu(), clips: on(&[Panel::Clip]), calm: self.parked.is_empty() && !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden), stream: self.a.cfg.stream };
-        if self.watch.clips && !w.clips && self.a.clips.is_some() { self.a.clips = Some(vec![]); }
         if w != self.watch { self.watch = w; let _ = self.work.ask.send(Ask::Watch(w)); }
     }
     fn save(&mut self) { self.save_at = Some(Instant::now() + Duration::from_millis(400)); }
@@ -369,8 +368,7 @@ impl Core {
         if s != self.sig { self.sig = s; for b in &mut self.bars { b.v.dirty = true; } }
         for p in self.panels() { if matches!(p.p, Panel::Media | Panel::Timer | Panel::Monitor | Panel::System | Panel::Net | Panel::Time | Panel::Transit) { p.v.dirty = true; } }
     }
-    /// Déjà une sonnerie : la suivante attend « Arrêter ».
-    fn ring(&mut self, s: String) { if self.a.ring.as_ref().is_some_and(|r| *r != s) { if !self.more.rings.contains(&s) { self.more.rings.push(s); } return; } self.a.ring = Some(s); (self.ring_at, self.ringing) = (Some(Instant::now()), Instant::now()); self.dirty(); }
+    fn ring(&mut self, s: String) { self.bell(crate::core::alarm::Bell { text: s, topic: String::new(), wake: None }); }
 
     fn msg(&mut self, m: Msg) {
         let a = &mut self.a;
@@ -803,7 +801,7 @@ impl Core {
         self.a.editing = false;
         match &p {
             Panel::Start => { self.a.search.clear(); self.a.found.clear(); self.files.clear(); self.a.focus = Some(Field::Search); }
-            Panel::Agenda => { if self.a.cal_edit.take().is_some() { self.a.plan.clear(); } (self.a.plan_opt, self.a.plan_count) = ((0, 10, false), false); self.a.month = self.a.now.day; self.a.day = self.a.now.day; }
+            Panel::Agenda => self.plan_open(),
             Panel::Settings | Panel::Welcome => { self.a.tour = false; self.a.v1 = shell::v1_running(); self.a.city.clear(); }
             Panel::News => (self.a.news, self.a.old_news) = (Some(0), false),
             Panel::Ai => { let _ = self.work.slow.send(Slow::Ai(self.a.cfg.claude.clone())); }
@@ -1451,7 +1449,8 @@ impl Core {
         self.save();
     }
     /// Range tout : la barre de Windows revient, l'espace est rendu, les réglages sont écrits.
-    pub fn end(&mut self) {
+    /// `off` : Windows s'arrête.
+    pub fn end(&mut self, off: bool) {
         self.save_now();
         self.end_note();
         self.evening_end();
@@ -1462,8 +1461,12 @@ impl Core {
         self.solo_end();
         self.end_dawn();
         for b in &self.bars { if b.reserved > 0 { shell::release(b.v.h.0 as isize); } }
-        if let Some(s) = self.taskbar.take() { shell::show_taskbar(s); self.a.cfg.taskbar = None; config::later(&config::dir().join("reglages.json"), &self.a.cfg); }
+        if let Some(s) = self.taskbar.take() { shell::show_taskbar(s);
+            // à l'arrêt, sa barre est peut-être déjà partie : l'état d'avant reste noté pour le prochain lancement
+            if !off { self.a.cfg.taskbar = None; config::later(&config::dir().join("reglages.json"), &self.a.cfg); } }
         config::flush();
+        // écran choisi jamais confirmé : on ne redémarre pas dans le noir
+        if self.unsure() { crate::sys::display::run(crate::sys::display::Do::Back); }
         self.bars.clear();
         unsafe { let _ = DestroyWindow(self.hub); }
         crate::sys::log("AyBar fermé");
