@@ -41,7 +41,7 @@ impl Core {
                 self.a.saved = None;
                 worker::backup(&self.work, match act { Act::Export => backup::Do::Save, Act::Import => backup::Do::Load, _ => backup::Do::Share(self.a.screens.iter().find(|s| !s.main).map(|s| s.at)) });
             }
-            Act::Install => { (self.a.cfg.login, self.save_at) = (true, Some(Instant::now())); self.save_now(); match crate::sys::install::install() { Ok(_) => self.quit = true, Err(e) => self.a.update = e } }
+            Act::Install => match crate::sys::install::install() { Ok(_) => { (self.a.cfg.login, self.a.cfg.greet, self.save_at) = (true, true, Some(Instant::now())); self.save_now(); self.quit = true; } Err(e) => self.a.update = e },
             Act::Update => { self.a.update = "Recherche…".into(); worker::update(&self.work); }
             Act::Relaunch => self.quit = crate::sys::install::restart(),
             _ => {}

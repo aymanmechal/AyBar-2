@@ -34,6 +34,8 @@ struct Bar<'a, 'b> { ui: &'a mut Ui<'b>, a: &'a App, it: f32, y: f32, top: bool,
 /// Une jauge de la tuile Ressources. `free` : place libre d'un disque ; `text` : largeur de sa valeur.
 struct Gauge { id: String, name: String, v: f32, icon: Option<char>, free: Option<f64>, text: f32 }
 
+/// Tuiles qui s'effacent quand tout ne tient pas, la première d'abord. Leurs panneaux s'ouvrent aussi depuis Démarrer.
+const YIELD: [&str; 19] = ["desktop", "tidy", "clip", "obs", "time", "shelf", "deck", "lueur", "transit", "series", "twitch", "foot", "ai", "notes", "monitor", "discord", "media", "timer", "todos"];
 /// Dessine la barre dans une fenêtre de largeur `w`. `full` : 0 = pilule, 1 = pleine largeur. Renvoie la boîte de la barre.
 /// `away` : la barre est rangée hors de l'écran.
 pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], at: (i32, i32), w: f32, full: bool, away: bool) -> R {
@@ -60,6 +62,7 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], at: (i32, i32), w: f32, full
     if !a.cfg.shelf.is_empty() || a.arrived().is_some() { names.push("shelf"); }
     if a.cfg.evening.on { names.push("evening"); }
     let mut room = 0f32;
+    let cell = b.cell;
     let mut tiles = loop {
         let tiles: Vec<(&str, f32)> = names.iter().map(|t| (*t, b.width(t))).filter(|t| t.1 > 0.).collect();
         let mut gw = [0f32; 3];
@@ -67,10 +70,14 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], at: (i32, i32), w: f32, full
         let used = gw.iter().filter(|g| **g > 0.).count();
         let total = gw.iter().sum::<f32>() + sep * used.saturating_sub(1) as f32 + PAD;
         let over = total - (w - 2. * GAP);
-        if over <= 0. || b.tight == 4 { room = room.max(-over); break tiles; }
-        b.tight += 1;
-        // en dernier, les apps se serrent
-        if b.tight == 4 { b.cell = (b.cell - over / a.slots.len().max(1) as f32).max(22.); }
+        if over <= 0.5 { room = room.max(-over); break tiles; }
+        if b.tight < 4 { b.tight += 1; continue; }
+        // petit écran : les apps se serrent un peu, puis les tuiles les moins pressées s'effacent. Démarrer et l'heure restent toujours
+        let (n, least) = (a.slots.len().max(1) as f32, cell.min(30.));
+        if b.cell > least { b.cell = (b.cell - over / n).max(least); continue; }
+        if let Some(i) = YIELD.iter().find_map(|d| names.iter().position(|t| t == d && b.host.is_none_or(|h| h.1 != *d))) { names.remove(i); b.cell = cell; continue; }
+        if b.cell > 22. { b.cell = (b.cell - over / n).max(22.); continue; }
+        break tiles;
     };
     // serrée, mais il reste de la place : d'abord à la tâche, puis à la musique, pour qu'on puisse les lire
     for (id, full) in [("todos", 190.), ("media", 206.)] {

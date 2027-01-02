@@ -22,6 +22,9 @@ jobs:
       - run: cargo clippy --release --locked -- -D warnings
       - run: cargo test --locked
       - run: cargo build --release --locked
+      - name: L'exe se suffit à lui-même
+        shell: bash
+        run: if grep -aqi 'vcruntime140' target/release/aybar.exe; then echo 'VCRUNTIME140.dll demandée, absente des PC neufs'; exit 1; fi
       - uses: actions/upload-artifact@v7
         with:
           name: AyBar-2

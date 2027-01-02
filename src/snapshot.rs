@@ -605,6 +605,15 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
                     if i == 1 { s.panel(&format!("{mode}-accueil-choisi"), &mut a, Panel::Welcome, None); }
                     s.bar(&format!("{mode}-barre-base-{i}"), &mut a, false, None);
                 }
+                // portable, un seul écran : chaque barre de l'accueil avec douze apps. Démarrer et l'heure doivent y être
+                let (had, bat, slots) = (a.battery.replace((60, false)), a.cfg.clone(), a.slots.clone());
+                a.slots = (0..12).map(|i| Slot::App { key: format!("k{i}"), path: String::new(), name: ((b'A' + i) as char).to_string(), pinned: true }).collect();
+                for (i, b) in BASES.iter().enumerate() {
+                    a.cfg.base(b, crate::core::setup::Has { screens: 1, ..a.pc() });
+                    let t = a.cfg.tiles.clone();
+                    for w in [1280., 1366.] { s.bar_on(&format!("{mode}-portable-{i}-{w}"), &mut a, (w, &t), false, None); }
+                }
+                (a.battery, a.cfg, a.slots) = (had, bat, slots);
                 a.cfg = was;
                 a.rebuild();
             }

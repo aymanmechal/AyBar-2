@@ -65,8 +65,13 @@ fn close_running() {
 }
 pub fn uninstall(quiet: bool) {
     unsafe {
-        if !quiet && MessageBoxW(None, w!("Désinstaller AyBar 2 ? Tes réglages, tes notes et tes tâches restent sur ce PC."), w!("AyBar 2"), MB_YESNO | MB_ICONQUESTION) != IDYES { return; }
+        if !quiet && MessageBoxW(None, w!("Désinstaller AyBar 2 ?\n\nLa barre de Windows et les apps du démarrage reviennent comme avant. Tes connexions (iCloud, Discord, Twitch) sont effacées.\n\nRestent sur ce PC : tes réglages, tes notes et tes tâches, et Everything s'il est installé. Il se désinstalle au même endroit."), w!("AyBar 2"), MB_YESNO | MB_ICONQUESTION) != IDYES { return; }
         close_running();
+        // pas rendus par AyBar lui-même : il était fermé, ou arrêté net
+        let c = crate::core::config::read::<crate::core::config::Config>(&crate::core::config::dir().join("reglages.json")).unwrap_or_default();
+        if let Some(s) = c.taskbar { super::shell::show_taskbar(s); }
+        for i in &c.cut { super::light::set(i, true); }
+        for n in ["icloud", "discord", "twitch"] { super::secret::forget(n); }
         super::shell::set_login(false);
         let _ = std::fs::remove_file(shortcut());
         let _ = RegDeleteTreeW(HKEY_CURRENT_USER, KEY);

@@ -220,6 +220,8 @@ pub struct Config {
     pub from_v1: bool,
     /// Épingles de la barre de Windows reprises : AyBar 1 les montrait sans les noter dans ses réglages.
     pub bar_pins: bool,
+    /// Vient d'être installé : le dire au prochain départ, avec la prise en main.
+    pub greet: bool,
     /// Tout premier lancement.
     #[serde(skip)] pub fresh: bool,
 }
@@ -255,7 +257,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            tidy_auto: false, tidy_at: 0, playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], profiles: vec![], profile: String::new(), hushed: None, got: true, rain: false, counts: Default::default(), tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, morning: true, morning_at: String::new(), stream: false, twitch: vec![], twitch_top: None, series: vec![], room: None, room_bell: true, evening: Default::default(), games: vec![], before: None, stop_at: 0, obs_alert: true, stuck: vec![], live: None, used: Default::default(), pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], transit: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, taskbar: None, from_v1: false, fresh: false,
+            tidy_auto: false, tidy_at: 0, playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], profiles: vec![], profile: String::new(), hushed: None, got: true, rain: false, counts: Default::default(), tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, morning: true, morning_at: String::new(), stream: false, twitch: vec![], twitch_top: None, series: vec![], room: None, room_bell: true, evening: Default::default(), games: vec![], before: None, stop_at: 0, obs_alert: true, stuck: vec![], live: None, used: Default::default(), pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], transit: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, taskbar: None, greet: false, from_v1: false, fresh: false,
         }
     }
 }
@@ -365,7 +367,12 @@ impl Config {
     pub fn follow_main(&mut self, at: (i32, i32)) { if let Some(k) = self.own(at).cloned() { self.bars.remove(&k); } self.second.clear(); for m in [&mut self.small, &mut self.gauges].into_iter().flatten() { m.remove("*"); } }
     /// Tuile présente sur au moins un écran.
     pub fn uses(&self, t: &str) -> bool { self.tiles.iter().chain(&self.second).chain(self.bars.values().flatten()).any(|x| x == t) }
-    pub fn notes_dir(&self) -> PathBuf { self.notes.clone().unwrap_or_else(|| PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Documents").join("Notes")) }
+    pub fn notes_dir(&self) -> PathBuf { self.notes.clone().unwrap_or_else(|| {
+        let old = PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join("Documents").join("Notes");
+        // OneDrive déplace « Documents » : les notes vont dans le vrai, sauf s'il y en a déjà dans l'ancien
+        if old.is_dir() { return old; }
+        crate::sys::tidy::known(&windows::Win32::UI::Shell::FOLDERID_Documents).map_or(old, |d| d.join("Notes"))
+    }) }
     pub fn draw_dir(&self) -> PathBuf { self.drawings.clone().unwrap_or_else(|| self.notes_dir()) }
     pub fn folder(&mut self, id: &str) -> Option<&mut Folder> { find(&mut self.pins, id) }
 }

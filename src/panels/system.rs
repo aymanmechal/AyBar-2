@@ -457,6 +457,7 @@ pub fn net(ui: &mut Ui, a: &App, c: R) -> f32 {
     ui.c.icon(net_icon(n), b.x + 26., b.cy(), 21., if n.on { t.accent_ink } else { t.muted });
     ui.text(&if n.on && !n.wifi { "Relié par câble".into() } else { net_name(a) }, r(b.x + 48., b.y + 11., b.w - 60., 20.), Font::Strong, 14., t.ink);
     ui.text(&format!("↓ {}/s   ↑ {}/s", size(n.down), size(n.up)), r(b.x + 48., b.y + 32., b.w - 60., 16.), Font::Text, 12., t.muted);
+    if !n.on || n.wifi { let w = ui.button_w("Wi-Fi", true); ui.button(r(b.right() - S3 - w, b.cy() - 16., w, 32.), "Wi-Fi", Some(ic::WIFI_HIGH), if n.on { Kind::Ghost } else { Kind::Main }, Act::OpenUrl("ms-availablenetworks:".into())); }
     y = b.bottom() + S4;
     if n.on && !n.web {
         let f = a.fault;

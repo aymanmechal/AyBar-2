@@ -67,10 +67,10 @@ pub fn install() -> std::result::Result<(), &'static str> {
 }
 fn run(setup: &Path) -> std::result::Result<(), &'static str> {
     let to = PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_default()).join("Everything\\Everything.exe");
-    let args = wide(&format!("/d /s /c \"\"{}\" /S & \"{}\" -install-service\"", setup.display(), to.display()));
-    let cmd = wide(&format!("{}\\System32\\cmd.exe", std::env::var("WINDIR").unwrap_or_default()));
+    // lancé lui-même, pas par une commande : la demande de Windows porte son nom et sa signature
+    let (file, args) = (wide(&setup.to_string_lossy()), w!("/S -install-options \"-app-data -install-service\""));
     unsafe {
-        let mut i = SHELLEXECUTEINFOW { cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOCLOSEPROCESS, lpVerb: w!("runas"), lpFile: PCWSTR(cmd.as_ptr()), lpParameters: PCWSTR(args.as_ptr()), nShow: SW_HIDE.0, ..Default::default() };
+        let mut i = SHELLEXECUTEINFOW { cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOCLOSEPROCESS, lpVerb: w!("runas"), lpFile: PCWSTR(file.as_ptr()), lpParameters: args, nShow: SW_HIDE.0, ..Default::default() };
         ShellExecuteExW(&mut i).map_err(|_| "Accord de Windows refusé")?;
         WaitForSingleObject(i.hProcess, 180_000);
         let _ = CloseHandle(i.hProcess);

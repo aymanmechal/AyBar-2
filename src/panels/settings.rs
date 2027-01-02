@@ -68,7 +68,7 @@ pub fn welcome(ui: &mut Ui, a: &App, c: R) -> f32 {
     }
     if keep {
         ui.filet(b.x + S4, row(last).y, b.w - 2. * S4);
-        let k = ui.setting(row(last), "Garder AyBar", if a.update.is_empty() { "Installé, à jour et lancé avec Windows" } else { &a.update }, 100.);
+        let k = ui.setting(row(last), "Garder AyBar", if a.update.is_empty() { "Se lance avec Windows et se met à jour" } else { &a.update }, 100.);
         ui.button(r(k.x, k.cy() - 17., k.w, 34.), "Installer", None, Kind::Main, Act::Install);
     }
     y += b.h + S4;

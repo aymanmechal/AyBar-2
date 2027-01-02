@@ -313,6 +313,11 @@ impl Core {
         let was = self.a.now;
         // la barre est dessinée : l'accueil s'ouvre au milieu
         if std::mem::take(&mut self.a.cfg.fresh) { if let Some(b) = self.bars.first() { let x = (b.screen.left + b.screen.right) / 2; self.open(Panel::Welcome, x, 0); } }
+        if std::mem::take(&mut self.a.cfg.greet) {
+            self.save();
+            if let Some(b) = self.bars.first() { let x = (b.screen.left + b.screen.right) / 2; self.open(Panel::Welcome, x, 0); self.a.tour = true; }
+            self.a.notice = Some(("AyBar est installé".into(), "Il se lance avec Windows".into(), self.a.clock + 15.));
+        }
         self.desk_second(now);
         self.a.now = shell::now();
         if was.day != self.a.now.day { crate::sys::worker::copies(self.a.now.day); }
@@ -528,6 +533,8 @@ impl Core {
             Ev::Flash(h) => { if let Some(k) = self.a.wins.iter().find(|w| w.hwnd == h && w.hwnd != self.a.active).map(|w| w.key.clone()) { if !self.a.flash.contains(&k) { self.a.flash.push(k); self.dirty(); } } }
             Ev::Screens | Ev::Wake => self.screens_at = soon(700),
             Ev::Theme => { let d = shell::dark(); if d != self.a.dark_win { self.a.dark_win = d; self.dirty(); } self.wall_at = Instant::now(); }
+            // le fichier a été rouvert : il est déjà là
+            Ev::Again => if let Some(b) = self.bars.first() { let x = (b.screen.left + b.screen.right) / 2; self.open(if self.a.installed { Panel::Settings } else { Panel::Welcome }, x, 0); },
             Ev::TaskbarBack => { if self.taskbar.is_some() { shell::hide_taskbar(); self.screens_at = soon(1500); } }
             Ev::TaskbarShown => { if self.taskbar.is_some() { shell::hide_again(); } }
             Ev::Veil(h) => self.unveil(h),
@@ -1362,7 +1369,7 @@ impl Core {
             Act::TileMove(i, d) => { let at = self.tile_edit(); config::nudge(self.a.cfg.edit_tiles(at), TILES[i].0, d); self.save(); }
             Act::Desktop => { self.close(); shell::keys(&[VK_LWIN.0, VK_D.0]); }
             Act::TaskView => { self.close(); shell::keys(&[VK_LWIN.0, VK_TAB.0]); }
-            Act::Notifs => { self.close(); shell::keys(&[VK_LWIN.0, VK_N.0]); }
+            Act::Notifs => { self.close(); shell::keys(&[VK_LWIN.0, if shell::build().parse::<u32>().is_ok_and(|b| b < 22000) { VK_A } else { VK_N }.0]); }
             Act::ThemeWin => { let d = !self.a.dark(); shell::set_dark(d); self.a.dark_win = d; if self.a.cfg.mode != "auto" { self.a.cfg.mode = "auto".into(); self.save(); } }
             Act::Tray(k) => { self.close(); let _ = crate::sys::tray::click(&k, crate::sys::tray::Button::Left); }
             Act::Awake => { (self.a.awake, self.a.awake_until) = (!self.a.awake, 0); shell::awake(self.a.awake, self.more.stay); }
