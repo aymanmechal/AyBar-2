@@ -37,7 +37,7 @@ pub fn drawn(p: &Path) -> bool { is(p, "png") }
 fn free(dir: &Path, name: &str, x: &str) -> PathBuf { (1..).map(|i| dir.join(if i == 1 { format!("{name}.{x}") } else { format!("{name} ({i}).{x}") })).find(|p| !p.exists()).unwrap_or_default() }
 pub fn list(dir: &Path, art: &Path) -> Vec<Note> {
     // les brouillons repris d'AyBar 1 sont dans le dossier des réglages
-    let mut o: Vec<Note> = [(dir, "md"), (&config::dir(), "md"), (art, "png")].iter().filter_map(|(d, x)| Some(std::fs::read_dir(d).ok()?.flatten().map(|e| e.path()).filter(|p| is(p, x)).collect::<Vec<_>>())).flatten()
+    let mut o: Vec<Note> = [(dir, "md"), (&config::dir(), "md"), (art, "png"), (&config::dir(), "png")].iter().filter_map(|(d, x)| Some(std::fs::read_dir(d).ok()?.flatten().map(|e| e.path()).filter(|p| is(p, x)).collect::<Vec<_>>())).flatten()
         .filter_map(|p| Some(Note { title: title(&p), at: when(&p)?, start: if drawn(&p) { "Dessin".into() } else { start(&p) }, path: p })).collect();
     o.sort_by_key(|n| std::cmp::Reverse(n.at));
     o.truncate(200);
@@ -72,12 +72,11 @@ pub fn save(mut o: Open) -> std::result::Result<Open, String> {
     o.at = when(&o.path);
     Ok(o)
 }
-/// Copie dans le dossier d'AyBar, quand le vrai ne répond plus. Rend son chemin.
+/// Copie dans le dossier des réglages, quand le vrai ne répond plus : `list` y regarde aussi. Rend son nom.
 pub fn aside(o: Open) -> Option<String> {
-    let d = crate::core::config::dir().join("notes");
-    std::fs::create_dir_all(&d).ok()?;
+    let d = crate::core::config::dir();
     let p = free(&d, &title(&o.path), if o.art.is_some() { "png" } else { "md" });
-    save(Open { path: p, at: None, ..o }).map_err(|e| super::log(&format!("note perdue : {e}"))).ok().map(|o| o.path.display().to_string())
+    save(Open { path: p, at: None, ..o }).map_err(|e| super::log(&format!("note perdue : {e}"))).ok().map(|o| { super::log("note mise de côté dans le dossier des réglages"); title(&o.path) })
 }
 fn recycle(p: &Path) -> bool {
     let from: Vec<u16> = p.to_string_lossy().encode_utf16().chain([0, 0]).collect();

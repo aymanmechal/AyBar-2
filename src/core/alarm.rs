@@ -69,8 +69,11 @@ pub struct Bell { pub text: String, pub topic: String, pub wake: Option<Alarm> }
 #[derive(Default)]
 pub struct Bells { pub now: Option<Bell>, wait: Vec<Bell> }
 impl Bells {
-    pub fn add(&mut self, b: Bell) {
-        let like = |x: &Bell| x.text == b.text || !b.topic.is_empty() && x.topic == b.topic;
+    pub fn add(&mut self, mut b: Bell) {
+        let same = (b.text.clone(), b.topic.clone());
+        let like = |x: &Bell| x.text == same.0 || !same.1.is_empty() && x.topic == same.1;
+        // deux réveils à la même minute : « Je suis levé » reste demandé
+        if self.now.iter().chain(&self.wait).any(|x| like(x) && x.wake.as_ref().is_some_and(|w| w.sure)) { if let Some(w) = &mut b.wake { w.sure = true; } }
         self.wait.retain(|x| !like(x));
         match self.now.take() {
             Some(n) if !like(&n) && b.wake.is_some() && n.wake.is_none() => { self.wait.insert(0, n); self.now = Some(b); }

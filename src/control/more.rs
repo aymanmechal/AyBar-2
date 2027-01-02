@@ -7,7 +7,8 @@ use crate::sys::{ai::unix, cal, discord, lueur, notes};
 /// Raccourci en cours : bouton, étape à faire et quand.
 pub struct Run { id: String, step: usize, at: Instant }
 /// Texte, choix (répétition, rappel, en retrait, compte), événement modifié, numéro de la demande.
-struct Draft { text: String, opt: (usize, i32, bool), count: bool, edit: Option<Box<crate::core::ical::Event>>, turn: u32 }
+struct Draft { text: String, opt: (usize, i32, bool), count: bool, edit: Option<Box<crate::core::ical::Event>>, turn: u32, /// Clé du nouvel événement : refusé, son compte à rebours part avec lui.
+    key: String }
 pub struct More { run: Option<Run>, glow_at: Instant, foot_at: Instant, cal_at: Instant, twitch_at: Instant, pub(super) transit_at: Instant, pub(super) net_at: Instant, /// Prochain enregistrement de la note ; `busy` : un enregistrement est en cours.
     note_at: Option<Instant>, /// Prochain enregistrement du pense-bête.
     postit_at: Option<Instant>, busy: bool, /// Dessin du jour et note quittés d'un clic, pour y revenir ; bascule qui attend la fin de l'enregistrement.
@@ -140,7 +141,7 @@ impl Core {
         if !l.is_empty() { self.save_alarms(); }
         for t in self.a.todos.iter_mut().filter(|t| !t.done && !t.rung) { if let (Some(d), Some(m)) = (t.due, t.min) { if slept(d, m, from, to) { t.rung = true; l.push(t.text.clone()); } } }
         if l.is_empty() { return; }
-        self.a.missed = Some(l.join(", "));
+        self.a.missed = Some(self.a.missed.take().into_iter().chain(l).collect::<Vec<_>>().join(", "));
         self.save();
         self.dirty();
     }
@@ -225,12 +226,13 @@ impl Core {
         c.set((c.get().0, c.get().1 + 1));
         let Some(d) = self.more.plan.take_if(|d| d.turn <= c.get().1) else { return };
         if !self.a.cal.refused { return; }
+        if !d.key.is_empty() { self.a.cfg.counts.remove(&d.key); self.a.cfg.events.remove(&d.key); self.save(); }
         self.a.notice = Some((if d.edit.is_some() { "Modification pas enregistrée" } else { "Événement pas enregistré" }.into(), self.a.cal.error.clone(), self.a.clock + 15.));
-        if self.a.plan.text.trim().is_empty() { self.a.plan.set(&d.text); (self.a.plan_opt, self.a.plan_count, self.a.cal_edit) = (d.opt, d.count, d.edit); self.more.draft = self.pop.as_ref().is_none_or(|p| p.p != Panel::Agenda || p.closing); }
+        if self.a.plan.text.trim().is_empty() { self.a.plan.set(&d.text); (self.a.plan_opt, self.a.plan_count, self.a.cal_edit) = (d.opt, d.count, d.edit); self.more.draft = true; }
     }
     /// L'agenda s'ouvre : champ vide, sauf un événement qui n'est pas passé.
     pub(super) fn plan_open(&mut self) {
-        if !std::mem::take(&mut self.more.draft) { if self.a.cal_edit.take().is_some() { self.a.plan.clear(); } (self.a.plan_opt, self.a.plan_count) = ((0, 10, false), false); }
+        if !self.more.draft { if self.a.cal_edit.take().is_some() { self.a.plan.clear(); } (self.a.plan_opt, self.a.plan_count) = ((0, 10, false), false); }
         (self.a.month, self.a.day) = (self.a.now.day, self.a.now.day);
     }
     pub(super) fn in_menu(&self) -> bool { self.pop.as_ref().is_some_and(|p| matches!(p.p, Panel::Menu(_))) }
@@ -241,7 +243,8 @@ impl Core {
             let (q, rule) = every(&self.a.plan.text, self.a.now);
             if q.text.is_empty() { return; }
             let mut d = q.due.unwrap_or(self.a.day);
-            self.more.plan = Some(Draft { text: self.a.plan.text.clone(), opt: self.a.plan_opt, count: self.a.plan_count, edit: self.a.cal_edit.clone(), turn: self.more.cals.get().0 + 1 });
+            self.more.plan = Some(Draft { text: self.a.plan.text.clone(), opt: self.a.plan_opt, count: self.a.plan_count, edit: self.a.cal_edit.clone(), turn: self.more.cals.get().0 + 1, key: String::new() });
+            self.more.draft = false;
             if let Some(e) = self.a.cal_edit.take() {
                 // « 10/12 » relu en fin d'année ne doit pas sauter à l'an prochain
                 if e.repeats || (d.m, d.d) == (e.day.m, e.day.d) { d = e.day; }
@@ -252,6 +255,7 @@ impl Core {
             } else {
                 let id = format!("aybar-{}-{}", unix(), std::process::id());
                 self.keep_event(&id, &q.text, d);
+                if let Some(p) = &mut self.more.plan { p.key = id.clone(); }
                 self.a.cal_busy = true;
                 self.cal(cal::Ask::Add(id, q.text, d, q.min, if rule.is_empty() { RULES[self.a.plan_opt.0].into() } else { rule }));
             }
@@ -628,8 +632,9 @@ impl Core {
             Act::PlanRule(i) => { self.a.plan_opt.0 = i; self.a.focus = Some(Field::Plan); }
             Act::PlanRemind(i) => { self.a.plan_opt.1 = crate::core::ical::REMIND[i]; self.a.focus = Some(Field::Plan); }
             Act::PlanQuiet => { self.a.plan_opt.2 = !self.a.plan_opt.2; self.a.focus = Some(Field::Plan); }
-            Act::CalEdit(None) => { self.a.cal_edit = None; (self.a.plan_opt, self.a.plan_count) = ((0, 10, false), false); self.a.plan.clear(); }
+            Act::CalEdit(None) => { self.more.draft = false; self.a.cal_edit = None; (self.a.plan_opt, self.a.plan_count) = ((0, 10, false), false); self.a.plan.clear(); }
             Act::CalEdit(Some(e)) => {
+                self.more.draft = false;
                 if self.in_menu() { self.open(Panel::Agenda, from, bar); }
                 (self.a.day, self.a.month) = (e.day, e.day);
                 let at = e.min.map(|m| format!(" {}h{:02}", m / 60, m % 60)).unwrap_or_default();

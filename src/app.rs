@@ -466,8 +466,9 @@ impl App {
     pub fn banner(&self) -> Option<Banner> {
         if self.ring.is_some() { return Some(Banner::Ring); }
         if self.undo.as_ref().is_some_and(|u| self.clock < u.until) { return Some(Banner::Undo); }
-        if self.missed.is_some() { return Some(Banner::Missed); }
+        // une annonce ne reste que quelques secondes ; ce qui a été manqué attend un clic
         if self.notice.is_some() { return Some(Banner::Notice); }
+        if self.missed.is_some() { return Some(Banner::Missed); }
         if self.glow.is_some_and(|g| self.clock < g.1) { return Some(Banner::Glow); }
         self.soon().map(|_| Banner::Next)
     }

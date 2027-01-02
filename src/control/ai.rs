@@ -61,7 +61,7 @@ impl Core {
         // `AYBAR_MAJ` : l'essai n'attend pas deux minutes
         if !self.settled && self.a.clock > if std::env::var_os("AYBAR_MAJ").is_some() { 20. } else { 120. } { self.settled = true; crate::sys::install::settled(); }
         if self.a.ready.is_none() { if now >= self.update_at { self.update_at = now + Duration::from_secs(4 * 3600); worker::update(&self.work); } return; }
-        let calm = self.pop.is_none() && self.a.ring.is_none() && !self.a.timer.set() && !self.a.chat_busy && !self.more.stay && !self.bars.iter().any(|b| b.hidden);
+        let calm = self.pop.is_none() && self.a.ring.is_none() && !self.a.timer.set() && !self.a.chat_busy && !self.more.stay && self.a.missed.is_none() && !self.unsure() && !self.bars.iter().any(|b| b.hidden);
         if calm && crate::sys::devices::idle() > 600 && crate::sys::install::restart() { self.quit = true; push(Ev::Work); }
     }
     pub(super) fn logged(&mut self, ok: bool) {
