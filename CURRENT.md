@@ -1,9 +1,10 @@
 # AyBar 2 : où on en est
 
-Mis à jour le 2 janvier 2027. Dernière version publiée : **2.0.0-alpha.41**. Moins de 80 lignes : retire ce qui est terminé.
+Mis à jour le 2 janvier 2027. Dernière version publiée : **2.0.0-alpha.42**. Moins de 80 lignes : retire ce qui est terminé.
 
 **État** : nuit du 2 janvier 2027. Win+P (`src/sys/display.rs`), corrections de trois relectures (bugs, consommation, aspect), sonneries en file
-(`Bells` dans `src/core/alarm.rs`). Un premier ami a reçu le guide de l'alpha.38. Coupure d'Internet jamais essayée en vrai. Signature : seul
+(`Bells` dans `src/core/alarm.rs`), exe sans `VCRUNTIME140.dll` (absent d'un PC neuf : les versions d'avant risquent de ne pas s'y lancer),
+barre qui tient sur un portable (`YIELD` dans `src/bar.rs`). Un premier ami a reçu le guide de l'alpha.38. Coupure d'Internet jamais essayée en vrai. Signature : seul
 le Microsoft Store évite l'avertissement ; reporté.
 
 **Prochaine action** : Ayman essaie Win+P, puis dit quels modèles « Pour un moment » garder. Ensuite : Transports, la météo, son espace
@@ -23,7 +24,7 @@ Testé sur GitHub avec une souris simulée. Aucun retour noté ici pour l'instan
 
 Alpha.42 :
 
-- [ ] Win+P sur son PC : étendre, écran 1 seul, écran 2 seul (télé ou second écran éteint : tout revient en 15 s).
+- [ ] Win+P sur son PC : dupliquer (jamais vu réussir : les deux écrans de GitHub le refusent, même avec le Win+P de Windows), étendre, écran 1 seul, écran 2 seul (télé ou second écran éteint : tout revient en 15 s).
 - [ ] Passer son écran principal (24E4) de 60 à 165 Hz, depuis Écrans. Relevé le 2 janvier, pas touché.
 - [ ] Barre de Windows après « Quitter AyBar » : visible ou en masquage automatique ? Son réglage d'origine est peut-être perdu depuis une coupure.
 
@@ -68,11 +69,11 @@ Un point raté : note ici l'action faite et ce que tu as vu.
 
 ## État de référence
 
-Relevé sur le PC d'Ayman le 29 décembre 2026, alpha.23, sans ouvrir de fenêtre.
+Relevé sur le PC d'Ayman le 2 janvier 2027, alpha.42, sans ouvrir de fenêtre.
 
 | Contrôle | Résultat |
 | --- | --- |
 | `cargo clippy` | aucune erreur |
-| `cargo test` | 100 tests réussis |
+| `cargo test` | 124 tests réussis |
 | `--captures` | dessinées sans erreur |
 | Essais réels, un et deux écrans | sur GitHub : [dernier passage](https://github.com/aymanmechal/AyBar-2/actions/workflows/ci.yml) |
