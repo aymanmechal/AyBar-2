@@ -106,7 +106,8 @@ impl<'a> Ui<'a> {
         let t = self.t;
         let (bg, fg) = match kind {
             Kind::Main => (t.accent.mix(t.ink, 0.10 * h), t.on_accent),
-            Kind::Soft => (t.sunk.mix(t.accent_soft, h), t.ink),
+            // en sombre, `sunk` se confond avec le fond du panneau
+            Kind::Soft => (if t.dark { t.line } else { t.sunk }.mix(t.accent_soft, h), t.ink),
             Kind::Ghost => (t.accent_soft.a(h), t.muted.mix(t.ink, h)),
             Kind::Danger => (t.danger.a(0.12 + 0.10 * h), t.danger),
         };
@@ -173,6 +174,7 @@ impl<'a> Ui<'a> {
         let v = self.spring(key(k, 1), if on { 1. } else { 0. }, 30., 0.35);
         let t = self.t;
         self.c.rect(b, 12., t.sunk.mix(t.accent, v.clamp(0., 1.)));
+        if v < 0.98 { self.c.stroke(b.pad(0.5, 0.5), 11.5, t.muted.a(0.7 * (1. - v.clamp(0., 1.))), 1.); }
         self.c.circle(b.x + 12. + 16. * v, cy, 8.5, if on { t.on_accent } else { t.surface.mix(t.ink, if t.dark { 0.5 } else { 0. }) });
         self.hit(b.pad(-6., -8.), act);
     }

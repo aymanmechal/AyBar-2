@@ -511,11 +511,11 @@ pub fn clip(ui: &mut Ui, a: &App, c: R) -> f32 {
     ui.scroll("clip", r(c.x, y, c.w, h), total, |ui, y0| {
         let mut yy = y0;
         for (i, x) in l.iter().enumerate() {
-            let b = r(c.x, yy, c.w - 8., hs[i]);
+            let b = r(c.x, yy, c.w - if total > h { 8. } else { 0. }, hs[i]);
             ui.card(b);
             ui.row_bg(key("cl", i), b, false);
             match x {
-                Clip::Text(s) => ui.c.clip(r(b.x + 12., b.y + 11., b.w - 24., if b.h > 50. { 34. } else { 20. }), |cv| cv.para(s.trim(), r(b.x + 12., b.y + 11., b.w - 24., 200.), Font::Text, 13., t.ink)),
+                Clip::Text(s) => ui.c.para(s.trim(), r(b.x + 12., b.y + 11., b.w - 24., if b.h > 50. { 36. } else { 20. }), Font::Text, 13., t.ink),
                 Clip::Image(im) => { let k = ((b.h - 16.) / im.h as f32).min((b.w - 16.) / im.w as f32); let im = im.clone(); ui.c.image(&im, r(b.x + 8., b.y + 8., im.w as f32 * k, im.h as f32 * k), R_XS, 1.); }
             }
             ui.hit_tip(b, Act::Clip(i), "Clic : recopier");

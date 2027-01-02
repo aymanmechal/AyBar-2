@@ -39,7 +39,7 @@ fn one(s: &Sample) -> Vec<Cause> {
     // la box répond mal : c'est chez toi ; elle répond bien, c'est derrière
     if s.near.is_some_and(|v| v > 25.) { add(Kind::Wifi, "La liaison avec ta box est mauvaise".into(), if s.wifi { "Rapproche-toi, ou branche un câble" } else { "Vérifie le câble" }.into(), None); }
     else if s.lost >= 0.15 || s.jitter > 40. || s.ping.is_some_and(|v| v > 120.) {
-        add(Kind::Line, "La connexion est instable".into(), if s.lost >= 0.15 { format!("{} % des paquets se perdent", pc(s.lost)) } else { format!("{:.0} ms de délai{}", s.ping.unwrap_or(0.), if s.jitter > 40. { ", et il varie beaucoup" } else { "" }) }, None);
+        add(Kind::Line, "La connexion est instable".into(), if s.lost >= 0.15 { format!("{} % des données se perdent en route", pc(s.lost)) } else { format!("{:.0} ms de délai{}", s.ping.unwrap_or(0.), if s.jitter > 40. { ", et il varie beaucoup" } else { "" }) }, None);
     }
     l
 }

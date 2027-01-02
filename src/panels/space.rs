@@ -92,7 +92,7 @@ fn list(ui: &mut Ui, a: &App, c: R, b: &Button, m: &Mood) -> f32 {
         ui.toggle(q.right(), q.cy(), m.chain, "chain", Act::SpaceChain);
         y += 54. + S2;
     }
-    ui.button(r(c.x, y, c.w, 34.), "Reprendre mes fenêtres d'en ce moment", Some(ic::ARROW_CLOCKWISE), Kind::Ghost, Act::SpaceAgain);
+    ui.button(r(c.x, y, c.w, 34.), "Reprendre mes fenêtres ouvertes", Some(ic::ARROW_CLOCKWISE), Kind::Ghost, Act::SpaceAgain);
     y + 34.
 }
 fn mood(ui: &mut Ui, a: &App, c: R, m: &Mood) -> f32 {

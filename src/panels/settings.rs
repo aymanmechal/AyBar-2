@@ -117,7 +117,7 @@ pub fn news(ui: &mut Ui, a: &App, c: R) -> f32 {
     // une seule version dépliée à la fois
     let text = a.news.and_then(|i| {
         let v = n.two.iter().chain(&n.one).nth(i)?;
-        let w = c.w - 2. * S4 - 14.;
+        let w = c.w - 8. - 2. * S4 - 14.;
         Some(v.items.iter().filter_map(|x| g.long(x, 13., w)).collect::<Vec<_>>())
     }).unwrap_or_default();
     let open = |i: usize| if a.news == Some(i) { text.iter().map(|l| l.height() + S2).sum::<f32>() + S2 } else { 0. };
@@ -232,7 +232,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             let cur = if relay { Some(RELAY) } else { a.screens.get(a.tile_screen).filter(|s| several && !s.main).map(|s| s.at) };
             if several {
                 let mut names: Vec<String> = a.screens.iter().enumerate().map(|(i, s)| if s.main { "Principal".into() } else { format!("Écran {}", i + 1) }).collect();
-                names.push("Relais".into());
+                names.push("En jeu".into());
                 let l: Vec<(&str, Option<char>)> = names.iter().enumerate().map(|(i, n)| (n.as_str(), Some(if i == a.screens.len() { ic::GAME_CONTROLLER } else { ic::MONITOR }))).collect();
                 ui.segments(r(c.x, y, c.w, 36.), "tscreen", &l, a.tile_screen.min(l.len() - 1), Act::TileScreen);
                 y += 36. + S3;
@@ -246,8 +246,8 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
                 y = b.bottom() + S3;
             }
             let own = if relay { g.has_relay() } else { cur.is_some_and(|s| g.own_bar(s)) };
-            ui.text(if relay && !own { "D'office : la barre de cet écran, plus ce qui manque." } else if cur.is_some_and(|s| !relay && g.stretch && g.light_bar(s)) { "Avec une fenêtre agrandie : la barre complète." } else if relay && g.relay != Some(false) { "Tu la vois sur l'autre écran pendant que tu la règles." } else if cur.is_none() || own { "Glisse une ligne pour la changer de place ou de bloc." } else { "La même barre que l'écran principal, tant que tu ne changes rien." }, r(c.x + 2., y, c.w - 180., 20.), Font::Text, 13., t.muted);
-            if own { ui.button(r(c.right() - 170., y - 6., 170., 30.), if relay { "Remettre d'office" } else { "Comme le principal" }, None, Kind::Ghost, Act::TileSame); }
+            ui.text(if relay && !own { "Au départ : la barre de cet écran, complétée par la principale." } else if cur.is_some_and(|s| !relay && g.stretch && g.light_bar(s)) { "Avec une fenêtre agrandie : la barre complète." } else if relay && g.relay != Some(false) { "Tu la vois sur l'autre écran pendant que tu la règles." } else if cur.is_none() || own { "Glisse une ligne pour la changer de place ou de bloc." } else { "La même barre que l'écran principal, tant que tu ne changes rien." }, r(c.x + 2., y, c.w - 180., 20.), Font::Text, 13., t.muted);
+            if own { ui.button(r(c.right() - 170., y - 6., 170., 30.), if relay { "Remettre au départ" } else { "Comme le principal" }, None, Kind::Ghost, Act::TileSame); }
             y += 28.;
             let relayed;
             let tiles = if relay { relayed = g.relay_tiles(a.screens.iter().find(|s| !s.main).map_or((0, 0), |s| s.at)); &relayed } else { cur.map_or(&g.tiles, |s| g.tiles_at(s)) };
@@ -270,7 +270,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
                 for (tile, g) in &l {
                     let Some(i) = tile else {
                         let k = r(c.x, y0 + dy, c.w - 6., HEAD);
-                        ui.c.rect(k, 0., t.sunk.a(0.55));
+                        if dy > 0. { ui.filet(k.x + S4, k.y, k.w - 2. * S4); }
                         ui.text(["À gauche", "Au milieu", "À droite", "Masquées"][*g], r(k.x + S4, k.y, 200., k.h), Font::Strong, 12.5, t.muted);
                         ui.hit(k, if *g < 3 { Act::TileHead(*g) } else { Act::None });
                         dy += HEAD;
@@ -334,9 +334,9 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.button(r(c.x + 130. + S2, y, 130., 36.), "Ça bug ?", Some(ic::CHAT_TEXT), Kind::Ghost, Act::Open(Panel::Bug));
             ui.button(r(c.right() - 170., y, 170., 36.), "Partager ma barre", Some(ic::EXPORT), Kind::Ghost, Act::ShareBar);
             y += 36. + S2;
-            ui.text(a.saved.as_deref().unwrap_or("Une copie est gardée chaque jour sur ce PC"), r(c.x + 2., y, c.w - 270., 36.), Font::Text, 12.5, if a.saved.is_some() { t.accent_ink } else { t.muted });
-            ui.button(r(c.right() - 130. - S2 - 130., y, 130., 36.), "Reprendre", Some(ic::UPLOAD_SIMPLE), Kind::Ghost, Act::Import);
-            ui.button(r(c.right() - 130., y, 130., 36.), "Enregistrer", Some(ic::DOWNLOAD_SIMPLE), Kind::Ghost, Act::Export);
+            ui.text(a.saved.as_deref().unwrap_or("Une copie par jour sur ce PC"), r(c.x + 2., y, c.w - 310., 36.), Font::Text, 12.5, if a.saved.is_some() { t.accent_ink } else { t.muted });
+            ui.button(r(c.right() - 150. - S2 - 150., y, 150., 36.), "Charger une copie", Some(ic::UPLOAD_SIMPLE), Kind::Ghost, Act::Import);
+            ui.button(r(c.right() - 150., y, 150., 36.), "Faire une copie", Some(ic::DOWNLOAD_SIMPLE), Kind::Ghost, Act::Export);
             y + 36. + P
         }
     }

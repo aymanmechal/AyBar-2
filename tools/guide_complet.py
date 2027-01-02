@@ -151,7 +151,7 @@ PAGES = [
 ('Bon à savoir', 'Ta vie privée', '<p class="intro">Gratuit, sans pub, sans compte à créer. AyBar n\'envoie rien sur ce que tu fais.</p>' + table(['Ce que tu te demandes', 'La réponse'], [
     ('<b>Où sont mes données ?</b>', 'Sur ton PC : notes, tâches, réveils, historique et réglages.'), ('<b>Quand va-t-il sur Internet ?</b>', 'Pour ce que tu utilises : météo, scores, horaires, séries, Twitch, Discord, Claude, test de débit, et les mises à jour.'), ('<b>Et sans choisir ma ville ?</b>', 'La météo utilise ta ville approximative, trouvée avec ta connexion.'), ('<b>Mes messages Discord ?</b>', 'Gardés en mémoire seulement, effacés dès que tu ouvres Discord.'), ('<b>Qui peut vérifier ?</b>', 'Tout le monde : le code est public, et la liste des sites contactés aussi.')]) + ligne(
     carte('Tu fais des lives ?', None, 'Réglages, Apparence, <b>Cacher mes infos perso en direct</b>. Agenda, notes, tâches et messages disparaissent de l\'image, pas de ton écran. Vérifie dans ton aperçu avant ton premier live.'),
-    carte('Sauvegardes', None, 'Une copie par jour de tes réglages, tâches et réveils, sept jours gardés. Pour changer de PC : Comportement, « Enregistrer », puis « Reprendre ».')) + ligne(
+    carte('Sauvegardes', None, 'Une copie par jour de tes réglages, tâches et réveils, sept jours gardés. Pour changer de PC : Comportement, « Faire une copie », puis « Charger une copie ».')) + ligne(
     carte('Mises à jour', None, 'Elles se téléchargent seules et se posent au prochain démarrage d\'AyBar. Si une version plante deux fois au lancement, l\'ancienne revient.'),
     carte('Désinstaller', None, 'Paramètres de Windows, Applications installées, AyBar 2. Rien de Windows n\'a été supprimé.'))),
 

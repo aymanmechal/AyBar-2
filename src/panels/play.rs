@@ -112,7 +112,7 @@ pub fn games(ui: &mut Ui, a: &App, c: R) -> f32 {
             let k = ui.setting(sub(y), "Son du PC", if g.vol.is_some() { "Remis comme avant à la fin" } else { "Pas touché" }, 40.);
             ui.toggle(k.right(), k.cy(), g.vol.is_some(), &format!("gv{i}"), Act::GameSet(g.key.clone(), "vol"));
             y += 52.;
-            if let Some(v) = g.vol { ui.slider(r(b.x + 20., y, b.w - 90., 22.), v, Sl::Game(i)); ui.c.text(&format!("{:.0} %", v * 100.), r(b.right() - 62., y, 46., 22.), Font::Strong, 12.5, t.ink, Al::R); y += 34.; }
+            if let Some(v) = g.vol { ui.slider(r(b.x + 28., y, b.w - 98., 22.), v, Sl::Game(i)); ui.c.text(&format!("{:.0} %", v * 100.), r(b.right() - 62., y, 46., 22.), Font::Strong, 12.5, t.ink, Al::R); y += 34.; }
             let k = ui.setting(sub(y), "Sortie audio", &g.out.as_ref().map_or("Pas touchée".to_string(), |o| o.1.clone()), 100.);
             if outs.len() > 1 || g.out.is_some() { ui.button(r(k.x, k.cy() - 16., k.w, 32.), "Changer", None, Kind::Ghost, Act::GameSet(g.key.clone(), "out")); }
             y += 52.;

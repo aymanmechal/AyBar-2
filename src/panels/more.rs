@@ -126,7 +126,7 @@ pub fn foot(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.card(b);
         ui.text("Rappel", r(b.x + S4, b.y, 80., b.h), Font::Strong, 13.5, t.ink);
         const R3: [u32; 4] = [0, 15, 30, 60];
-        ui.segments(r(b.right() - 236., b.y + 5., 194., 34.), &format!("rem{}", f.team.id), &[("Non", None), ("15", None), ("30", None), ("60", None)], R3.iter().position(|x| *x == f.team.remind).unwrap_or(0), |i| Act::TeamRemind(f.team.id.clone(), R3[i]));
+        ui.segments(r(b.right() - 268., b.y + 5., 226., 34.), &format!("rem{}", f.team.id), &[("Non", None), ("15 min", None), ("30 min", None), ("1 h", None)], R3.iter().position(|x| *x == f.team.remind).unwrap_or(0), |i| Act::TeamRemind(f.team.id.clone(), R3[i]));
         ui.icon_btn(r(b.right() - 38., b.y + 6., 32., 32.), ic::TRASH, "Ne plus suivre", Act::TeamDel(f.team.id.clone()));
         y += 44. + S4;
         let l: Vec<(&Match, bool)> = f.past.iter().take(2).map(|m| (m, true)).chain(f.next.iter().filter(|m| m.state == State::Before).skip(1).take(2).map(|m| (m, false))).collect();
@@ -271,8 +271,15 @@ pub fn deck_edit(ui: &mut Ui, a: &App, c: R, id: &str) -> f32 {
     let kw = (c.w - 3. * 6.) / 4.;
     for (n, (_, name, _)) in KINDS.iter().enumerate() { ui.button(r(c.x + (n % 4) as f32 * (kw + 6.), y + (n / 4) as f32 * 38., kw, 32.), name, None, if n == kind { Kind::Main } else { Kind::Soft }, Act::DeckKind(n)); }
     y += 76. + S1;
-    ui.field(r(c.x, y, c.w, 40.), None, &a.deck_value, a.focus == Some(Field::DeckValue), KINDS[kind].2, Field::DeckValue);
-    y += 40.;
+    // un choix dans une liste : des boutons, pas un code à connaître
+    if let Some(l) = crate::core::deck::picks(&s.kind) {
+        let kw = (c.w - 2. * 6.) / 3.;
+        for (n, (v, name)) in l.iter().enumerate() { ui.button(r(c.x + (n % 3) as f32 * (kw + 6.), y + (n / 3) as f32 * 38., kw, 32.), name, None, if *v == s.value { Kind::Main } else { Kind::Soft }, Act::DeckPick(v)); }
+        y += l.len().div_ceil(3) as f32 * 38. - 6.;
+    } else {
+        ui.field(r(c.x, y, c.w, 40.), None, &a.deck_value, a.focus == Some(Field::DeckValue), KINDS[kind].2, Field::DeckValue);
+        y += 40.;
+    }
     if let Some(e) = problem(s).filter(|_| !s.value.is_empty()) { ui.text(&e, r(c.x + 4., y + 6., c.w, 18.), Font::Strong, 12.5, t.danger); y += 24.; }
     ui.button(r(c.x, y + S3, c.w, 38.), "Essayer", Some(ic::PLAY), Kind::Main, Act::Deck(id.into()));
     y + S3 + 38. + P

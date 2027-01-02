@@ -41,10 +41,10 @@ pub fn lighten(ui: &mut Ui, a: &App, c: R) -> f32 {
         y = b.bottom();
     }
     y += S2;
-    let kept = match s.kept { 0 => String::new(), 1 => "1 app protégée".into(), n => format!("{n} apps protégées") };
+    let kept = match s.kept { 0 => String::new(), 1 => "1 app à garder allumée".into(), n => format!("{n} apps à garder allumées") };
     ui.text(&kept, r(c.x + 2., y, c.w - 180., 30.), Font::Text, 12.5, t.muted);
     if s.shared > 0 {
-        let l = format!("{} dans Windows", s.shared);
+        let l = format!("{} dans Windows", if s.shared == 1 { "1 autre".to_string() } else { format!("{} autres", s.shared) });
         let w = ui.button_w(&l, true);
         ui.button(r(c.right() - w, y, w, 30.), &l, Some(ic::ARROW_SQUARE_OUT), Kind::Ghost, Act::OpenUrl("ms-settings:startupapps".into()));
     }

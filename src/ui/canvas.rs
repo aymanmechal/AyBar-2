@@ -102,10 +102,10 @@ impl Gfx {
             if !wrap {
                 let _ = t.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
                 let _ = t.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-                if matches!(f, Font::Title | Font::Text | Font::Strong) {
-                    if let Ok(dots) = self.dw.CreateEllipsisTrimmingSign(&t) {
-                        let _ = t.SetTrimming(&DWRITE_TRIMMING { granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER, delimiter: 0, delimiterCount: 0 }, &dots);
-                    }
+            }
+            if matches!(f, Font::Title | Font::Text | Font::Strong) {
+                if let Ok(dots) = self.dw.CreateEllipsisTrimmingSign(&t) {
+                    let _ = t.SetTrimming(&DWRITE_TRIMMING { granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER, delimiter: 0, delimiterCount: 0 }, &dots);
                 }
             }
             t

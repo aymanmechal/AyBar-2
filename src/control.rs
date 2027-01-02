@@ -930,7 +930,7 @@ impl Core {
                     if id == "monitor" { let on = self.a.cfg.gauges_at(at); for (g, name, _) in self.a.gauge_list() { l.push(it(if on.contains(&g) { ic::CHECK } else { ' ' }, &name, Act::Gauge(g))); } l.push(line()); }
                     if id == "discord" { self.discord_menu(&mut l); }
                     if id == "obs" { l.push(it(ic::FILM_STRIP, "Mes clips", Act::Open(Panel::Obs))); if let Some(p) = &self.a.obs.last { l.push(it(ic::FOLDER_OPEN, "Voir le dernier clip", Act::Reveal(p.replace('/', "\\")))); } l.push(line()); }
-                    if id == "tidy" { l.extend([it(ic::SPARKLE, "Tout faire", Act::TidyAll), it(ic::FOLDER_SIMPLE, "Ranger maintenant", Act::TidyGo), it(ic::BROOM, "Nettoyer maintenant", Act::TidyClean), line()]); }
+                    if id == "tidy" { l.extend([it(ic::SPARKLE, "Ranger et nettoyer", Act::TidyAll), it(ic::FOLDER_SIMPLE, "Ranger maintenant", Act::TidyGo), it(ic::BROOM, "Nettoyer maintenant", Act::TidyClean), line()]); }
                 }
                 // d'abord les profils : c'est le plus court chemin pour changer de barre
                 for p in &self.a.cfg.profiles { l.push(it(if p.id == self.a.cfg.profile { ic::CHECK } else { crate::panels::deck_icon(&p.icon) }, &p.name, Act::Profile(p.id.clone()))); }

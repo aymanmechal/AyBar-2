@@ -15,12 +15,12 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
     let cells = [
         (net_icon(n), net_name(a), if n.on { if a.cut_off() { "Voir pourquoi".into() } else { format!("↓ {}", speed(n.down)) } } else { "Voir le réseau".into() }, n.on, Act::Open(Panel::Net)),
         (if dark { ic::MOON } else { ic::SUN }, if dark { "Sombre".into() } else { "Clair".to_string() }, "Tout Windows".into(), dark, Act::ThemeWin),
-        (if pods.is_some() { ic::HEADPHONES } else { ic::BLUETOOTH }, pods.map_or("Bluetooth".into(), |p| p.name.into()), pods.and_then(|p| p.low()).map_or("Casques, enceintes".into(), |l| format!("{l} % de batterie")), pods.is_some(), Act::Open(Panel::Bluetooth)),
+        (if pods.is_some() { ic::HEADPHONES } else { ic::BLUETOOTH }, pods.map_or("Bluetooth".into(), |p| p.name.into()), pods.and_then(|p| p.low()).map_or("Casque, enceinte".into(), |l| format!("{l} % de batterie")), pods.is_some(), Act::Open(Panel::Bluetooth)),
         (ic::MONITOR, "Écrans".into(), match a.screens.iter().filter(|s| s.veil > 0).count() { 0 => if a.cfg.cinema { "Cinéma automatique".into() } else { "Luminosité, cinéma".into() }, n => format!("{n} écran{} au repos", if n > 1 { "s" } else { "" }) }, a.screens.iter().any(|s| s.veil > 0), Act::Open(Panel::Screens)),
         (ic::KEYBOARD, if a.lang.0.is_empty() { "Clavier".into() } else { a.lang.0.clone() }, if a.lang.1 > 1 { "Changer de langue" } else { "Une seule langue" }.into(), false, if a.lang.1 > 1 { Act::Lang } else { Act::OpenUrl("ms-settings:regionlanguage".into()) }),
         (ic::BELL, "Notifications".into(), "Voir le centre".into(), false, Act::Notifs),
         (ic::COFFEE, "Rester éveillé".into(), if a.awake && a.awake_until > 0 { format!("Encore {} min", (a.awake_until - a.unix).max(0) / 60 + 1) } else if a.awake { "Sans limite".into() } else { "Veille normale".into() }, a.awake, Act::AwakeAsk),
-        (ic::CAMERA, "Capture".into(), "Image ou texte".into(), false, Act::OpenUrl("ms-screenclip:".into())),
+        (ic::CAMERA, "Capture".into(), "Image, texte".into(), false, Act::OpenUrl("ms-screenclip:".into())),
     ];
     for (i, (icon, title, sub, on, act)) in cells.into_iter().enumerate() {
         let b = r(c.x + (i % 2) as f32 * (hw + S2), y + (i / 2) as f32 * (60. + S2), hw, 60.);
@@ -29,9 +29,10 @@ pub fn system(ui: &mut Ui, a: &App, c: R) -> f32 {
         let ib = r(b.x + 10., b.cy() - 18., 36., 36.);
         ui.c.rect(ib, R_CTL, if on { t.accent } else { t.sunk });
         ui.c.icon(icon, ib.cx(), ib.cy(), 19., if on { t.on_accent } else { t.ink });
-        ui.text(&title, r(ib.right() + 10., b.cy() - 18., b.right() - ib.right() - 16., 18.), Font::Strong, 13., t.ink);
-        ui.text(&sub, r(ib.right() + 10., b.cy() + 0.5, b.right() - ib.right() - 16., 16.), Font::Text, 11.5, t.muted);
         let cam = icon == ic::CAMERA;
+        let w = b.right() - ib.right() - if cam { 48. } else { 16. };
+        ui.text(&title, r(ib.right() + 10., b.cy() - 18., w, 18.), Font::Strong, 13., t.ink);
+        ui.text(&sub, r(ib.right() + 10., b.cy() + 0.5, w, 16.), Font::Text, 11.5, t.muted);
         ui.hit(b, act);
         if cam { ui.icon_btn(r(b.right() - 38., b.cy() - 16., 32., 32.), ic::TEXT_T, "Copier un texte à l'écran (Ctrl+Alt+Maj+T)", Act::ReadText); }
     }
@@ -478,7 +479,7 @@ pub fn net(ui: &mut Ui, a: &App, c: R) -> f32 {
     let (s, v) = (a.speed, last.unwrap_or_default());
     let live = |phase: u8, end: f64| match s { Some(s) if s.phase >= phase => Some(a.speed_got[phase as usize]), Some(_) => None, None => last.map(|_| end) };
     let w = b.w / 3.;
-    for (i, (name, unit, x)) in [("Descendant", "Mb/s", live(1, v.down)), ("Montant", "Mb/s", live(2, v.up)), ("Latence", "ms", live(0, v.ping))].into_iter().enumerate() {
+    for (i, (name, unit, x)) in [("Réception", "Mb/s", live(1, v.down)), ("Envoi", "Mb/s", live(2, v.up)), ("Délai", "ms", live(0, v.ping))].into_iter().enumerate() {
         let k = r(b.x + i as f32 * w, b.y, w, 0.);
         let on = s.is_some_and(|s| s.phase as usize == [1, 2, 0][i]);
         ui.c.text(name, r(k.x, b.y + 10., w, 16.), Font::Text, 12., if on { t.accent_ink } else { t.muted }, Al::M);

@@ -74,7 +74,7 @@ pub fn series(ui: &mut Ui, a: &App, c: R) -> f32 {
             // d'abord ce qui reste à voir, sinon ce qui arrive
             let (sub, hot) = if late > 0 && !all.is_empty() { let e = &all[k]; (if late == 1 { format!("{} à voir · {}", e.label(), ago(a, e.at)) } else { format!("{} à voir · {late} épisodes", e.label()) }, true) }
                 else if let Some(e) = s.fresh(a.unix) { (format!("{} sorti {}", e.label(), ago(a, e.at)), true) }
-                else if let Some(e) = s.coming(a.unix) { (format!("{} {}", e.label(), soon(a, e.at)), false) }
+                else if let Some(e) = s.coming(a.unix) { (format!("{} · {}", e.label(), soon(a, e.at)), false) }
                 else { (if s.over { "Terminée, tu as tout vu".into() } else { "À jour, pas encore de date".into() }, false) };
             ui.text(&sub, r(b.x + 68., b.y + 31., w, 18.), if hot { Font::Strong } else { Font::Text }, 12.5, if hot { t.accent_ink } else { t.muted });
             if n > 0 { ui.bar(r(b.x + 68., b.y + 58., w.min(150.), 5.), k as f32 / n as f32, if late == 0 { t.mint } else { t.accent }); }
@@ -154,7 +154,7 @@ pub fn evening(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.toggle(q.right(), q.cy(), on, id, Act::Evening(id));
     }
     if e.sound {
-        ui.slider(r(b.x + S4 - 8., b.bottom() - 34., b.w - 90., 22.), e.level, Sl::Evening);
+        ui.slider(r(b.x + S4, b.bottom() - 34., b.w - 98., 22.), e.level, Sl::Evening);
         ui.c.text(&format!("{:.0} %", e.level * 100.), r(b.right() - 66., b.bottom() - 34., 50., 22.), Font::Strong, 12.5, t.ink, Al::R);
     }
     y = b.bottom() + S3;

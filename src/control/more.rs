@@ -657,6 +657,7 @@ impl Core {
             Act::DeckIcon(id, i) => { if let Some(b) = self.button(&id) { b.icon = crate::panels::DECK_ICONS[i].0.into(); } self.save(); }
             Act::DeckStep(i) => { self.a.step = i; if let Some(id) = self.editing() { self.load_button(&id); } }
             Act::DeckKind(k) => { let i = self.a.step; if let Some(s) = self.editing().and_then(|id| self.button(&id)).and_then(|b| b.steps.get_mut(i)) { s.kind = deck::KINDS[k].0.into(); } self.a.focus = Some(Field::DeckValue); self.save(); }
+            Act::DeckPick(v) => { let i = self.a.step; if let Some(s) = self.editing().and_then(|id| self.button(&id)).and_then(|b| b.steps.get_mut(i)) { s.value = v.into(); } self.a.deck_value.set(v); self.a.focus = None; self.save(); }
             Act::DeckMore => {
                 if let Some(id) = self.editing() { if let Some(b) = self.button(&id) { if b.steps.len() < 6 { if let Some(s) = b.steps.last_mut() { s.wait = s.wait.max(400); } b.steps.push(deck::Step { kind: "app".into(), ..Default::default() }); let n = b.steps.len() - 1; self.a.step = n; } } self.load_button(&id); }
                 self.save();

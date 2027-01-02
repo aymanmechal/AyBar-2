@@ -49,8 +49,16 @@ pub struct Live { pub id: String, /// Lueur avant : mode et profil.
 
 pub const KINDS: [(&str, &str, &str); 7] = [
     ("app", "App", "Chemin d'une app, d'un fichier ou d'un dossier"), ("url", "Lien", "https://…"), ("keys", "Touches", "Ctrl+Maj+M"), ("text", "Texte", "Texte à taper"),
-    ("cmd", "Commande", "Commande Windows, sans fenêtre"), ("media", "Musique", "play, next, prev, volUp, volDown ou mute"), ("aybar", "AyBar", "mic, sound, desktop, awake, autohide, ranger ou nettoyer"),
+    ("cmd", "Windows", "Commande Windows, sans fenêtre"), ("media", "Musique", "play, next, prev, volUp, volDown ou mute"), ("aybar", "AyBar", "mic, sound, desktop, awake, autohide, ranger ou nettoyer"),
 ];
+/// Actions d'une étape « Musique » ou « AyBar », et leur nom.
+pub fn picks(kind: &str) -> Option<&'static [(&'static str, &'static str)]> {
+    match kind {
+        "media" => Some(&[("play", "Lecture"), ("prev", "Précédent"), ("next", "Suivant"), ("volUp", "Plus fort"), ("volDown", "Moins fort"), ("mute", "Muet")]),
+        "aybar" => Some(&[("mic", "Micro"), ("sound", "Couper le son"), ("desktop", "Bureau"), ("awake", "Rester éveillé"), ("autohide", "Cacher la barre"), ("texte", "Lire un texte"), ("ranger", "Ranger"), ("nettoyer", "Nettoyer"), ("menage", "Les deux")]),
+        _ => None,
+    }
+}
 const NAMED: [(&str, u16); 44] = [
     ("ctrl", 0x11), ("control", 0x11), ("maj", 0x10), ("shift", 0x10), ("alt", 0x12), ("altgr", 0xa5), ("win", 0x5b), ("super", 0x5b), ("espace", 0x20), ("space", 0x20), ("entrée", 0x0d), ("entree", 0x0d), ("enter", 0x0d), ("tab", 9),
     ("échap", 0x1b), ("echap", 0x1b), ("esc", 0x1b), ("escape", 0x1b), ("retour", 8), ("backspace", 8), ("suppr", 0x2e), ("delete", 0x2e), ("inser", 0x2d), ("insert", 0x2d), ("début", 0x24), ("home", 0x24), ("fin", 0x23), ("end", 0x23),
@@ -89,6 +97,7 @@ mod tests {
     use super::*;
     #[test]
     fn touches() {
+        for k in ["media", "aybar"] { for (v, _) in picks(k).unwrap() { assert_eq!(problem(&Step { kind: k.into(), value: (*v).into(), ..Default::default() }), None, "{v}"); } }
         assert_eq!(keys("Ctrl+Maj+M"), Ok(vec![0x11, 0x10, 0x4d]));
         assert_eq!(keys("F12"), Ok(vec![0x7b]));
         assert_eq!(keys("Ctrl+Truc"), Err("Truc".into()));

@@ -149,7 +149,7 @@ fn inbox(ui: &mut Ui, a: &App, c: R, mut y: f32) -> f32 {
             let ago = (a.unix - n.at) / 60;
             ui.c.text(&if ago < 1 { "maintenant".into() } else if ago < 60 { format!("{ago} min") } else { format!("{} h", ago / 60) }, r(b.right() - 84., b.y + 8., 72., 18.), Font::Text, 11.5, t.muted, Al::R);
             ui.text(&if n.place.is_empty() { n.who.clone() } else { [n.who.as_str(), n.guild.as_str(), n.place.as_str()].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ") }, r(b.x + 54., b.y + 8., b.w - 144., 19.), Font::Strong, 13.5, t.ink);
-            ui.text(&n.text.replace('\n', " "), r(b.x + 54., b.y + 27., b.w - 104., 18.), Font::Text, 12.5, t.muted);
+            if a.dc_open != n.channel { ui.text(&n.text.replace('\n', " "), r(b.x + 54., b.y + 27., b.w - 104., 18.), Font::Text, 12.5, t.muted); }
             if g.len() > 1 && !worn { let k = r(b.right() - 32., b.y + 27., 20., 18.); ui.c.rect(k, 9., t.accent); ui.c.text(&g.len().min(99).to_string(), k, Font::Strong, 11., t.on_accent, Al::M); }
             ui.hit(b, Act::DcOpen(n.channel.clone()));
             y += ROW;
@@ -162,8 +162,8 @@ fn inbox(ui: &mut Ui, a: &App, c: R, mut y: f32) -> f32 {
                 ui.c.para(&m.text, r(b.x + S4, y, w, h), Font::Text, 13., t.ink);
                 y += h + 6.;
             }
-            ui.button(r(b.x + S3, y + 4., b.w - 2. * S3 - 90., 34.), "Répondre dans Discord", Some(ic::ARROW_SQUARE_OUT), Kind::Main, Act::DcShow(n.channel.clone()));
-            ui.button(r(b.right() - S3 - 82., y + 4., 82., 34.), "Lu", None, Kind::Ghost, Act::Voice(Ask::Read(n.channel.clone())));
+            ui.button(r(b.x + S3, y + 4., b.w - 2. * S3 - 112., 34.), "Répondre dans Discord", Some(ic::ARROW_SQUARE_OUT), Kind::Main, Act::DcShow(n.channel.clone()));
+            ui.button(r(b.right() - S3 - 104., y + 4., 104., 34.), "Marquer lu", None, Kind::Ghost, Act::Voice(Ask::Read(n.channel.clone())));
             y += 50.;
         }
     });
@@ -317,7 +317,7 @@ pub fn discord(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.icon_btn_c(r(b.x + 8., b.y + 8., 34., 34.), if m.mute { ic::SPEAKER_SLASH } else { ic::SPEAKER_HIGH }, if m.mute { "Remettre le son de Discord" } else { "Couper le son de Discord" }, if m.mute { t.warn } else { t.ink }, Font::Icon, Act::MixMute(i));
         ui.slider(r(b.x + 48., b.y + 14., b.w - 112., 22.), m.vol, Sl::Mixer(i));
         ui.c.text(&format!("{:.0} %", m.vol * 100.), r(b.right() - 58., b.y, 44., 50.), Font::Strong, 12.5, t.ink, Al::R);
-    } else { ui.text("Son volume s'affiche dès qu'il fait du bruit", r(b.x + S4, b.y, b.w - 2. * S4, 50.), Font::Text, 13., t.muted); }
+    } else { ui.text("Volume : visible quand Discord joue un son", r(b.x + S4, b.y, b.w - 2. * S4, 50.), Font::Text, 13., t.muted); }
     ui.filet(b.x + S4, b.y + 50., b.w - 2. * S4);
     let on = !a.cfg.solo.is_empty();
     let k = ui.setting(r(b.x, b.y + 50., b.w, 50.), "Rien que Discord", if on { "Les autres apps sont coupées" } else { "Coupe le son des autres apps" }, 40.);

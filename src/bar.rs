@@ -59,18 +59,23 @@ pub fn draw(ui: &mut Ui, a: &App, tiles: &[String], at: (i32, i32), w: f32, full
     if let Some((_, "now")) = b.host { names.push("now"); }
     if !a.cfg.shelf.is_empty() || a.arrived().is_some() { names.push("shelf"); }
     if a.cfg.evening.on { names.push("evening"); }
-    let tiles = loop {
+    let mut room = 0f32;
+    let mut tiles = loop {
         let tiles: Vec<(&str, f32)> = names.iter().map(|t| (*t, b.width(t))).filter(|t| t.1 > 0.).collect();
         let mut gw = [0f32; 3];
         for (t, w) in &tiles { gw[group(t)] += w + gap(t); }
         let used = gw.iter().filter(|g| **g > 0.).count();
         let total = gw.iter().sum::<f32>() + sep * used.saturating_sub(1) as f32 + PAD;
         let over = total - (w - 2. * GAP);
-        if over <= 0. || b.tight == 4 { break tiles; }
+        if over <= 0. || b.tight == 4 { room = room.max(-over); break tiles; }
         b.tight += 1;
         // en dernier, les apps se serrent
         if b.tight == 4 { b.cell = (b.cell - over / a.slots.len().max(1) as f32).max(22.); }
     };
+    // serrée, mais il reste de la place : d'abord à la tâche, puis à la musique, pour qu'on puisse les lire
+    for (id, full) in [("todos", 190.), ("media", 206.)] {
+        if let Some(x) = tiles.iter_mut().find(|x| b.tight > 0 && x.0 == id && x.1 > b.it && x.1 < full) { let d = room.min(full - x.1); x.1 += d; room -= d; }
+    }
     // une tuile qui change de taille pousse les autres en douceur
     // la souris va cliquer : rien ne change de largeur avant, sinon le bouton visé glisse. Un contenu trop large attend en icône
     let still = a.still.is_some();
@@ -161,7 +166,7 @@ impl Bar<'_, '_> {
             "lueur" => it,
             "foot" => if a.foot.iter().any(|f| f.main(a.unix).is_some()) { it + 78. } else { it },
             "system" => it + if a.battery.is_some() { 46. } else { 0. },
-            "clock" => (if a.countdown().is_some() && self.tight < 2 { COUNT } else { 0. }) + (if a.weather.is_some() { 132. } else { 92. }) + if a.cfg.seconds { 14. } else { 0. },
+            "clock" => (if a.countdown().is_some() && self.tight < 2 { COUNT } else { 0. }) + (if a.weather.is_some() { 124. } else { 92. }) + if a.cfg.seconds { 14. } else { 0. },
             "desktop" => 10.,
             _ => 0.,
         }

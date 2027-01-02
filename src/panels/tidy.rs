@@ -24,7 +24,7 @@ pub fn tidy(ui: &mut Ui, a: &App, c: R) -> f32 {
     };
     let plural = |n: usize| if n > 1 { "s" } else { "" };
     let (ids, sum) = s.picked(&a.cfg.clean_off, a.tidy_bin);
-    if n > 0 && !ids.is_empty() { ui.button(r(c.x, y, c.w, 40.), if a.tidy_busy { "En cours…" } else { "Tout faire" }, Some(ic::BROOM), Kind::Main, if a.tidy_busy { Act::None } else { Act::TidyAll }); y += 40. + S3; }
+    if n > 0 && !ids.is_empty() { ui.button(r(c.x, y, c.w, 40.), if a.tidy_busy { "En cours…" } else { "Ranger et nettoyer" }, Some(ic::BROOM), Kind::Main, if a.tidy_busy { Act::None } else { Act::TidyAll }); y += 40. + S3; }
     y = ui.section(c.x, y, c.w, "Ranger");
     let said = !a.tidy_said.is_empty();
     y = if n > 0 { top(ui, y, &format!("{n} fichier{} à ranger", plural(n)), if a.tidy_busy { "En cours…" } else { "Déplacés, jamais supprimés" }, Some(("Ranger", Kind::Soft, Act::TidyGo))) }
@@ -47,7 +47,7 @@ pub fn tidy(ui: &mut Ui, a: &App, c: R) -> f32 {
 
     y = ui.section(c.x, y, c.w, "Libérer de la place");
     let bin = ids.iter().any(|i| i == BIN);
-    y = if ids.is_empty() { top(ui, y, "Rien à nettoyer", "Coche une ligne, ou reviens plus tard", None) }
+    y = if ids.is_empty() { top(ui, y, "Rien à nettoyer", if s.junk.is_empty() { "Reviens dans quelques jours" } else { "Coche une ligne, ou reviens plus tard" }, None) }
         else { top(ui, y, &size(sum), if bin { "Avec la corbeille, pour de bon" } else { "Les apps recréent ces fichiers" }, Some(("Nettoyer", Kind::Soft, Act::TidyClean))) };
     if !s.junk.is_empty() {
         let b = r(c.x, y, c.w, (s.junk.len() as f32).min(2.4) * ROW);
@@ -161,6 +161,6 @@ pub fn big(ui: &mut Ui, a: &App, c: R) -> f32 {
         ui.icon_btn(r(k.right() - 38., k.cy() - 15., 30., 30.), ic::TRASH, "Mettre à la corbeille", Act::BigAsk(i));
     });
     y = b.bottom() + S2;
-    ui.text(&if a.big_out > 0. { format!("{} à la corbeille : vide-la pour libérer la place", size(a.big_out)) } else { "Clique un fichier pour le voir. Rien ne part tout seul.".into() }, r(c.x + 2., y, c.w - 4., 20.), if a.big_out > 0. { Font::Strong } else { Font::Text }, 12.5, if a.big_out > 0. { t.mint } else { t.muted });
+    ui.text(&if a.big_out > 0. { format!("{} à la corbeille : vide-la pour libérer la place", size(a.big_out)) } else { "Clique sur un fichier pour le voir. Rien ne part tout seul.".into() }, r(c.x + 2., y, c.w - 4., 20.), if a.big_out > 0. { Font::Strong } else { Font::Text }, 12.5, if a.big_out > 0. { t.mint } else { t.muted });
     y + 20. + P - 4.
 }

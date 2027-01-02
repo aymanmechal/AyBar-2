@@ -45,10 +45,9 @@ pub fn places(ui: &mut Ui, a: &App, c: R) -> f32 {
     let m = r(c.x, y, c.w, span(a).3 as f32 * k + 16.);
     ui.c.rect(m, R_CARD, t.sunk);
     let o = origin(a, m, k);
-    for (i, s) in a.screens.iter().enumerate() {
+    for s in &a.screens {
         let b = r(o.0 + s.at.0 as f32 * k, o.1 + s.at.1 as f32 * k, s.size.0 as f32 * k, s.size.1 as f32 * k).pad(1.5, 1.5);
         ui.c.rect(b, 6., t.surface);
-        ui.c.text(&if s.main { "Principal".to_string() } else { format!("Écran {}", i + 1) }, r(b.x, b.bottom() - 20., b.w, 16.), Font::Text, 11., t.muted, Al::M);
     }
     ui.hit(m, Act::PlaceMap);
     let sel = a.place_sel.filter(|i| *i < l.len());
@@ -61,6 +60,14 @@ pub fn places(ui: &mut Ui, a: &App, c: R) -> f32 {
         let q = 22f32.min(b.w - 6.).min(b.h - 6.);
         if q > 8. { let im = a.icon(&l[i].path); app_icon(ui.c, &t, im.as_deref(), &l[i].name, r(b.cx() - q / 2., b.cy() - q / 2., q, q)); }
         if on && !l[i].max { ui.c.rect(r(b.right() - 9., b.bottom() - 9., 7., 7.), 2., t.accent); }
+    }
+    // par-dessus les fenêtres : on sait toujours quel écran est lequel
+    for (i, s) in a.screens.iter().enumerate() {
+        let n = if s.main { "Principal".to_string() } else { format!("Écran {}", i + 1) };
+        let w = ui.c.g.measure(&n, Font::Strong, 11.) + 14.;
+        let b = r(o.0 + (s.at.0 as f32 + s.size.0 as f32 / 2.) * k - w / 2., o.1 + (s.at.1 + s.size.1) as f32 * k - 23., w, 17.);
+        ui.c.rect(b, 8.5, t.surface);
+        ui.c.text(&n, b, Font::Strong, 11., t.muted, Al::M);
     }
     y = m.bottom() + S2;
     if sel.is_some() {

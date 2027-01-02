@@ -89,7 +89,8 @@ pub enum Act {
     Timer(u32), Chrono, TimerToggle, TimerStop, RingStop, Snooze, Alarm(usize), AlarmDawn(usize), AlarmDel(usize), AlarmSure(usize), AlarmWake(usize), Focus25, FocusSkip, TimerAdd(u32), Lap, ClockTab(usize), /// Valeur réglable : à la molette, ou par pas.
     Dial(Dial), Step(Dial, i32), AlarmEdit(usize), AlarmSave, AlarmCancel, AlarmRepeat(usize), Bt(String, bool), Ai(PathBuf), AiFirst(PathBuf), AiHide(PathBuf), AiShow, AiLogin(PathBuf), AiAdd, ChatStop, ChatNew, ChatCopy(usize), Score(String), Export, Import, Install, Update, Relaunch, Restore, NoticeOff, Playlist(usize), PlaylistAdd, SpeedTest, PlaylistDel(usize),
     /// Raccourci posé sur la barre, ou retiré.
-    DeckBar(String), /// Nom d'un compte Claude, modèle du petit chat.
+    DeckBar(String), /// Action choisie pour l'étape ouverte.
+    DeckPick(&'static str), /// Nom d'un compte Claude, modèle du petit chat.
     AiName(PathBuf), ChatModel(usize),
     Todo(u64), TodoDel(u64), TodoEdit(u64), TodoPrio(u64, u8), /// Choix de la priorité ouvert sur une ligne, et priorité de la tâche qu'on écrit.
     TodoPick(u64), TodoMark, TodoSweep, /// Rester éveillé : choisir, puis minutes (0 : veille normale, `u32::MAX` : sans limite).
