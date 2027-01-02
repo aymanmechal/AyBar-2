@@ -1,5 +1,18 @@
 # AyBar 2
 
+## 2.0.0-alpha.42 · 2 janvier 2027
+
+- Win+P est à AyBar : étendre, dupliquer ou ne garder qu'un écran, avec un dessin de tes écrans. Appuie plusieurs fois sur P puis relâche, tape un chiffre, ou clique. Écran noir par erreur ? Sans réponse en 15 secondes, tout revient.
+- Écrans : images par seconde affichées, et un bouton si ton écran peut faire mieux. Choisis aussi l'écran principal. « Pourquoi ça rame ? » le signale.
+- Tâches : modifier une tâche en retard ne la repousse plus d'un an, et n'en remplace plus une autre.
+- Sonneries : deux rappels en même temps passent l'un après l'autre, et un réveil passe toujours devant. Ce qui devait sonner pendant la veille du PC est dit au retour.
+- Agenda et matchs : les rappels arrivent aussi pendant un jeu ou un film en plein écran. Un événement refusé par iCloud revient dans le champ au lieu de disparaître.
+- Notes : rien ne se perd pendant « Mettre au clair », ni si le dossier des notes ne répond plus.
+- Arrêt du PC annulé : AyBar reste ouvert. Arrêt normal : tout est enregistré avant.
+- Discord se relie de nouveau tout seul après une déconnexion.
+- Plus léger : la barre ne se redessine que si quelque chose change vraiment, et plus du tout sous un écran noir.
+- Plus lisible : boutons mieux visibles en sombre, interrupteurs éteints plus nets, tâche et musique plus longues dans la barre, textes plus clairs.
+
 ## 2.0.0-alpha.41 · 31 décembre 2026
 
 - Discord : la photo de qui t'écrit reste quand plusieurs messages arrivent, y compris si tu les lis dans AyBar. Si Discord était caché derrière une autre fenêtre, elle arrive dès qu'il redevient visible.

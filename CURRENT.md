@@ -1,16 +1,13 @@
 # AyBar 2 : où on en est
 
-Mis à jour le 31 décembre 2026. Dernière version publiée : **2.0.0-alpha.41**. Moins de 80 lignes : retire ce qui est terminé.
+Mis à jour le 2 janvier 2027. Dernière version publiée : **2.0.0-alpha.41**. Moins de 80 lignes : retire ce qui est terminé.
 
-**État** : l'alpha.37 met quatre barres de base (Printemps, Été, Automne, Hiver) à l'accueil et dans « Nouveau profil », et un dossier Réseaux
-au premier lancement ; l'alpha.36 n'a pas été publiée. L'alpha.38 réduit le dossier Utilitaires. L'alpha.39 remet la barre
-devant après Alt+Tab depuis un jeu sans bord, l'alpha.40 corrige le serveur des mentions Discord, l'alpha.41 garde la photo avec plusieurs messages. Un premier ami a reçu le guide. L'alpha.35 réunit les profils de barre (huit modèles), la photo Discord, le sous-dossier par glisser et les alpha.33 et .34, jamais
-publiées. Coupure d'Internet jamais essayée en vrai, Ayman verra plus tard. Textes de Discord
-relevés dans son propre code. Ayman attend d'être sûr avant de proposer AyBar à ses amis. Signature : seul le Microsoft Store évite
-l'avertissement ; reporté.
+**État** : nuit du 2 janvier 2027. Win+P (`src/sys/display.rs`), corrections de trois relectures (bugs, consommation, aspect), sonneries en file
+(`Bells` dans `src/core/alarm.rs`). Un premier ami a reçu le guide de l'alpha.38. Coupure d'Internet jamais essayée en vrai. Signature : seul
+le Microsoft Store évite l'avertissement ; reporté.
 
-**Prochaine action** : Ayman essaie les profils et dit quels modèles garder ou changer, puis Transports, la météo, puis son espace Fifa (posé dans ses réglages, jamais lancé). Ensuite : inviter ses
-amis comme testeurs de l'app Discord et donner le guide (`docs/AyBar-2-guide.pdf`) à un premier ami. Plus tard : une tuile de
+**Prochaine action** : Ayman essaie Win+P, puis dit quels modèles « Pour un moment » garder. Ensuite : Transports, la météo, son espace
+Fifa (jamais lancé), et les retours de ses amis. À lui proposer : Win+V sur le presse-papiers d'AyBar. Plus tard : une tuile de
 streamer (spectateurs, durée du direct, micro), et le découpage de `src/control.rs` ([PLAN.md](PLAN.md), étape 3) s'il le veut.
 
 ## À vérifier par Ayman
@@ -23,6 +20,12 @@ Testé sur GitHub avec une souris simulée. Aucun retour noté ici pour l'instan
 - [ ] Ménage : ranger, puis tout remettre en place (alpha.18).
 - [ ] Étagère : poser un fichier sur la barre, puis le glisser dans une autre app (alpha.18).
 - [ ] Grand rangement : relire le plan avant « Appliquer », puis tout remettre en place (alpha.19).
+
+Alpha.42 :
+
+- [ ] Win+P sur son PC : étendre, écran 1 seul, écran 2 seul (télé ou second écran éteint : tout revient en 15 s).
+- [ ] Passer son écran principal (24E4) de 60 à 165 Hz, depuis Écrans. Relevé le 2 janvier, pas touché.
+- [ ] Barre de Windows après « Quitter AyBar » : visible ou en masquage automatique ? Son réglage d'origine est peut-être perdu depuis une coupure.
 
 Alpha.35 :
 
@@ -37,11 +40,9 @@ Alpha.20, impossible à essayer sur GitHub :
 - [ ] Valorant avec son anti-triche, AyBar ouvert. À faire avant de l'envoyer à ceux qui y jouent.
 - [ ] Vrai OBS, option activée : barre visible, agenda et notes absents de l'aperçu.
 - [ ] Vraie connexion Twitch.
-- [x] Discord (alpha.30) : validé par Ayman le 30 décembre.
 - [ ] Transports (alpha.31) : ajouter la tuile, choisir une ligne, comparer les heures avec l'app du réseau.
 - [ ] Sans Internet (alpha.31) : débrancher la box, lire la cause, puis voir l'annonce du retour.
 - [ ] Espaces (alpha.28) : fenêtres administrateur (Live Editor, TrueFoot Hub) lancées réduites, et Lueur en ciné. Le banc GitHub ne prouve rien pour une fenêtre administrateur déjà ouverte.
-- [x] Molette sur les volumes : validée par Ayman le 30 décembre (alpha.25).
 - [ ] Alpha.21 : amis en vocal (annonce, « Rejoindre »), avec un vrai salon.
 
 Un point raté : note ici l'action faite et ce que tu as vu.
