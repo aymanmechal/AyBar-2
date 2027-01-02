@@ -124,7 +124,8 @@ PAGES = [
 
 ('Ton PC', 'Réglages rapides', fiche('Réglages rapides', 'systeme', 'Les réglages de Windows qu\'on cherche toujours.', [
     'Internet, Bluetooth, thème, langue du clavier, notifications.', '<b>Rester éveillé</b> : le PC ne se met pas en veille. Clic droit pour choisir une durée.', '<b>Capture</b> : une image, ou le texte à l\'écran.', 'Les icônes cachées près de l\'heure sont en bas.'], h=78) + ligne(
-    carte('Réseau', 'reseau-box', 'Une panne ? AyBar dit si ça vient de ta box ou de ton opérateur. Test de débit inclus.', h=60), carte('Bluetooth', 'bluetooth-batteries', 'Relie ton casque en un clic. Batterie de la manette et de la souris, avec une alerte.', h=60), carte('Écrans', 'ecrans', 'Luminosité, et l\'autre écran assombri ou noir pendant un film.', h=60))),
+    carte('Réseau', 'reseau-box', 'Une panne ? AyBar dit si ça vient de ta box ou de ton opérateur. Test de débit inclus.', h=60), carte('Bluetooth', 'bluetooth-batteries', 'Relie ton casque en un clic. Batterie de la manette et de la souris, avec une alerte.', h=60), carte('Écrans', 'ecrans', 'Luminosité, images par seconde, et l\'autre écran noir pendant un film.', h=60)) + fiche('Affichage', 'affichage', 'Une télé ou un second écran ? '+t('Windows')+' '+t('P')+'.', [
+    'Étendre, dupliquer, ou un seul écran.', 'Appuie plusieurs fois sur P, puis relâche : c\'est choisi.', 'Écran noir ? Attends 15 secondes, tout revient.'])),
 
 ('Ton PC', 'Soirée et temps d\'écran', fiche('Mode soirée', 'soiree', 'Un seul interrupteur quand tu lances un film. Il est dans Réglages rapides.', [
     'Les autres écrans s\'éteignent. Un clic en rallume un.', 'Notifications coupées, sauf tes réveils.', 'Le son au niveau que tu as choisi.', '« Finir la soirée » : tout redevient comme avant.']) + ligne(
@@ -155,7 +156,7 @@ PAGES = [
     carte('Désinstaller', None, 'Paramètres de Windows, Applications installées, AyBar 2. Rien de Windows n\'a été supprimé.'))),
 
 ('Bon à savoir', 'Tous les raccourcis', table(['Clavier', ''], [
-    (t('Windows'), 'Démarrer et chercher'), (t('Windows') + ' ' + t('1') + ' à ' + t('9'), 'L\'app de ce rang. Avec ' + t('Maj') + ' : nouvelle fenêtre'), (t('Windows') + ' ' + t('B'), 'Réglages rapides'), (t('Windows') + ' ' + t('Alt') + ' ' + t('D'), 'Agenda'),
+    (t('Windows'), 'Démarrer et chercher'), (t('Windows') + ' ' + t('1') + ' à ' + t('9'), 'L\'app de ce rang. Avec ' + t('Maj') + ' : nouvelle fenêtre'), (t('Windows') + ' ' + t('B'), 'Réglages rapides'), (t('Windows') + ' ' + t('P'), 'Étendre, dupliquer ou éteindre un écran'), (t('Windows') + ' ' + t('Alt') + ' ' + t('D'), 'Agenda'),
     (f'{t("Ctrl")} {t("Alt")} {t("Maj")} {t("P")}', 'Profil suivant'), (f'{t("Ctrl")} {t("Alt")} {t("Maj")} {t("T")}', 'Copier un texte à l\'écran'), (f'{t("Ctrl")} {t("Alt")} {t("Maj")} {t("F")}', 'Retenir la place de la fenêtre active'), (f'{t("Ctrl")} {t("Alt")} {t("Maj")} {t("X")}', 'Oublier sa place'), (f'{t("Ctrl")} {t("Alt")} {t("Maj")} {t("R")}', 'Remettre toutes les fenêtres en place')]) + '<p class="petit">La touche Windows ouvre AyBar seulement s\'il remplace la barre de Windows. Les raccourcis de profil et de place marchent dès que tu utilises ces fonctions.</p>' + table(['Clic molette sur…', ''], [
     ('Son', 'Couper tout'), ('Musique', 'Couper ce qui joue'), ('Discord', 'Rien que Discord'), ('Une app', 'Nouvelle fenêtre'), ('Un aperçu de fenêtre', 'Fermer cette fenêtre'), ('Un lien ou un fichier dans un panneau', 'L\'ouvrir en gardant le panneau')])),
 

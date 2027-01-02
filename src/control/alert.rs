@@ -30,14 +30,15 @@ impl Core {
     // ---------- pourquoi ça rame ----------
     /// Une partie commence. Quittée un instant puis reprise, elle garde ses mesures.
     pub(super) fn lag_reset(&mut self) { if self.a.lag.played.last().is_some_and(|s| self.a.unix - s.at > 600) { self.a.lag.played.clear(); } self.alert.lag_at = Instant::now() + Duration::from_secs(40); }
-    pub(super) fn lagged(&mut self, s: Sample, played: bool) {
+    pub(super) fn lagged(&mut self, mut s: Sample, played: bool) {
+        s.screen = self.a.displays.list.iter().find_map(|d| Some((d.hz, d.faster()?)));
         let l = &mut self.a.lag;
         if played { l.played.push(s); if l.played.len() > 20 { l.played.remove(0); } return; }
         crate::sys::log(&format!("ça rame : {:?}", causes(std::slice::from_ref(&s)).iter().map(|c| c.kind).collect::<Vec<_>>()));
         (l.busy, l.res) = (false, Some((causes(&[s]), false)));
     }
     /// Ce qui a gêné la partie, pour le résumé d'après.
-    pub(super) fn lag_said(&self) -> Option<String> { if self.a.lag.played.len() < 3 { return None; } causes(&self.a.lag.played).into_iter().find(|c| c.kind != Kind::Card).map(|c| c.title) }
+    pub(super) fn lag_said(&self) -> Option<String> { if self.a.lag.played.len() < 3 { return None; } causes(&self.a.lag.played).into_iter().find(|c| !matches!(c.kind, Kind::Card | Kind::Screen)).map(|c| c.title) }
     fn lag_go(&mut self, again: bool) {
         let now = self.a.unix;
         let l = &mut self.a.lag;

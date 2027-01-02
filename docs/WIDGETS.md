@@ -14,7 +14,7 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Presse-papiers** | Presse-papiers, Extraits |
 | **Temps d'écran** | Temps d'écran |
 | **Son** | Son, mélangeur des apps, sortie, Micro. Molette : volume ; clic du milieu : couper |
-| **Réglages rapides** | Système, Icônes cachées, Réseau (et test de débit), Batterie, Thème, Notifications, Rester éveillé, Capture d'écran, Bluetooth, AirPods, Luminosité, Mode cinéma, Langue du clavier |
+| **Réglages rapides** | Système, Icônes cachées, Réseau (et test de débit), Batterie, Thème, Notifications, Rester éveillé, Capture d'écran, Bluetooth, AirPods, Luminosité, Mode cinéma, Affichage (Win+P), Langue du clavier |
 | **Horloge** | Horloge, Agenda (sur ce PC, iCloud avec les anniversaires des contacts, liens .ics), Météo |
 | **Foot** | Foot, scores cachés si tu veux |
 | **Twitch** | Nouveau : chaînes suivies en direct, cloche pour être prévenu au début |
@@ -27,7 +27,9 @@ Règle : **une fonction n'existe qu'à un endroit.** Une tuile montre l'essentie
 | **Ménage** | Les scripts « Ranger » et « Ménage » d'Ayman. Aussi ouvert depuis Ressources, et en raccourci (AyBar : `menage` pour tout faire, `ranger`, `nettoyer`) |
 | **Bureau** | Afficher le bureau |
 
-Touche Windows (quand AyBar remplace la barre) : seule, ou avec S ou Q, elle ouvre Démarrer ; avec 1 à 9, la case de ce rang ; avec B, Réglages rapides ; avec Alt+D, l'horloge.
+Touche Windows (quand AyBar remplace la barre) : seule, ou avec S ou Q, elle ouvre Démarrer ; avec 1 à 9, la case de ce rang ; avec B, Réglages rapides ; avec P, l'affichage ; avec Alt+D, l'horloge. Pendant un jeu ou un film en plein écran, AyBar n'écoute plus le clavier : ces raccourcis redeviennent ceux de Windows.
+
+Affichage (Win+P, ou Réglages rapides → Écrans) : étendre, dupliquer, un seul écran, par `SetDisplayConfig` (`src/sys/display.rs`), sans `DisplaySwitch.exe`. Win+P plusieurs fois puis Win relâchée choisit sans la souris ; 1 à 9 aussi. Un écran éteint choisi seul, ou un nouveau nombre d'images par seconde, demande une confirmation : sans réponse en 15 secondes, l'affichage d'avant revient.
 
 Vue des tâches et Gestionnaire des tâches : clic droit sur la barre. Espace et Séparateur : la barre groupe seule ses tuiles.
 

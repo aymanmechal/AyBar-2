@@ -263,7 +263,7 @@ impl Core {
     }
     fn rewatch(&mut self) {
         let on = |l: &[Panel]| self.pop.iter().filter(|p| !p.closing).chain(&self.parked).any(|p| l.contains(&p.p));
-        let w = Watch { mix: on(&[Panel::Sound, Panel::Discord, Panel::Media]), net: on(&[Panel::System, Panel::Net]), procs: on(&[Panel::Monitor]), gpu: self.a.cfg.gpu(), clips: on(&[Panel::Clip]), calm: self.parked.is_empty() && !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden) };
+        let w = Watch { mix: on(&[Panel::Sound, Panel::Discord, Panel::Media]), net: on(&[Panel::System, Panel::Net]), procs: on(&[Panel::Monitor]), gpu: self.a.cfg.gpu(), clips: on(&[Panel::Clip]), calm: self.parked.is_empty() && !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden), stream: self.a.cfg.stream };
         if self.watch.clips && !w.clips && self.a.clips.is_some() { self.a.clips = Some(vec![]); }
         if w != self.watch { self.watch = w; let _ = self.work.ask.send(Ask::Watch(w)); }
     }

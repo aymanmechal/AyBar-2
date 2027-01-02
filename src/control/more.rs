@@ -262,7 +262,7 @@ impl Core {
             Panel::Weather => self.a.sky = 0,
             Panel::Bug => { self.a.bug.clear(); self.a.copied = false; }
             Panel::Obs => crate::sys::worker::obs(&self.work),
-            Panel::Series => { self.a.serie.clear(); (self.a.series, self.a.serie_open, self.a.serie_busy) = (None, None, false); if self.a.cfg.series.is_empty() && self.a.trending.is_empty() { crate::sys::worker::trending(&self.work); } }
+            Panel::Series => { let l = &self.a.cfg.series; self.a.crests.retain(|k, _| !k.starts_with("serie:") || l.iter().any(|s| *k == crate::sys::series::poster(s.id))); self.a.serie.clear(); (self.a.series, self.a.serie_open, self.a.serie_busy) = (None, None, false); if self.a.cfg.series.is_empty() && self.a.trending.is_empty() { crate::sys::worker::trending(&self.work); } }
             // en début de semaine, c'est celle d'avant qu'on veut voir
             Panel::Week => { self.a.week = 0; self.a.week = if self.a.monday().add(2) > crate::core::usage::today(self.a.now.day, self.a.now.min, self.a.cfg.day_end) { -1 } else { 0 }; self.a.copied = false; }
             Panel::Twitch => { self.a.channel.clear(); self.more.twitch_at = Instant::now(); }

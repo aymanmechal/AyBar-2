@@ -43,7 +43,8 @@ pub enum Ask { Volume(bool, f32), Mute(bool), AppVol(String, f32), AppMute(Strin
     Solo(Option<Vec<String>>), Device(String), Media(i32), Source(String), Seek(f32), Watch(Watch), ClipPut(String), ClipDel(usize), ClipClear }
 /// Ce que le panneau ouvert a besoin de lire en plus.
 #[derive(Clone, Copy, Default, PartialEq)]
-pub struct Watch { pub mix: bool, pub net: bool, pub procs: bool, pub gpu: bool, pub clips: bool, pub calm: bool }
+pub struct Watch { pub mix: bool, pub net: bool, pub procs: bool, pub gpu: bool, pub clips: bool, pub calm: bool, /// Cacher les infos perso en direct : le guetter de près.
+    pub stream: bool }
 pub enum Slow { Weather(Option<City>, String), Ai(Vec<Claude>), Wall }
 pub enum Match { Follow(Vec<Team>), Find(String) }
 
@@ -309,7 +310,8 @@ fn system(rx: Receiver<Ask>, o: Out) {
                     Ask::Media(d) => { if let Some(p) = &player { p.act(d); } next = Instant::now() + Duration::from_millis(120); }
                     Ask::Source(id) => { if let Some(p) = &mut player { p.follow(id); } next = Instant::now() + Duration::from_millis(60); }
                     Ask::Seek(s) => { if let Some(p) = &player { p.seek(s); } next = Instant::now() + Duration::from_millis(250); }
-                    Ask::Watch(x) => { if x.clips && !w.clips { ids = clips(&o); } w = x; n = 0; next = Instant::now(); }
+                    Ask::Watch(x) => { if x.stream && !w.stream { live_at = Instant::now(); }
+                        if x.clips && !w.clips { ids = clips(&o); } w = x; n = 0; next = Instant::now(); }
                     Ask::ClipPut(i) => { if let Some(i) = i.parse::<usize>().ok().and_then(|i| ids.get(i)) { clip::restore(i); } }
                     Ask::ClipDel(i) => { if let Some(i) = ids.get(i) { clip::delete(i); } ids = clips(&o); }
                     Ask::ClipClear => { clip::clear(); ids = clips(&o); }
@@ -322,7 +324,7 @@ fn system(rx: Receiver<Ask>, o: Out) {
         }
         next = Instant::now() + Duration::from_millis(1000);
         // même barre cachée : un direct commence souvent par un jeu
-        if live_at <= Instant::now() { live_at = Instant::now() + Duration::from_secs(5); if let Some(x) = diff(&mut live, stats::names().iter().any(|n| crate::core::light::streams(n))) { o.send(Msg::Streaming(x)); } }
+        if live_at <= Instant::now() { live_at = Instant::now() + Duration::from_secs(if w.stream { 5 } else { 30 }); if let Some(x) = diff(&mut live, stats::names().iter().any(|n| crate::core::light::streams(n))) { o.send(Msg::Streaming(x)); } }
         if w.calm { continue; } // barre cachée (jeu en plein écran) : rien à lire
         if let Some(s) = &snd { if let Some(a) = diff(&mut la, s.read(w.mix)) { o.send(Msg::Audio(a)); } }
         if let Some(p) = &mut player {

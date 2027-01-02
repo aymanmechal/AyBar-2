@@ -76,6 +76,7 @@ pub fn sample(at: i64, game: &str, wifi: bool) -> Sample {
     apps.sort_by(|a, b| b.cpu.total_cmp(&a.cpu));
     let (used, total) = stats::ram();
     Sample {
+        screen: None,
         at, cpu: m.cpu(), ram: (used / total.max(1.)) as f32, disk: c.get(c.idle).map(|v| 1. - v), speed: c.get(c.speed),
         vram: gpu.as_ref().filter(|g| g.total > 5e8).map(|g| (g.used / g.total) as f32), gpu: gpu.map(|g| g.load), heat: g.and_then(|g| heat(g.id)),
         unplugged: stats::battery().is_some_and(|b| !b.1), wifi, ping: mean(&got), near: mean(&box_), jitter,

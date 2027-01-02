@@ -347,6 +347,8 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
             s.panel(&format!("{mode}-rame-mesure"), &mut a, Panel::Monitor, None);
             a.lag.res = Some((causes(&[x]), false));
             s.panel(&format!("{mode}-rame"), &mut a, Panel::Monitor, None);
+            a.lag.res = Some((causes(&[Sample { screen: Some((60, 165)), ..Default::default() }]), false));
+            s.panel(&format!("{mode}-rame-ecran"), &mut a, Panel::Monitor, None);
             a.lag.res = Some((vec![], true));
             s.panel(&format!("{mode}-rame-rien"), &mut a, Panel::Monitor, None);
             a.lag = Default::default();

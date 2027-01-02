@@ -312,7 +312,7 @@ pub fn settings(ui: &mut Ui, a: &App, c: R) -> f32 {
         _ => {
             let b = card(ui, y, 8);
             let l = [
-                ("replace", "Remplacer la barre de Windows", if a.v1 { "Quitte d'abord AyBar 1" } else { "Elle revient dès que tu quittes AyBar" }, g.replace), ("winkey", "La touche Windows ouvre AyBar", if g.replace { "Win+1 à 9 : tes apps, dans l'ordre" } else { "Quand AyBar remplace la barre" }, g.winkey), ("login", "Lancer au démarrage", "", g.login),
+                ("replace", "Remplacer la barre de Windows", if a.v1 { "Quitte d'abord AyBar 1" } else { "Elle revient dès que tu quittes AyBar" }, g.replace), ("winkey", "La touche Windows ouvre AyBar", if g.replace { "Win+1 à 9 : tes apps. Win+P : tes écrans" } else { "Quand AyBar remplace la barre" }, g.winkey), ("login", "Lancer au démarrage", "", g.login),
                 ("screens", "Sur tous les écrans", "", g.all_screens), ("stretch", "S'étendre avec une fenêtre agrandie", "La barre prend toute la largeur", g.stretch),
                 ("autohide", "Masquer automatiquement", "Touche le bord de l'écran pour la revoir", g.autohide),
                 ("everything", "Chercher dans mes fichiers", "Garde Everything installé et lancé", g.everything),

@@ -8,9 +8,10 @@ pub struct Sample { pub at: i64, pub cpu: f32, pub ram: f32, pub gpu: Option<f32
     pub heat: Option<f32>, pub disk: Option<f32>, /// Vitesse du processeur par rapport à sa vitesse normale.
     pub speed: Option<f32>, pub unplugged: bool, pub wifi: bool, /// Aller-retour vers Internet et vers la box, en ms ; écart entre deux paquets.
     pub ping: Option<f32>, pub near: Option<f32>, pub jitter: f32, /// Part des paquets perdus.
-    pub lost: f32, pub apps: Vec<Heavy> }
+    pub lost: f32, pub apps: Vec<Heavy>, /// Images par seconde d'un écran qui sait faire mieux, et son maximum.
+    pub screen: Option<(u32, u32)> }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Kind { Memory, App, Cpu, Slowed, Heat, Disk, Video, Card, Wifi, Line }
+pub enum Kind { Memory, App, Cpu, Slowed, Heat, Disk, Video, Card, Wifi, Line, Screen }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cause { pub kind: Kind, pub title: String, pub help: String, pub app: Option<Heavy> }
 
@@ -34,6 +35,7 @@ fn one(s: &Sample) -> Vec<Cause> {
     if s.vram.is_some_and(|v| v > 0.95) { add(Kind::Video, "La mémoire de la carte graphique est pleine".into(), "Baisse la qualité des textures du jeu".into(), None); }
     // normal pendant un jeu, sauf si rien d'autre ne l'explique
     if game && s.gpu.is_some_and(|v| v > 0.97) { add(Kind::Card, "La carte graphique est à fond".into(), "Baisse un peu les graphismes si les images sautent".into(), None); }
+    if let Some((n, best)) = s.screen { add(Kind::Screen, format!("Ton écran est réglé sur {n} Hz"), format!("Il sait faire {best} : tout sera plus fluide"), None); }
     // la box répond mal : c'est chez toi ; elle répond bien, c'est derrière
     if s.near.is_some_and(|v| v > 25.) { add(Kind::Wifi, "La liaison avec ta box est mauvaise".into(), if s.wifi { "Rapproche-toi, ou branche un câble" } else { "Vérifie le câble" }.into(), None); }
     else if s.lost >= 0.15 || s.jitter > 40. || s.ping.is_some_and(|v| v > 120.) {
@@ -48,7 +50,7 @@ pub fn causes(l: &[Sample]) -> Vec<Cause> {
     o.retain(|x| x.0 * 3 >= l.len());
     // la carte à fond n'est une cause que faute de mieux
     if o.len() > 1 { o.retain(|x| x.1.kind != Kind::Card); }
-    o.sort_by_key(|x| [Kind::Memory, Kind::Wifi, Kind::Line, Kind::App, Kind::Slowed, Kind::Heat, Kind::Disk, Kind::Cpu, Kind::Video, Kind::Card].iter().position(|k| *k == x.1.kind));
+    o.sort_by_key(|x| [Kind::Memory, Kind::Wifi, Kind::Line, Kind::App, Kind::Slowed, Kind::Heat, Kind::Disk, Kind::Cpu, Kind::Screen, Kind::Video, Kind::Card].iter().position(|k| *k == x.1.kind));
     o.into_iter().map(|x| x.1).take(3).collect()
 }
 #[cfg(test)]
@@ -67,6 +69,7 @@ mod tests {
         assert_eq!(kinds(&[Sample { lost: 0.3, ..calm.clone() }]), [Kind::Line]);
         let hard = Sample { gpu: Some(1.), apps: vec![app("LoL", 0.5, 6e9, true)], ..calm.clone() };
         assert_eq!((kinds(std::slice::from_ref(&hard)), kinds(&[Sample { ram: 0.95, ..hard.clone() }])), (vec![Kind::Card], vec![Kind::Memory]));
+        assert_eq!(kinds(&[Sample { screen: Some((60, 165)), ..hard.clone() }]), [Kind::Screen], "plus utile que « la carte est à fond »");
         // un seul pic sur six mesures ne compte pas
         let mut l = vec![calm.clone(); 5];
         l.push(full);

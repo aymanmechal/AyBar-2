@@ -288,14 +288,16 @@ fn lag(ui: &mut Ui, a: &App, c: R) -> f32 {
         for x in l {
             let b = r(c.x, y, c.w, 62.);
             ui.card(b);
-            let icon = match x.kind { K::Memory => ic::MEMORY, K::App => ic::APP_WINDOW, K::Cpu | K::Slowed => ic::CPU, K::Heat => ic::THERMOMETER, K::Disk => ic::HARD_DRIVE, K::Video | K::Card => ic::GRAPHICS_CARD, K::Wifi => ic::WIFI_LOW, K::Line => ic::GLOBE };
+            let icon = match x.kind { K::Memory => ic::MEMORY, K::App => ic::APP_WINDOW, K::Cpu | K::Slowed => ic::CPU, K::Heat => ic::THERMOMETER, K::Disk => ic::HARD_DRIVE, K::Video | K::Card => ic::GRAPHICS_CARD, K::Wifi => ic::WIFI_LOW, K::Line => ic::GLOBE, K::Screen => ic::MONITOR };
             ui.c.icon(icon, b.x + 26., b.cy(), 22., t.accent_ink);
             // une mesure prise pendant le jeu date : l'app est peut-être déjà fermée
             let end = x.app.as_ref().filter(|p| !p.sys && !played);
-            let w = b.w - 60. - if end.is_some() { 82. } else { 0. };
+            let set = a.displays.list.iter().position(|d| d.faster().is_some()).filter(|_| x.kind == K::Screen);
+            let w = b.w - 60. - if end.is_some() || set.is_some() { 82. } else { 0. };
             ui.text(&x.title, r(b.x + 50., b.y + 11., w, 20.), Font::Strong, 13.5, t.ink);
             ui.text(&x.help, r(b.x + 50., b.y + 32., w, 18.), Font::Text, 12.5, t.muted);
             if let Some(p) = end { ui.button(r(b.right() - 84., b.cy() - 16., 74., 32.), "Fermer", None, Kind::Soft, Act::Kill(p.pid)); }
+            if let Some(i) = set { ui.button(r(b.right() - 84., b.cy() - 16., 74., 32.), "Régler", None, Kind::Main, Act::Display("hz", i)); }
             y = b.bottom() + S2;
         }
     }
