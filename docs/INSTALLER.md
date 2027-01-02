@@ -1,17 +1,21 @@
 # Installer AyBar 2
 
-Pour Windows 10 et 11. Gratuit, sans compte, sans droits administrateur.
+Pour Windows 10 et 11. Gratuit, sans compte. AyBar lui-même ne demande pas de droits administrateur.
 
 1. Télécharge `AyBar-2.exe` depuis la [dernière version](https://github.com/aymanmechal/AyBar-2/releases).
-2. Ouvre-le. Windows peut afficher « Windows a protégé votre ordinateur » : AyBar n'a pas de signature payante, donc Windows ne le connaît pas.
+   Ton navigateur peut dire que le fichier n'est pas courant : choisis « Conserver ».
+2. Ouvre-le. La barre d'AyBar remplace tout de suite celle de Windows ; « Quitter AyBar » la fait revenir. Windows peut afficher « Windows a protégé votre ordinateur » : AyBar n'a pas de signature payante, donc Windows ne le connaît pas.
    Clique sur **Informations complémentaires**, puis **Exécuter quand même**. Fais-le seulement si le fichier vient de la page ci-dessus.
-3. Ta barre se remplit avec tes apps. Réponds à « Tu fais quoi sur ton PC ? » : elle garde seulement ce qui te sert.
+3. Ta barre se remplit avec tes apps. Choisis une des quatre barres, puis ajoute ou retire ce que tu veux.
 4. Clique sur **Installer**. AyBar se lance alors avec Windows et se met à jour tout seul.
+5. Un peu après, Windows demande ton accord pour **Everything** (voidtools) : il sert à chercher tes fichiers. C'est la seule demande d'administrateur. Tu peux refuser, le reste marche pareil.
 
 ## Revenir en arrière
 
 - **Juste arrêter** : clic droit sur la barre, puis « Quitter AyBar ». La barre de Windows revient tout de suite.
-- **Désinstaller** : Paramètres de Windows, Applications installées, AyBar 2.
+- **Désinstaller** : Paramètres de Windows, Applications installées, AyBar 2. Everything s'enlève au même endroit. Tes réglages, notes et tâches restent dans `%APPDATA%\AyBar 2` et Documents.
+- **Plus de barre du tout ?** Ctrl+Maj+Échap ouvre le Gestionnaire des tâches : redémarre « Explorateur Windows ». Si la barre de Windows se cache encore : Paramètres, Personnalisation, Barre des tâches, décoche le masquage automatique.
+- **Windows refuse de l'ouvrir, sans bouton « Exécuter quand même » ?** C'est le « Contrôle intelligent des applications » de Windows 11. AyBar n'est pas signé : il ne marchera pas sur ce PC tant que ce contrôle est actif.
 
 Rien de Windows n'est supprimé ni remplacé.
 

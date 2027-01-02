@@ -10,6 +10,11 @@
 - Notes : rien ne se perd pendant « Mettre au clair », ni si le dossier des notes ne répond plus.
 - Arrêt du PC annulé : AyBar reste ouvert. Arrêt normal : tout est enregistré avant.
 - Discord se relie de nouveau tout seul après une déconnexion.
+- Petit écran : si tout ne tient pas, les tuiles les moins utiles s'effacent. Démarrer et l'heure restent toujours visibles.
+- AyBar démarre aussi sur un PC neuf, sans rien installer d'autre.
+- Installation : la prise en main s'ouvre juste après. Rouvrir le fichier montre AyBar au lieu de ne rien faire. La demande pour Everything porte son vrai nom.
+- Désinstallation : la barre de Windows et les apps du démarrage reviennent, les connexions sont effacées.
+- Réseau : un bouton pour choisir ton Wi-Fi.
 - Plus léger : la barre ne se redessine que si quelque chose change vraiment, et plus du tout sous un écran noir.
 - Plus lisible : boutons mieux visibles en sombre, interrupteurs éteints plus nets, tâche et musique plus longues dans la barre, textes plus clairs.
 
