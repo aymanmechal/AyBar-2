@@ -82,7 +82,7 @@ impl Core {
         let (vol, profile) = (e.vol.take(), e.profile.take());
         if let Some(v) = vol { if let Some(s) = crate::sys::audio::Sound::new() { s.set(false, v); } }
         if let Some(p) = profile { crate::sys::quiet::back(&p); }
-        config::write(&config::dir().join("reglages.json"), &self.a.cfg);
+        config::later(&config::dir().join("reglages.json"), &self.a.cfg);
     }
     // ---------- bilan ----------
     /// L'image du bilan, deux fois plus grande que dans le panneau pour rester nette.

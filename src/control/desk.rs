@@ -92,7 +92,7 @@ impl Core {
         self.desk.counted = true;
     }
     pub(super) fn usage_changed(&mut self) { self.desk.counted = true; self.save_usage(); }
-    fn save_usage(&mut self) { if std::mem::take(&mut self.desk.counted) { config::write(&usage_file(), &self.a.usage); } self.desk.saved_at = Instant::now(); }
+    fn save_usage(&mut self) { if std::mem::take(&mut self.desk.counted) { config::later(&usage_file(), &self.a.usage); } self.desk.saved_at = Instant::now(); }
 
     // ---------- affichage ----------
     pub(super) fn display(&self, a: Do) { crate::sys::worker::display(&self.work, a); }
@@ -239,6 +239,6 @@ impl Core {
         if self.desk.playing.is_some() { crate::sys::light::rest(); }
         self.desk.veils.clear();
         self.save_usage();
-        if let Some(p) = self.a.cfg.plan.take() { devices::unboost(&p); config::write(&config::dir().join("reglages.json"), &self.a.cfg); }
+        if let Some(p) = self.a.cfg.plan.take() { devices::unboost(&p); config::later(&config::dir().join("reglages.json"), &self.a.cfg); }
     }
 }

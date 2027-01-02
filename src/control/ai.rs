@@ -103,9 +103,9 @@ impl Core {
             }
             backup::Event::Read(c, rest) => {
                 // ce qui touche à Windows reste comme ici : un clic de trop ne doit pas remplacer la barre
-                let keep = (self.a.cfg.replace, self.a.cfg.login, self.a.cfg.plan.take());
+                let keep = (self.a.cfg.replace, self.a.cfg.login, self.a.cfg.plan.take(), self.a.cfg.taskbar);
                 self.a.cfg = *c;
-                (self.a.cfg.replace, self.a.cfg.login, self.a.cfg.plan) = keep;
+                (self.a.cfg.replace, self.a.cfg.login, self.a.cfg.plan, self.a.cfg.taskbar) = keep;
                 for (n, v) in rest {
                     match n {
                         "taches.json" => if let Ok(l) = serde_json::from_value(v) { self.a.todos = l; },
@@ -115,7 +115,7 @@ impl Core {
                         _ => if let Ok(l) = serde_json::from_value(v) { self.a.alarms = l; },
                     }
                 }
-                config::write(&more::alarms_file(), &self.a.alarms);
+                config::later(&more::alarms_file(), &self.a.alarms);
                 (self.ai_at, self.wx_at, self.wall_at) = (Instant::now(), Instant::now(), Instant::now());
                 self.a.rebuild();
                 self.screens();

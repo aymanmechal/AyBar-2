@@ -99,9 +99,19 @@ pub fn every(src: &str, now: Now) -> (Quick, String) {
     once()
 }
 
+/// Date relue après une modification. « 31/12 » est écrit sans l'année : le même jour reste celui d'avant, même passé.
+pub fn kept(old: Option<Day>, new: Option<Day>) -> Option<Day> { match (old, new) { (Some(o), Some(n)) if (o.m, o.d) == (n.m, n.d) => Some(o), _ => new } }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn date_gardee() {
+        let d = |y, m, d| Day { y, m, d };
+        let q = quick("Loyer 31/12 9h", Now { day: d(2027, 1, 2), min: 600, sec: 0 });
+        assert_eq!((q.due, kept(Some(d(2026, 12, 31)), q.due)), (Some(d(2027, 12, 31)), Some(d(2026, 12, 31))), "en retard : pas repoussée d'un an");
+        assert_eq!((kept(Some(d(2026, 12, 31)), Some(d(2027, 1, 5))), kept(Some(d(2026, 12, 31)), None), kept(None, q.due)), (Some(d(2027, 1, 5)), None, q.due));
+    }
     #[test]
     fn marks() { assert_eq!(["", "Pain demain", "! Pain", "Pain !!"].map(mark), ["! ", "! Pain demain", "!! Pain", "Pain"]); }
     #[test]

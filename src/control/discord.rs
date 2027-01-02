@@ -43,7 +43,7 @@ impl Core {
         if self.a.cfg.solo.is_empty() { return; }
         if let Some(s) = crate::sys::audio::Sound::new() { s.unsolo(&self.a.cfg.solo); }
         self.a.cfg.solo.clear();
-        config::write(&config::dir().join("reglages.json"), &self.a.cfg);
+        config::later(&config::dir().join("reglages.json"), &self.a.cfg);
     }
     pub(super) fn discord_act(&mut self, a: Act) {
         match a {

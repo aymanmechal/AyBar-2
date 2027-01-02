@@ -101,7 +101,7 @@ impl Core {
             if let Some(o) = b.out { s.choose(&o); }
             if let Some(v) = b.vol { s.set(false, v); }
         }
-        config::write(&config::dir().join("reglages.json"), &self.a.cfg);
+        config::later(&config::dir().join("reglages.json"), &self.a.cfg);
     }
     fn game_set(&mut self, k: &str, what: &str) {
         let (vol, outs) = (self.a.audio.vol, self.a.audio.outs.clone());

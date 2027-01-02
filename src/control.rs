@@ -76,7 +76,7 @@ impl Core {
         if has("--passage") {
             (a.cfg.replace, a.cfg.login, a.cfg.fresh) = (has("--remplacer"), has("--demarrage"), true);
             shell::set_login(a.cfg.login);
-            config::write(&config::dir().join("reglages.json"), &a.cfg);
+            config::later(&config::dir().join("reglages.json"), &a.cfg);
         }
         a.todos = config::recover(&todos_file()).unwrap_or_else(|| {
             crate::core::v1::stored("todos").map(|v| crate::core::v1::todos(&v)).unwrap_or_default().into_iter().enumerate().map(|(i, (text, due, min))| Todo { id: i as u64 + 1, text, due, min, done: false, rung: false, on: None, prio: 0, every: String::new() }).collect()
@@ -105,7 +105,7 @@ impl Core {
             edge: None, moved_at: now, hover: None, tip_out: None, press: None, press_y: 0., grab: None, text: None, brush: None, left: None, timer_end: None, ringing: now, ring_at: None, save_at: None, ai_at: now, wx_at: now, wall_at: now, wall_seen: None, update_at: now + Duration::from_secs(if std::env::var_os("AYBAR_MAJ").is_some() { 4 } else { 60 }), taskbar: None, try_only, files: vec![], quit: false, more: more::More::new(), desk: desk::Desk::new(), placing: vec![], extra: Default::default(), stage: Default::default(), fun: evening::Fun::new(), play: Default::default(), alert: alert::Alert::new(), hot: false, map: None, every_at: now + Duration::from_secs(if crate::sys::everything::service() { 5 } else { 45 }), every_once: false, settled: false,
         };
         if !todos_file().exists() { c.save(); }
-        if !more::alarms_file().exists() { config::write(&more::alarms_file(), &c.a.alarms); }
+        if !more::alarms_file().exists() { config::later(&more::alarms_file(), &c.a.alarms); }
         let _ = c.work.icons.send(None);
         // tout premier lancement, sans AyBar 1 : la barre se remplit toute seule
         if c.a.cfg.fresh && !c.a.cfg.from_v1 && c.a.cfg.pins.is_empty() { c.a.arranging = true; crate::sys::worker::arrange(&c.work); }
@@ -132,13 +132,15 @@ impl Core {
     fn taskbar(&mut self) {
         let want = self.a.cfg.replace && !self.try_only && !self.a.v1;
         if want && self.taskbar.is_none() {
-            let s = shell::taskbar_state();
+            let s = self.a.cfg.taskbar.unwrap_or_else(shell::taskbar_state);
+            self.a.cfg.taskbar = Some(s);
+            self.save();
             shell::guard(s);
             shell::hide_taskbar();
             self.taskbar = Some(s);
             tray(&self.work);
             keys(&self.work);
-        } else if !want { if let Some(s) = self.taskbar.take() { shell::show_taskbar(s); } }
+        } else if !want { if let Some(s) = self.taskbar.take() { shell::show_taskbar(s); self.a.cfg.taskbar = None; self.save(); } }
         if !want { self.a.cfg.replace = self.a.cfg.replace && (self.a.v1 || self.try_only); }
     }
     fn screens(&mut self) {
@@ -262,10 +264,11 @@ impl Core {
     fn rewatch(&mut self) {
         let on = |l: &[Panel]| self.pop.iter().filter(|p| !p.closing).chain(&self.parked).any(|p| l.contains(&p.p));
         let w = Watch { mix: on(&[Panel::Sound, Panel::Discord, Panel::Media]), net: on(&[Panel::System, Panel::Net]), procs: on(&[Panel::Monitor]), gpu: self.a.cfg.gpu(), clips: on(&[Panel::Clip]), calm: self.parked.is_empty() && !self.bars.is_empty() && self.bars.iter().all(|b| b.hidden) };
+        if self.watch.clips && !w.clips && self.a.clips.is_some() { self.a.clips = Some(vec![]); }
         if w != self.watch { self.watch = w; let _ = self.work.ask.send(Ask::Watch(w)); }
     }
     fn save(&mut self) { self.save_at = Some(Instant::now() + Duration::from_millis(400)); }
-    fn save_now(&mut self) { if self.save_at.take().is_some() { config::write(&config::dir().join("reglages.json"), &self.a.cfg); config::write(&todos_file(), &self.a.todos); } }
+    fn save_now(&mut self) { if self.save_at.take().is_some() { config::later(&config::dir().join("reglages.json"), &self.a.cfg); config::later(&todos_file(), &self.a.todos); } }
 
     /// Millisecondes avant la prochaine chose à faire.
     pub fn sleep(&self) -> u64 {
@@ -329,6 +332,7 @@ impl Core {
         let n = self.a.now;
         if let Some(t) = self.a.todos.iter_mut().find(|t| !t.done && !t.rung && t.due == Some(n.day) && t.min.is_some_and(|m| m <= n.min && n.min < m + 5)) { t.rung = true; let s = t.text.clone(); self.ring(s); self.save(); }
         if let Some(m) = &mut self.a.media { if m.playing && m.dur > 0. { m.pos = (m.pos + 1.).min(m.dur); } }
+        self.reminders();
         self.alarms(now);
         self.faces();
         self.upkeep(now);
@@ -365,7 +369,8 @@ impl Core {
         if s != self.sig { self.sig = s; for b in &mut self.bars { b.v.dirty = true; } }
         for p in self.panels() { if matches!(p.p, Panel::Media | Panel::Timer | Panel::Monitor | Panel::System | Panel::Net | Panel::Time | Panel::Transit) { p.v.dirty = true; } }
     }
-    fn ring(&mut self, s: String) { self.a.ring = Some(s); (self.ring_at, self.ringing) = (Some(Instant::now()), Instant::now()); self.dirty(); }
+    /// Déjà une sonnerie : la suivante attend « Arrêter ».
+    fn ring(&mut self, s: String) { if self.a.ring.as_ref().is_some_and(|r| *r != s) { if !self.more.rings.contains(&s) { self.more.rings.push(s); } return; } self.a.ring = Some(s); (self.ring_at, self.ringing) = (Some(Instant::now()), Instant::now()); self.dirty(); }
 
     fn msg(&mut self, m: Msg) {
         let a = &mut self.a;
@@ -418,13 +423,18 @@ impl Core {
             Msg::Index(l) => { a.index = l; a.rebuild(); }
             Msg::Audio(x) => { if !a.audio.name.is_empty() && a.audio.name == x.name && (a.audio.vol != x.vol || a.audio.mute != x.mute) { a.vol_until = a.clock + 2.2; self.next = self.next.min(Instant::now() + Duration::from_millis(5)); }
                 if self.grab.is_none() { a.audio = x; } }
-            Msg::Media(x) => if !matches!(self.grab, Some((Sl::Seek, _))) { if x.as_ref().map(|m| &m.app) != a.media.as_ref().map(|m| &m.app) { a.media_cut = false; } a.media = x; },
+            Msg::Media(x) => if !matches!(self.grab, Some((Sl::Seek, _))) { if x.as_ref().map(|m| &m.app) != a.media.as_ref().map(|m| &m.app) { a.media_cut = false; }
+                // la position avance toute seule : la barre se redessine quand son trait bouge vraiment (`sig`)
+                let same = match (&a.media, &x) { (Some(o), Some(n)) => Media { pos: n.pos, ..o.clone() } == *n, _ => false };
+                a.media = x;
+                if same { for p in self.panels().filter(|p| p.p == Panel::Media) { p.v.dirty = true; } return; } },
             Msg::Art(x) => { a.tint = x.as_ref().and_then(|x| crate::sys::wall::dominant(&x.2)); a.art = img(x); }
-            Msg::Net(x) => a.net = x,
+            // le débit ne se voit que dans un panneau, relu chaque seconde
+            Msg::Net(x) => { let same = Net { down: x.down, up: x.up, ..a.net.clone() } == x; a.net = x; if same { return; } }
             Msg::Cpu(x) => { a.stats.cpu = x; let h = &mut a.stats.cpu_hist; h.push(x); if h.len() > 90 { h.remove(0); } return; }
             Msg::Ram(u, t) => { (a.stats.ram_used, a.stats.ram_total, a.stats.ram) = (u, t, (u / t.max(1.)) as f32); let r = a.stats.ram; let h = &mut a.stats.ram_hist; h.push(r); if h.len() > 90 { h.remove(0); } return; }
             Msg::Disks(x) => { a.stats.disks = x; return; }
-            Msg::Gpu(g) => a.stats.gpu = Some(g),
+            Msg::Gpu(g) => { a.stats.gpu = Some(g); return; }
             Msg::Lights(l) => { for s in &mut a.screens { if let Some(x) = l.iter().find(|x| x.0 == s.mon) { s.light = Some(x.1); } } }
             Msg::Pods(p) => { if p.is_some() { a.pods = p; } }
             Msg::Procs(x) => a.stats.procs = x,
@@ -435,12 +445,12 @@ impl Core {
             Msg::Playlist(p) => { a.cfg.playlists.retain(|x| x.uri != p.uri); a.cfg.playlists.push(p); self.save(); }
             Msg::Wall(c) => a.wall = c,
             Msg::Clips(l) => a.clips = l.map(|l| l.into_iter().map(|(_, r)| match r { Raw::Text(s) => Clip::Text(s), Raw::Image(w, h, p) => Clip::Image(Img::new(w, h, p)) }).collect()),
-            Msg::Tray(l) => a.tray = l.into_iter().filter_map(|(k, t, p)| Some((k, t, img(p)?))).collect(),
+            Msg::Tray(l) => { a.tray = l.into_iter().filter_map(|(k, t, p)| Some((k, t, img(p)?))).collect(); for p in self.panels().filter(|p| p.p == Panel::System) { p.v.dirty = true; } return; }
             Msg::Badge(h, p) => { match img(p).filter(|_| !wins::profile(h)) { Some(i) => { a.badges.insert(h, i); } None => { a.badges.remove(&h); } } }
             Msg::Lueur(l) => { let v = a.lueur.bright; let held = matches!(self.grab, Some((Sl::Glow, _))); if a.lueur == l { return; } a.lueur = l; if held { a.lueur.bright = v; } self.glow_first(); }
             Msg::GlowSeen(b, r) => self.glow_seen(b, r),
             Msg::GlowGot(r) => self.glow_got(r),
-            Msg::Cal(s) => { if s.error.is_empty() && a.cal.user != s.user { a.user.clear(); } a.pass.clear(); a.cal_busy = false; a.cal = s; self.recount(); }
+            Msg::Cal(s) => { if s.error.is_empty() && a.cal.user != s.user { a.user.clear(); } a.pass.clear(); a.cal_busy = false; a.cal = s; self.cal_back(); self.recount(); }
             Msg::Voice(s) => {
                 // quelqu'un parle : seul le panneau le montre, la barre n'est pas redessinée
                 let same = a.voice.status == s.status && a.voice.channel == s.channel && a.voice.mute == s.mute && a.voice.deaf == s.deaf && a.voice.members.len() == s.members.len() && a.voice.there == s.there && a.voice.inbox == s.inbox && a.voice.asking == s.asking && a.voice.notes == s.notes;
@@ -1089,7 +1099,7 @@ impl Core {
         let (x, b) = self.pop.as_ref().map(|p| (p.x, p.bar)).unwrap_or_default();
         match self.a.focus {
             Some(Field::Search) => self.act(Act::Result(self.a.sel), x, b),
-            Some(Field::Todo) => if self.add_alarm(&self.a.todo.text.clone()) { self.a.todo.clear(); } else { let q = every(&self.a.todo.text, self.a.now); if !crate::core::quick::prio(&q.0.text).0.is_empty() { self.add(q); self.a.todo.clear(); } }
+            Some(Field::Todo) => if self.add_alarm(&self.a.todo.text.clone()) { self.a.todo.clear(); } else { let q = every(&self.a.todo.text, self.a.now); if !crate::core::quick::prio(&q.0.text).0.is_empty() { match self.a.todo_edit.take() { Some(id) => self.change(id, q), None => self.add(q) } self.a.todo.clear(); } }
             Some(Field::City) => { let s = self.a.city.text.trim().to_string(); if !s.is_empty() { self.a.cfg.city = Some(config::City { name: s, lat: 0., lon: 0. }); self.a.city.clear(); self.a.weather = None; self.wx_at = Instant::now(); self.save(); } self.a.focus = None; }
             Some(Field::Name) => {
                 let s = self.a.rename.text.trim().to_string();
@@ -1136,15 +1146,17 @@ impl Core {
         }
         self.dirty();
     }
+    /// Tâche modifiée. Effacée entre-temps : elle est recréée.
+    fn change(&mut self, id: u64, (q, every): (crate::core::quick::Quick, String)) {
+        let Some(t) = self.a.todos.iter_mut().find(|t| t.id == id) else { self.add((q, every)); return };
+        let (text, prio) = crate::core::quick::prio(&q.text);
+        (t.due, t.text, t.min, t.prio, t.rung) = (crate::core::quick::kept(t.due, q.due), text, q.min, prio, false);
+        if !every.is_empty() { t.every = every; }
+        self.save();
+    }
     fn add(&mut self, (mut q, every): (crate::core::quick::Quick, String)) {
         let (text, prio) = crate::core::quick::prio(&q.text);
         q.text = text;
-        if let Some(t) = self.a.todo_edit.take().and_then(|id| self.a.todos.iter_mut().find(|t| t.id == id)) {
-            (t.text, t.due, t.min, t.prio, t.rung) = (q.text, q.due, q.min, prio, false);
-            if !every.is_empty() { t.every = every; }
-            self.save();
-            return;
-        }
         let id = self.a.todos.iter().map(|t| t.id).max().unwrap_or(0) + 1;
         self.a.todos.push(Todo { id, text: q.text, due: q.due, min: q.min, done: false, rung: false, on: None, prio, every });
         self.save();
@@ -1450,7 +1462,8 @@ impl Core {
         self.solo_end();
         self.end_dawn();
         for b in &self.bars { if b.reserved > 0 { shell::release(b.v.h.0 as isize); } }
-        if let Some(s) = self.taskbar.take() { shell::show_taskbar(s); }
+        if let Some(s) = self.taskbar.take() { shell::show_taskbar(s); self.a.cfg.taskbar = None; config::later(&config::dir().join("reglages.json"), &self.a.cfg); }
+        config::flush();
         self.bars.clear();
         unsafe { let _ = DestroyWindow(self.hub); }
         crate::sys::log("AyBar fermé");

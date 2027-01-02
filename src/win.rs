@@ -21,6 +21,9 @@ pub enum Ev {
     Wins, Front, Flash(isize), Work, Screens, Theme, Wake, Drop(isize, f32, Vec<String>), TaskbarBack, TaskbarShown, Veil(isize), /// Raccourci pris dans tout Windows.
     Hot(i32), End,
 }
+// le cœur, seulement pendant la lecture des messages : rien d'autre ne s'en sert alors. Windows s'arrête, et tout est rangé.
+thread_local!(static IDLE: std::cell::Cell<*mut Core> = const { std::cell::Cell::new(std::ptr::null_mut()) });
+thread_local!(static ENDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 thread_local! {
     static Q: RefCell<Vec<Ev>> = const { RefCell::new(vec![]) };
     static SHELL: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((0, 0)) };
@@ -63,7 +66,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         WM_SETTINGCHANGE => push(Ev::Theme),
         WM_POWERBROADCAST if w.0 == 7 || w.0 == 18 => push(Ev::Wake),
         WM_QUERYENDSESSION => return LRESULT(1),
-        WM_ENDSESSION | WM_CLOSE => { push(Ev::End); return LRESULT(0); }
+        // arrêt annulé : AyBar reste. Vrai arrêt : Windows peut nous tuer dès la réponse, tout est donc rangé avant
+        WM_ENDSESSION => { if w.0 != 0 { let c = IDLE.replace(std::ptr::null_mut()); if c.is_null() { push(Ev::End); } else { (*c).end(); ENDED.set(true); } } return LRESULT(0); }
+        WM_CLOSE => { push(Ev::End); return LRESULT(0); }
         WM_ERASEBKGND => return LRESULT(1),
         _ if m == hook && m != 0 => { if w.0 & 0x7fff == 6 { push(Ev::Flash(l.0)); } }
         _ if m == bar && m != 0 => if w.0 != crate::sys::tray::OURS { push(Ev::TaskbarBack); },
@@ -205,7 +210,9 @@ impl Core {
         };
         if preview != self.a.preview { self.a.preview = preview; for b in &mut self.bars { b.v.dirty = true; } }
         for b in &mut self.bars {
-            if b.hidden || !(b.v.dirty || b.v.busy) { continue; }
+            // écran mis au noir par AyBar : personne ne la voit ; elle se redessine quand il se rallume
+            let dark = self.a.screens.iter().any(|s| s.mon == b.mon && s.veil == 2);
+            if b.hidden || dark || !(b.v.dirty || b.v.busy) { continue; }
             let s = b.v.scale;
             let (w, h) = ((b.screen.right - b.screen.left) as f32 / s, bar::window_h(&self.a.cfg.size));
             if b.v.c.as_ref().is_none_or(|c| c.scale != s || c.ph != (h * s).ceil() as i32 || c.pw != (w * s).ceil() as i32) { b.v.c = Canvas::new(&self.g, w, h, s).ok(); }
@@ -265,7 +272,8 @@ impl Core {
             let y = if self.a.cfg.top { zone.top + bar_h - m - slide } else { zone.bottom - bar_h - ph + m + slide };
             // épinglé : là où on l'a mis, sans jamais sortir de l'écran
             let (x, y) = if p.stuck { inside(p.at, (pw, ph), m) } else { (x, y) };
-            p.at = (x, y);
+            // écran débranché : montré ailleurs, sa vraie place est gardée pour son retour
+            if !p.stuck { p.at = (x, y); }
             present(v.h, c, x, y, ph, open * 1.4);
             busy |= bz || p.closing;
             // plus haut que l'écran (petit portable) : tout le panneau rétrécit
@@ -377,7 +385,10 @@ pub fn run(try_only: bool) -> Result<()> {
             let _ = SetWaitableTimer(timer, &due, 0, None, None, false);
             MsgWaitForMultipleObjectsEx(Some(&[timer, door]), INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
             if WaitForSingleObject(door, 0) == WAIT_OBJECT_0 { core.end(); return Ok(()); }
+            IDLE.set(&mut core);
             while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() { let _ = TranslateMessage(&m); DispatchMessageW(&m); }
+            IDLE.set(std::ptr::null_mut());
+            if ENDED.get() { return Ok(()); }
             for e in Q.with_borrow_mut(std::mem::take) { if !core.event(e) { core.end(); return Ok(()); } }
             core.tick();
         }

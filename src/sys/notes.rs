@@ -17,8 +17,7 @@ pub struct Open { pub path: PathBuf, pub text: String, pub crlf: bool, pub at: O
 pub type Art = (u32, u32, Vec<u8>);
 pub enum Ask { /// Dossiers des notes et des dessins.
     List(PathBuf, PathBuf), /// Nouvelle note avec ce texte, nommée d'après sa première ligne.
-    Keep(PathBuf, String), Read(PathBuf), Save(Open), New(PathBuf), Draw(PathBuf, String), Rename(PathBuf, String), Delete(PathBuf), Pick(PathBuf, bool), /// Note, son texte, dossier du compte Claude.
-    Clear(PathBuf, String, PathBuf) }
+    Keep(PathBuf, String), Read(PathBuf), Save(Open), New(PathBuf), Draw(PathBuf, String), Rename(PathBuf, String), Delete(PathBuf), Pick(PathBuf, bool) }
 pub enum Out { List(Vec<Note>), Open(Open), /// Écrite : ancien chemin et note à jour (le chemin change si le fichier a été modifié ailleurs).
     Saved(PathBuf, Open), Dir(PathBuf, bool), Error(String), /// Texte gardé, et nom de sa note.
     Kept(String, String), /// Note relue par Claude.
@@ -92,7 +91,7 @@ fn pick(from: &Path, art: bool) -> Option<PathBuf> {
     }
 }
 /// Corrige et met en forme une note. Elle ne part chez Anthropic qu'au clic, avec le compte de Claude Code.
-fn clarify(t: &str, account: &Path) -> std::result::Result<String, String> {
+pub fn clarify(t: &str, account: &Path) -> std::result::Result<String, String> {
     use std::io::Write;
     const ASK: &str = "Tu reçois une note personnelle écrite rapidement. Réécris-la au propre : corrige l'orthographe et la ponctuation, rends les phrases plus claires sans changer le sens ni la langue, garde une mise en page Markdown simple (titres ## seulement si la note a plusieurs parties, listes à puces). N'invente rien, n'enlève rien, ne réponds pas aux questions de la note. Réponds uniquement avec la note.\n\n<note>\n";
     let mut p = super::claude::command(account, "haiku")?.args(["--output-format", "json"]).spawn().map_err(|e| format!("Claude Code ne démarre pas ({e})."))?;
@@ -128,7 +127,6 @@ pub fn run(rx: std::sync::mpsc::Receiver<Ask>, out: impl Fn(Out)) {
                 match std::fs::rename(&p, &to) { Ok(_) => { if let Ok(o) = read(&to) { out(Out::Saved(p, o)); } } Err(e) => out(Out::Error(format!("Impossible de renommer ({e})."))) }
             }
             Ask::Delete(p) => { if !recycle(&p) { out(Out::Error("Impossible de mettre ce fichier à la corbeille.".into())); } }
-            Ask::Clear(p, t, who) => { let r = clarify(&t, &who); out(Out::Clear(p, t, r)) },
             Ask::Pick(d, art) => { if let Some(d) = pick(&d, art) { out(Out::Dir(d, art)); } }
         }
     }

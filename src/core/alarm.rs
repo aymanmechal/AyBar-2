@@ -33,6 +33,12 @@ impl Alarm {
     }
     /// C'est l'heure. Cinq minutes de marge : le PC sort peut-être de veille.
     pub fn due(&self, n: Now) -> bool { self.on && self.day(n.day) && self.rung != Some(n.day) && (self.min..self.min + 5).contains(&n.min) }
+    /// Son heure est passée aujourd'hui : rallumé, il attend son prochain jour au lieu de sonner aussitôt.
+    pub fn passed(&self, n: Now) -> bool { self.on && self.min <= n.min }
+    /// Jour où il aurait dû sonner pendant que le PC dormait.
+    pub fn missed(&self, from: Now, to: Now) -> Option<Day> {
+        (0..=(to.day.num() - from.day.num()).clamp(-1, 7)).map(|i| from.day.add(i)).find(|d| self.on && self.day(*d) && self.rung != Some(*d) && slept(*d, self.min, from, to))
+    }
     pub fn ring(&mut self, d: Day) { self.rung = Some(d); if self.repeat == Repeat::Once { self.on = false; } }
     /// Couleur et luminosité (0 à 1) de l'aube en ce moment.
     pub fn light(&self, n: Now) -> Option<(u32, f32)> {
@@ -49,6 +55,12 @@ impl Alarm {
         let r = match self.repeat { Repeat::Once => "Une fois", Repeat::Daily => "Chaque jour", Repeat::Week => "En semaine" };
         if self.dawn > 0 { format!("{r} · aube de {} min", self.dawn) } else { r.into() }
     }
+}
+/// Cette heure est tombée dans un trou de plus de cinq minutes. Les cinq dernières sonnent encore à temps.
+pub fn slept(d: Day, min: u32, from: Now, to: Now) -> bool {
+    let at = |d: Day, m: u32| d.num() * 1440 + m as i64;
+    let (t, a, b) = (at(d, min), at(from.day, from.min), at(to.day, to.min));
+    t > a && t + 5 <= b
 }
 pub enum Typed { Timer(u32), Alarm(Alarm) }
 /// Tapé dans le panneau du minuteur : « 12 », « 12 min », « 1h30 » : minuteur ; « réveil 7h » : réveil.
@@ -82,6 +94,17 @@ pub fn from_v1(v: &serde_json::Value) -> Vec<Alarm> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn manques() {
+        let n = |d, h: u32, m: u32| Now { day: Day { y: 2026, m: 12, d }, min: h * 60 + m, sec: 0 };
+        let mut a = parse_alarm("réveil 19:00", n(28, 14, 0)).unwrap();
+        assert_eq!((a.missed(n(28, 18, 50), n(28, 19, 10)), a.missed(n(28, 18, 50), n(28, 19, 3)), a.missed(n(28, 19, 1), n(28, 19, 2))), (Some(n(28, 0, 0).day), None, None), "à 19 h 03, il sonne encore");
+        assert_eq!(a.missed(n(28, 23, 0), n(30, 8, 0)), Some(n(29, 0, 0).day), "deux nuits");
+        a.ring(n(28, 0, 0).day);
+        assert!(!a.on && a.missed(n(28, 18, 50), n(28, 19, 10)).is_none());
+        a.on = true;
+        assert!(a.passed(n(28, 19, 2)) && !a.passed(n(28, 18, 0)));
+    }
     #[test]
     fn reveils() {
         let n = |d, h: u32, m: u32| Now { day: Day { y: 2026, m: 12, d }, min: h * 60 + m, sec: 0 };

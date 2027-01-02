@@ -80,7 +80,7 @@ impl Core {
         unsafe { let _ = SetFocus(Some(wins::hw(h))); }
         self.rewatch();
     }
-    pub(super) fn carry_from(&mut self) { if let Some(p) = &self.pop { self.carry = Some((mouse(), p.at)); } }
+    pub(super) fn carry_from(&mut self) { if let Some(p) = &self.pop { let mut w = RECT::default(); unsafe { let _ = GetWindowRect(p.v.h, &mut w); } self.carry = Some((mouse(), (w.left, w.top))); } }
     pub(super) fn carry_on(&mut self) {
         let (Some(((mx, my), (x, y))), Some(p)) = (self.carry, &mut self.pop) else { return };
         let m = mouse();

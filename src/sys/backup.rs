@@ -25,7 +25,7 @@ fn ask(save: bool, name: PCWSTR) -> Option<String> {
         s
     }
 }
-fn pack() -> Value { json!({ "aybar2": env!("CARGO_PKG_VERSION"), "fichiers": FILES.iter().filter_map(|f| Some((f.to_string(), config::read::<Value>(&config::dir().join(f))?))).collect::<serde_json::Map<_, _>>() }) }
+fn pack() -> Value { config::flush(); json!({ "aybar2": env!("CARGO_PKG_VERSION"), "fichiers": FILES.iter().filter_map(|f| Some((f.to_string(), config::read::<Value>(&config::dir().join(f))?))).collect::<serde_json::Map<_, _>>() }) }
 /// Vérifie tout avant de toucher au moindre fichier.
 fn unpack(v: &Value) -> Option<(Config, Vec<(&'static str, &Value)>)> {
     let f = v["aybar2"].as_str().and(v["fichiers"].as_object())?;
@@ -36,7 +36,7 @@ fn unpack(v: &Value) -> Option<(Config, Vec<(&'static str, &Value)>)> {
 pub fn run(d: Do) -> Option<Event> {
     match d {
         Do::Save => write(w!("AyBar 2.json"), &pack()),
-        Do::Share(side) => write(w!("Ma barre AyBar.json"), &serde_json::to_value(share::of(&config::read(&config::dir().join(FILES[0]))?, side)).ok()?),
+        Do::Share(side) => { config::flush(); write(w!("Ma barre AyBar.json"), &serde_json::to_value(share::of(&config::read(&config::dir().join(FILES[0]))?, side)).ok()?) }
         Do::Load => load(),
     }
 }

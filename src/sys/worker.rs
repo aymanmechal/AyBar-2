@@ -184,6 +184,8 @@ pub fn hush(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Hushed
 pub fn unhush(p: String) { thread(move || super::quiet::back(&p)); }
 /// Test de débit.
 pub fn speed(w: &Work) { let o = w.out.clone(); thread(move || super::speed::run(|e| o.send(Msg::Speed(e)))); }
+/// « Mettre au clair » : Claude met parfois trente secondes, les notes continuent de s'enregistrer.
+pub fn clarify(w: &Work, p: std::path::PathBuf, t: String, who: std::path::PathBuf) { let o = w.out.clone(); thread(move || { let r = notes::clarify(&t, &who); o.send(Msg::Notes(notes::Out::Clear(p, t, r))); }); }
 pub fn display(w: &Work, a: super::display::Do) { let o = w.out.clone(); thread(move || { let (l, ok) = super::display::run(a); o.send(Msg::Displays(l, ok)); }); }
 pub fn play(p: Playlist) { thread(move || super::spotify::play(&p)); }
 pub fn pin_playlist(w: &Work, uri: String) { let o = w.out.clone(); thread(move || o.send(Msg::Playlist(super::spotify::named(uri)))); }

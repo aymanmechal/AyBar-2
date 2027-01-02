@@ -332,7 +332,7 @@ pub fn run(rx: Receiver<Ask>, out: impl Fn(Out)) {
     let mut first = true;
     loop {
         let was = l.s.clone();
-        let wait = if std::mem::take(&mut first) { 1500 } else if !l.chan.is_empty() { 120 } else if l.rpc.is_some() { 500 } else if l.s.status == Status::Closed { 10_000 } else { 3_600_000 };
+        let wait = if std::mem::take(&mut first) { 1500 } else if !l.chan.is_empty() { 120 } else if l.rpc.is_some() { 500 } else if l.s.status == Status::Closed { 10_000 } else if l.s.status == Status::Error && l.c.is_some() { 120_000 } else { 3_600_000 };
         let r = match rx.recv_timeout(Duration::from_millis(wait)) {
             Ok(a) => {
                 let mut q = vec![a];
@@ -346,10 +346,12 @@ pub fn run(rx: Receiver<Ask>, out: impl Fn(Out)) {
             Err(RecvTimeoutError::Disconnected) => return,
             Err(_) if l.rpc.is_some() => l.events().and_then(|_| l.there()),
             Err(_) if l.s.status == Status::Closed => l.connect(false, &show),
+            // compte déconnecté puis reconnecté, ou PC allumé avant le Wi-Fi : nouvel essai, sans rien demander
+            Err(_) if l.s.status == Status::Error && l.c.is_some() => l.connect(false, &|_| {}),
             Err(_) => Ok(()),
         };
         if let Err(f) = r { let mut w = if l.c.is_none() { (Status::Off, String::new()) } else { why(f) }; if w.1 == NO_ACCESS && l.c.as_ref().is_some_and(|c| c.secret.is_empty()) { w.1 = NOT_INVITED.into(); }
-            if !w.1.is_empty() { super::log(&format!("Discord : {}", w.1)); } l.drop(w); }
+            if !w.1.is_empty() && w.1 != was.error { super::log(&format!("Discord : {}", w.1)); } l.drop(w); }
         if l.s != was { show(&l.s); }
         if let Some(f) = l.faces.pop() {
             let px = http::get("cdn.discordapp.com", &format!("/avatars/{f}.png?size=64"), "").filter(|r| r.0 == 200).and_then(|r| wall::decode(&r.1, 64));

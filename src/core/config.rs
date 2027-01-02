@@ -144,6 +144,8 @@ pub struct Config {
     pub ai_alert: u32,
     /// Heure où la journée se termine, pour le temps d'écran.
     pub day_end: u32,
+    /// État de la barre de Windows avant qu'AyBar la cache. Gardé jusqu'à ce qu'elle soit rendue : après une coupure, le sien n'est plus le bon.
+    pub taskbar: Option<u32>,
     /// Plan d'alimentation à rendre après « Performances élevées ».
     pub plan: Option<String>,
     /// Pendant un jeu : performances élevées sur secteur, apps de fond connues en mode économe.
@@ -253,7 +255,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             mode: "auto".into(), accent: "corail".into(), size: "m".into(), fx: "tous".into(), top: false, stretch: true, autohide: false, all_screens: true,
-            tidy_auto: false, tidy_at: 0, playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], profiles: vec![], profile: String::new(), hushed: None, got: true, rain: false, counts: Default::default(), tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, morning: true, morning_at: String::new(), stream: false, twitch: vec![], twitch_top: None, series: vec![], room: None, room_bell: true, evening: Default::default(), games: vec![], before: None, stop_at: 0, obs_alert: true, stuck: vec![], live: None, used: Default::default(), pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], transit: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, from_v1: false, fresh: false,
+            tidy_auto: false, tidy_at: 0, playlists: vec![], game: true, places: vec![], glow_asked: false, glow_simple: false, events: Default::default(), reminded: vec![], chime: 0.5, clips: None, bar_decks: None, large: None, chat_model: "sonnet".into(), dims: Default::default(), discord: Default::default(), solo: vec![], minutes: 15, focus: [25, 5, 15], focus_done: Default::default(), run: None, ring_leds: true, everything: true, everything_asked: false, cut: vec![], shelf: vec![], profiles: vec![], profile: String::new(), hushed: None, got: true, rain: false, counts: Default::default(), tidy_off: vec!["dossiers".into()], clean_off: vec![], recap: true, morning: true, morning_at: String::new(), stream: false, twitch: vec![], twitch_top: None, series: vec![], room: None, room_bell: true, evening: Default::default(), games: vec![], before: None, stop_at: 0, obs_alert: true, stuck: vec![], live: None, used: Default::default(), pods_pause: false, claude: vec![], ai_solo: false, ai_chain: false, no_spoil: false, ai_alert: 80, replace: false, login: false, winkey: true, small: None, relay: None, gauges: None, bars: Default::default(), names: Default::default(), seconds: false, tiles: TILES.iter().map(|t| t.0.to_string()).filter(|t| !OPTIONAL.contains(&t.as_str())).collect(), second: vec![], bar_pins: false, pins: vec![], city: None, teams: vec![], transit: vec![], deck: vec![], feeds: vec![], notes: None, drawings: None, cinema: false, film: "noir".into(), dim: 0.7, day_end: 0, plan: None, taskbar: None, from_v1: false, fresh: false,
         }
     }
 }
@@ -424,11 +426,39 @@ pub fn recover<T: serde::de::DeserializeOwned>(p: &Path) -> Option<T> {
     crate::sys::log(&format!("{} illisible : {}", p.display(), if v.is_some() { "repris de la dernière copie" } else { "mis de côté" }));
     v
 }
-/// Écriture en deux temps : une coupure ne laisse jamais un fichier à moitié écrit.
-pub fn write<T: Serialize>(p: &Path, v: &T) {
-    if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); }
+/// Écriture en deux temps, et vraiment sur le disque avant de remplacer l'ancien : une coupure ne laisse jamais un fichier vide ou à moitié écrit.
+fn put(p: &Path, b: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(d) = p.parent() { std::fs::create_dir_all(d)?; }
     let tmp = p.with_extension("tmp");
-    if serde_json::to_vec_pretty(v).is_ok_and(|b| std::fs::write(&tmp, b).is_ok()) { let _ = std::fs::rename(&tmp, p); }
+    let mut f = std::fs::File::create(&tmp)?;
+    f.write_all(b)?;
+    f.sync_all()?;
+    drop(f);
+    std::fs::rename(&tmp, p)
+}
+/// Un antivirus tient parfois le fichier un instant : quelques essais.
+fn insist(p: &Path, b: &[u8]) {
+    let mut r = put(p, b);
+    for ms in [50, 200, 800, 2000] { if r.is_ok() { return; } std::thread::sleep(std::time::Duration::from_millis(ms)); r = put(p, b); }
+    if let Err(e) = r { crate::sys::log(&format!("{} pas enregistré : {e}", p.display())); }
+}
+pub fn write<T: Serialize>(p: &Path, v: &T) { if let Ok(b) = serde_json::to_vec_pretty(v) { insist(p, &b); } }
+enum Pen { File(PathBuf, Vec<u8>), Done(std::sync::mpsc::Sender<()>) }
+static PEN: std::sync::OnceLock<std::sync::mpsc::Sender<Pen>> = std::sync::OnceLock::new();
+/// Depuis l'interface : le disque travaille sur un autre fil, dans l'ordre. `flush` attend la fin.
+pub fn later<T: Serialize>(p: &Path, v: &T) {
+    let Ok(b) = serde_json::to_vec_pretty(v) else { return };
+    let pen = PEN.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || for x in rx { match x { Pen::File(p, b) => insist(&p, &b), Pen::Done(t) => { let _ = t.send(()); } } });
+        tx
+    });
+    let _ = pen.send(Pen::File(p.into(), b));
+}
+pub fn flush() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    if PEN.get().is_some_and(|p| p.send(Pen::Done(tx)).is_ok()) { let _ = rx.recv_timeout(std::time::Duration::from_secs(4)); }
 }
 pub fn load() -> Config {
     let p = dir().join("reglages.json");

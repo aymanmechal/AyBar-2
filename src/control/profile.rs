@@ -14,7 +14,7 @@ impl Core {
     pub(super) fn profile_end(&mut self) {
         let Some(p) = self.a.cfg.hushed.take() else { return };
         crate::sys::quiet::back(&p);
-        config::write(&config::dir().join("reglages.json"), &self.a.cfg);
+        config::later(&config::dir().join("reglages.json"), &self.a.cfg);
     }
     /// Ctrl+Alt+Maj+P : le profil suivant. Pris seulement quand il y en a.
     fn profile_key(&self) { if !self.a.cfg.profiles.is_empty() { unsafe { let _ = RegisterHotKey(Some(self.hub), 5, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, b'P' as u32); } } }

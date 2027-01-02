@@ -284,7 +284,7 @@ impl Core {
         if let Some(p) = &l.profile { crate::sys::quiet::back(p); }
         self.a.cfg.stuck.retain(|s| !l.panels.contains(&s.0));
         if !l.bar.is_empty() { self.a.cfg.wear(&l.bar); }
-        config::write(&config::dir().join("reglages.json"), &self.a.cfg);
+        config::later(&config::dir().join("reglages.json"), &self.a.cfg);
     }
 }
 fn name(b: &Button) -> String { if b.label.is_empty() { "Espace".into() } else { b.label.clone() } }
