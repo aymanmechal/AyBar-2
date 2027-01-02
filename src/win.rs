@@ -27,14 +27,14 @@ thread_local!(static IDLE: std::cell::Cell<*mut Core> = const { std::cell::Cell:
 thread_local!(static ENDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 thread_local! {
     static Q: RefCell<Vec<Ev>> = const { RefCell::new(vec![]) };
-    static SHELL: std::cell::Cell<(u32, u32, u32)> = const { std::cell::Cell::new((0, 0, 0)) };
+    static SHELL: std::cell::Cell<(u32, u32, u32, isize)> = const { std::cell::Cell::new((0, 0, 0, 0)) };
 }
 pub fn push(e: Ev) { Q.with_borrow_mut(|q| q.push(e)); }
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let id = h.0 as isize;
     let xy = || ((l.0 & 0xffff) as i16 as f32, (l.0 >> 16 & 0xffff) as i16 as f32);
-    let (hook, bar, again) = SHELL.get();
+    let (hook, bar, again, hub) = SHELL.get();
     match m {
         WM_MOUSEMOVE => {
             let mut t = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0 };
@@ -72,7 +72,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         WM_CLOSE => { push(Ev::End); return LRESULT(0); }
         WM_ERASEBKGND => return LRESULT(1),
         _ if m == hook && m != 0 => { if w.0 & 0x7fff == 6 { push(Ev::Flash(l.0)); } }
-        _ if m == again && m != 0 => push(Ev::Again),
+        // envoyé à toutes les fenêtres : une seule répond
+        _ if m == again && m != 0 => if id == hub { push(Ev::Again); },
         _ if m == bar && m != 0 => if w.0 != crate::sys::tray::OURS { push(Ev::TaskbarBack); },
         _ => return DefWindowProcW(h, m, w, l),
     }
@@ -370,7 +371,7 @@ pub fn run(try_only: bool) -> Result<()> {
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(veil_proc), hInstance: i.into(), lpszClassName: w!("AyBar2Voile"), hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0), ..Default::default() });
         let hub = create(w!("AyBar2"), WS_EX_TOOLWINDOW).ok_or(Error::empty())?; // jamais montrée : reçoit les messages de Windows
         let _ = RegisterShellHookWindow(hub);
-        SHELL.set((RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated")), RegisterWindowMessageW(AGAIN)));
+        SHELL.set((RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated")), RegisterWindowMessageW(AGAIN), hub.0 as isize));
         for (a, b) in [(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND), (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND), (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND), (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE), (EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE), (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED)] {
             SetWinEventHook(a, b, None, Some(seen), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         }

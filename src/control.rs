@@ -51,7 +51,9 @@ pub struct Core {
     settled: bool,
 }
 /// Réglages et panneaux qu'on trouve depuis Démarrer : nom, autres mots, où ça mène.
-const PLACES: [(&str, &str, Act); 27] = [
+const PLACES: [(&str, &str, Act); 36] = [
+    ("Transports", "bus métro tram train horaires arrêt", Act::Open(Panel::Transit)), ("Raccourcis", "boutons deck actions", Act::Open(Panel::Deck)), ("Lueur", "ruban led lumière ambiance", Act::Open(Panel::Lueur)), ("Foot", "match score ligue équipe", Act::Open(Panel::Foot)),
+    ("Limites d'IA", "claude codex quota", Act::Open(Panel::Ai)), ("Minuteur et réveil", "chrono alarme compte à rebours", Act::Open(Panel::Timer)), ("Tâches", "todo rappel à faire", Act::Open(Panel::Todos)), ("Pense-bête", "notes idée écrire", Act::Open(Panel::Notes)), ("Ressources du PC", "processeur mémoire disque cpu ram gpu", Act::Open(Panel::Monitor)),
     ("Dupliquer ou étendre les écrans", "projeter télé second écran affichage win p principal", Act::Open(Panel::Show)),
     ("Couleur et thème d'AyBar", "sombre clair accent taille effets résumé matin", Act::Tab(0)), ("Cacher mes infos perso en direct", "obs stream live twitch privé", Act::Tab(0)), ("Tuiles de la barre", "widgets écran", Act::Tab(1)), ("Comportement de la barre", "démarrage mise à jour sauvegarde ville", Act::Tab(2)),
     ("Pastilles de Discord", "notifications messages", Act::Open(Panel::DiscordSet)), ("Où s'ouvrent les apps", "fenêtres place écran", Act::Open(Panel::Places)), ("Alléger ce PC", "démarrage lent jeu", Act::Open(Panel::Lighten)),

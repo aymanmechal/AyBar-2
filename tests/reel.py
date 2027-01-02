@@ -882,6 +882,7 @@ check('installé : la prise en main s\'ouvre', until(lambda: zone('Tour(false)',
 check('mise à jour téléchargée et vérifiée', until(lambda: hashlib.sha256(INST.read_bytes()).hexdigest() == sha, 25)); time.sleep(1.5); options(); time.sleep(0.4); shot('66-mise-a-jour'); done.append(1); go('Relaunch')
 two = until(lambda: (q := running()) and q != one and q, 12); check('redémarré sur la nouvelle version', two, (one, two)); time.sleep(3)
 check('ancien fichier effacé', until(lambda: not (HOME / 'ancien.exe').exists(), 110))
+subprocess.run([str(EXE)], env={**ENV, 'APPDATA': str(DATA), 'AYBAR_DIR': str(DATA / 'AyBar 2')}, timeout=20); check('fichier rouvert : AyBar se montre', until(lambda: zone('Tab(1)', 'panneau'), 8)); shot('67-rouvert')
 # version à l'essai qui plante : elle repart, puis l'ancienne revient et la ratée n'est plus reprise
 (HOME / 'essai.txt').write_text('9.0.0 2'); (HOME / 'ancien.exe').write_bytes(EXE.read_bytes()); was = running(); psutil.Process(was).kill()
 check('version ratée : l\'ancienne revient seule', until(lambda: hashlib.sha256(INST.read_bytes()).hexdigest() != sha and (q := running()) and q != was, 25), (was, running(), sorted(x.name for x in HOME.iterdir()))); check('version ratée : refusée', (HOME / 'refusee.txt').exists() and (HOME / 'refusee.txt').read_text() == '9.0.0'); time.sleep(3)
