@@ -878,6 +878,7 @@ q = subprocess.run([str(EXE), '--installer'], env=E1, capture_output=True, text=
 ZONES.unlink(missing_ok=True); p = subprocess.Popen([str(EXE)], env={**ENV, 'APPDATA': str(DATA), 'AYBAR_DIR': str(DATA / 'AyBar 2'), 'AYBAR_MAJ': f'http://127.0.0.1:{maj.server_port}/'})
 until(lambda: ZONES.exists() and zone('Open(Start)', 'barre'), 15); time.sleep(1.5); options(); shot('65-installer'); go('Install')
 one = until(running, 10); check('installé et relancé', one and p.poll() is not None and LNK.exists() and key_there(), (one, LNK.exists(), key_there()))
+check('installé : la prise en main s\'ouvre', until(lambda: zone('Tour(false)', 'panneau'), 12)); shot('65b-installe')
 check('mise à jour téléchargée et vérifiée', until(lambda: hashlib.sha256(INST.read_bytes()).hexdigest() == sha, 25)); time.sleep(1.5); options(); time.sleep(0.4); shot('66-mise-a-jour'); done.append(1); go('Relaunch')
 two = until(lambda: (q := running()) and q != one and q, 12); check('redémarré sur la nouvelle version', two, (one, two)); time.sleep(3)
 check('ancien fichier effacé', until(lambda: not (HOME / 'ancien.exe').exists(), 110))
