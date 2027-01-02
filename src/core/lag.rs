@@ -35,7 +35,7 @@ fn one(s: &Sample) -> Vec<Cause> {
     if s.vram.is_some_and(|v| v > 0.95) { add(Kind::Video, "La mémoire de la carte graphique est pleine".into(), "Baisse la qualité des textures du jeu".into(), None); }
     // normal pendant un jeu, sauf si rien d'autre ne l'explique
     if game && s.gpu.is_some_and(|v| v > 0.97) { add(Kind::Card, "La carte graphique est à fond".into(), "Baisse un peu les graphismes si les images sautent".into(), None); }
-    if let Some((n, best)) = s.screen { add(Kind::Screen, format!("Ton écran est réglé sur {n} Hz"), format!("Il sait faire {best} : tout sera plus fluide"), None); }
+    if let Some((n, best)) = s.screen { add(Kind::Screen, format!("Ton écran est réglé sur {n} Hz"), format!("Il peut monter à {best} Hz"), None); }
     // la box répond mal : c'est chez toi ; elle répond bien, c'est derrière
     if s.near.is_some_and(|v| v > 25.) { add(Kind::Wifi, "La liaison avec ta box est mauvaise".into(), if s.wifi { "Rapproche-toi, ou branche un câble" } else { "Vérifie le câble" }.into(), None); }
     else if s.lost >= 0.15 || s.jitter > 40. || s.ping.is_some_and(|v| v > 120.) {
