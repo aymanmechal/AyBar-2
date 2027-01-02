@@ -14,6 +14,7 @@ pub fn run() -> String {
     let w = windows::list();
     p("fenêtres", format!("{}", w.len()));
     for x in &w { p("", format!("{} · {} caractères de titre", x.key, x.title.chars().count())); }
+    { let t = std::time::Instant::now(); let d = crate::sys::display::read(); p("affichage", format!("{:?} en {:?}", d.now(), t.elapsed())); for x in &d.list { p("", format!("{x:?}")); } }
     for x in w.iter().filter(|x| badge::ours(&x.exe)) { let t = std::time::Instant::now(); let l = badge::senders(x.hwnd); p("discord", format!("{} non lus {:?} en {:?}", l.len(), l.iter().map(|s| (s.who.chars().count(), s.n, s.server)).collect::<Vec<_>>(), t.elapsed())); p("photos", format!("{:?} · fenêtre {:?}", badge::faces(x.hwnd).iter().map(|f| f.1.0).collect::<Vec<_>>(), badge::sight(x.hwnd))); }
     {
         let (tx, rx) = std::sync::mpsc::channel();

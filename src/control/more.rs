@@ -516,7 +516,7 @@ impl Core {
             Act::Undo(back) => if self.a.paint.as_mut().is_some_and(|p| p.undo(back)) { self.painted(); },
             Act::Wipe => if self.a.paint.as_mut().is_some_and(Paint::wipe) { self.painted(); },
             Act::NoteDir(art) => { let d = if art { self.a.cfg.draw_dir() } else { self.a.cfg.notes_dir() }; self.close(); self.note(notes::Ask::Pick(d, art)); }
-            Act::Lighten(..) | Act::LightenAll | Act::LightenBack | Act::Clear(_) | Act::Moves(_) | Act::Device(_) | Act::Veil(..) | Act::VeilAll | Act::Lang | Act::Boost => self.desk(act),
+            Act::Lighten(..) | Act::LightenAll | Act::LightenBack | Act::Clear(_) | Act::Moves(_) | Act::Device(_) | Act::Display(..) | Act::Veil(..) | Act::VeilAll | Act::Lang | Act::Boost => self.desk(act),
             Act::Dc(..) | Act::DcSeen | Act::Solo => self.discord_act(act),
             Act::DiscordLogin => {
                 let (i, s) = (self.a.client.text.trim().to_string(), self.a.client_secret.text.trim().to_string());

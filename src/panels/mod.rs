@@ -6,6 +6,7 @@ mod lighten;
 pub mod more;
 mod places;
 mod settings;
+mod show;
 mod start;
 mod system;
 mod sort;
@@ -35,7 +36,7 @@ use crate::ui::{icons as ic, *};
 pub const P: f32 = S4;
 
 pub fn width(p: &Panel, a: &App) -> f32 {
-    match p { Panel::Voice => play::voice_w(a), Panel::Start => 580., Panel::Settings => 560., Panel::DiscordSet => 400., Panel::Places => 460., Panel::Welcome | Panel::News | Panel::Chat => 460., Panel::Notes => if a.note.as_ref().is_some_and(|n| n.art.is_some()) { 560. } else { 400. }, Panel::Postit => 320., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
+    match p { Panel::Voice => play::voice_w(a), Panel::Show => show::width(a), Panel::Start => 580., Panel::Settings => 560., Panel::DiscordSet => 400., Panel::Places => 460., Panel::Welcome | Panel::News | Panel::Chat => 460., Panel::Notes => if a.note.as_ref().is_some_and(|n| n.art.is_some()) { 560. } else { 400. }, Panel::Postit => 320., Panel::Menu(_) => 256., Panel::Folder(_) => 348., Panel::Agenda | Panel::Calendars => 348., _ => 372. }
 }
 /// `h` : hauteur connue (celle de l'image d'avant). Renvoie la vraie.
 pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
@@ -59,6 +60,7 @@ pub fn draw(ui: &mut Ui, a: &App, p: &Panel, h: f32) -> f32 {
         Panel::Chat => ai::chat(ui, a, c),
         Panel::Bluetooth => system::bluetooth(ui, a, c),
         Panel::Screens => system::screens(ui, a, c),
+        Panel::Show => show::show(ui, a, c),
         Panel::Time => system::time(ui, a, c),
         Panel::Notes => daily::notes(ui, a, c),
         Panel::Discord => discord::discord(ui, a, c),

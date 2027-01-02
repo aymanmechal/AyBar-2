@@ -4,6 +4,7 @@ pub mod badge;
 pub mod calc;
 pub mod config;
 pub mod deck;
+pub mod display;
 pub mod foot;
 pub mod transit;
 pub mod ical;

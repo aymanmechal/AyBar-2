@@ -1,15 +1,16 @@
 //! Le PC autour de la barre : écrans et mode cinéma, clavier, performances, temps d'écran.
 use super::*;
 use crate::core::usage::Usage;
-use crate::sys::devices::{self, Light};
+use crate::sys::{devices::{self, Light}, display::Do};
 
 /// Film ou jeu en plein écran : fenêtre, son écran, et depuis quand.
 struct Film { h: isize, mon: isize, at: Instant }
 pub struct Desk { veils: Vec<Veil>, /// Choix fait à la main, par écran.
     hand: Vec<(isize, u8)>, film: Option<Film>, /// Écrans rallumés d'un clic pendant ce film.
     woken: Vec<isize>, count_at: Instant, saved_at: Instant, counted: bool, /// Jeu en cours : AyBar a changé le plan d'alimentation.
-    playing: Option<bool>, asked: isize }
-impl Desk { pub fn new() -> Desk { Desk { veils: vec![], hand: vec![], film: None, woken: vec![], count_at: Instant::now(), saved_at: Instant::now(), counted: false, playing: None, asked: 0 } }
+    playing: Option<bool>, asked: isize, /// Win+P répété : l'affichage visé est mis quand Win est relâchée. Confirmation demandée, puis son échéance.
+    picked: bool, ask: bool, sure: Option<Instant> }
+impl Desk { pub fn new() -> Desk { Desk { veils: vec![], hand: vec![], film: None, woken: vec![], count_at: Instant::now(), saved_at: Instant::now(), counted: false, playing: None, asked: 0, picked: false, ask: false, sure: None } }
     /// Une fenêtre en plein écran est au premier plan.
     /// Écran d'un film qui continue pendant qu'on se sert d'un autre écran.
     pub fn beside(&self) -> Option<isize> { self.film.as_ref().filter(|f| wins::fills(f.h) == Some(f.mon) && wins::front_screen() != f.mon).map(|f| f.mon) }
@@ -33,7 +34,8 @@ impl Core {
     pub(super) fn desk_opened(&mut self, p: &Panel) {
         match p {
             Panel::Lighten => crate::sys::worker::light(&self.work, || {}),
-            Panel::Screens => { let _ = self.work.light.send(Light::Read(self.a.screens.iter().map(|s| s.mon).collect())); }
+            Panel::Show => { let d = &self.a.displays; self.a.view = d.now().and_then(|n| d.views().iter().position(|v| *v == n)).unwrap_or(0); self.desk.picked = false; self.display(Do::Read); }
+            Panel::Screens => { self.display(Do::Read); let _ = self.work.light.send(Light::Read(self.a.screens.iter().map(|s| s.mon).collect())); }
             Panel::System => { self.a.lang = devices::keyboard(self.last()); if self.a.audio.name.contains("AirPods") { pods(&self.work); } }
             Panel::Sound => if self.a.audio.name.contains("AirPods") { pods(&self.work); },
             Panel::Time => self.a.use_day = crate::core::usage::today(self.a.now.day, self.a.now.min, self.a.cfg.day_end),
@@ -43,6 +45,7 @@ impl Core {
     /// Dernière fenêtre utilisée : la fenêtre active est peut-être un panneau d'AyBar.
     fn last(&self) -> isize { self.a.recent.iter().rev().find(|h| self.a.wins.iter().any(|w| w.hwnd == **h)).copied().unwrap_or(self.a.active) }
     pub(super) fn desk_second(&mut self, now: Instant) {
+        self.sure_second(now);
         // plein écran : gardé tant que cette fenêtre remplit son écran, même si on clique ailleurs
         if self.desk.film.as_ref().is_some_and(|f| wins::fills(f.h) != Some(f.mon)) { self.desk.film = None; self.desk.woken.clear(); }
         if self.desk.film.is_none() { let h = wins::front(); if let Some(mon) = wins::fills(h) { self.desk.film = Some(Film { h, mon, at: now }); self.desk.woken.clear(); } }
@@ -91,6 +94,76 @@ impl Core {
     pub(super) fn usage_changed(&mut self) { self.desk.counted = true; self.save_usage(); }
     fn save_usage(&mut self) { if std::mem::take(&mut self.desk.counted) { config::write(&usage_file(), &self.a.usage); } self.desk.saved_at = Instant::now(); }
 
+    // ---------- affichage ----------
+    pub(super) fn display(&self, a: Do) { crate::sys::worker::display(&self.work, a); }
+    /// Win+P, sur l'écran de la souris. Ouvert : l'affichage suivant.
+    pub(super) fn show_key(&mut self, bar: usize) {
+        if self.pop.as_ref().is_some_and(|p| p.p == Panel::Show && !p.closing) { if self.a.view_ask.is_none() { self.view_step(1); self.desk.picked = true; } return; }
+        self.show_open(bar);
+    }
+    fn show_open(&mut self, bar: usize) { if let Some(b) = self.bars.get(bar) { let x = (b.screen.left + b.screen.right) / 2; self.open(Panel::Show, x, bar); } }
+    /// Win relâchée : Win+P appuyé plusieurs fois a déjà dit quoi.
+    pub(super) fn show_go(&mut self) { if std::mem::take(&mut self.desk.picked) && self.pop.as_ref().is_some_and(|p| p.p == Panel::Show && !p.closing) { self.display_act("view", self.a.view); } }
+    fn view_step(&mut self, d: i32) { let n = self.a.displays.views().len() as i32; if n > 0 { self.a.view = (self.a.view as i32 + d).rem_euclid(n) as usize; self.dirty(); } }
+    /// Clavier du panneau. Vrai : touche prise.
+    pub(super) fn show_press(&mut self, k: VIRTUAL_KEY) -> bool {
+        if self.pop.as_ref().is_none_or(|p| p.p != Panel::Show || p.tab.is_some()) { return false; }
+        if self.a.view_ask.is_some() { match k { VK_RETURN => self.display_act("keep", 0), VK_ESCAPE => self.display_act("back", 0), _ => return false } return true; }
+        match k {
+            VK_LEFT | VK_UP => self.view_step(-1), VK_RIGHT | VK_DOWN => self.view_step(1), VK_RETURN => self.display_act("view", self.a.view),
+            VIRTUAL_KEY(n @ 0x31..=0x39) => self.display_act("view", n as usize - 0x31), VIRTUAL_KEY(n @ 0x61..=0x69) => self.display_act("view", n as usize - 0x61),
+            _ => return false,
+        }
+        true
+    }
+    fn display_act(&mut self, k: &str, i: usize) {
+        use crate::core::display::View;
+        if k == "keep" { (self.a.view_ask, self.desk.sure) = (None, None); self.close(); return; }
+        if k == "cast" { self.close(); apps::run("ms-settings-connectabledevices:devicediscovery", false); return; }
+        if self.a.showing { return; }
+        let d = &self.a.displays;
+        let key = d.list.get(i).map(|x| x.key);
+        let (a, ask) = match k {
+            "view" => {
+                let Some(v) = d.views().get(i).copied() else { return };
+                if d.now() == Some(v) { self.close(); return; }
+                (match v { View::Extend => Do::Extend, View::Twin => Do::Twin, View::Only(n) => Do::Only(d.list[n].key) }, d.risky(v))
+            }
+            "back" => (Do::Back, false),
+            "main" => { let Some(k) = key else { return }; (Do::Main(k), false) }
+            "hz" => { let Some((k, n)) = key.zip(d.list[i].faster()) else { return }; (Do::Hz(k, n), true) }
+            _ => return,
+        };
+        if k == "view" { self.a.view = i; }
+        (self.a.view_ask, self.desk.sure, self.desk.ask, self.a.showing) = (None, None, ask, true);
+        self.display(a);
+        self.dirty();
+    }
+    pub(super) fn displayed(&mut self, l: crate::core::display::Displays, ok: Option<bool>) {
+        self.a.displays = l;
+        let shown = self.pop.as_ref().is_some_and(|p| p.p == Panel::Show && !p.closing);
+        match ok {
+            // lu pendant un changement : la réponse du changement suit
+            None => { if shown && !self.desk.picked && self.a.view_ask.is_none() && !self.a.showing { let d = &self.a.displays; if self.a.view >= d.views().len() { self.a.view = 0; } } }
+            Some(ok) => {
+                self.a.showing = false;
+                if !ok { self.a.notice = Some(("Affichage inchangé".into(), "Windows l'a refusé".into(), self.a.clock + 8.)); }
+                else if std::mem::take(&mut self.desk.ask) { self.desk.sure = Some(Instant::now() + Duration::from_secs(15)); self.a.view_ask = Some(15); }
+                if shown && self.a.view_ask.is_none() { self.close(); }
+            }
+        }
+        self.dirty();
+    }
+    /// Sans réponse, l'affichage d'avant revient : l'écran choisi est peut-être éteint, ou sur une autre entrée.
+    fn sure_second(&mut self, now: Instant) {
+        let Some(at) = self.desk.sure else { return };
+        if at <= now { self.display_act("back", 0); return; }
+        self.a.view_ask = Some((at - now).as_secs() as u8 + 1);
+        // les écrans viennent de changer : le panneau est parti avec l'ancienne barre
+        if self.screens_at.is_none() && self.pop.as_ref().is_none_or(|p| p.p != Panel::Show) { self.show_open(0); }
+        for p in self.panels() { p.v.dirty = true; }
+    }
+
     /// Met les voiles d'accord avec le choix fait à la main et le film en cours.
     fn veil(&mut self) {
         let auto = if self.a.cfg.film == "noir" { 2 } else { 1 };
@@ -130,6 +203,7 @@ impl Core {
         match a {
             Act::Device(id) => { for l in [&mut self.a.audio.outs, &mut self.a.audio.mics] { if l.iter().any(|d| d.0 == id) { for d in l { d.2 = d.0 == id; } } } let _ = self.work.ask.send(Ask::Device(id)); }
             Act::Veil(mon, mode) => { self.desk.hand.retain(|x| x.0 != mon); if mode > 0 { self.desk.hand.push((mon, mode)); } else { self.desk.woken.push(mon); } self.veil(); }
+            Act::Display(k, i) => self.display_act(k, i),
             Act::VeilAll => {
                 let on = self.a.screens.iter().any(|s| s.veil > 0);
                 self.dim_others(!on);

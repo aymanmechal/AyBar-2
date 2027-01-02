@@ -161,13 +161,19 @@ pub fn screens(ui: &mut Ui, a: &App, c: R) -> f32 {
     let t = ui.t;
     let mut y = back(ui, c, "Écrans", Panel::System, "Retour aux réglages rapides");
     let n = a.screens.len();
+    ui.button(r(c.x, y, c.w, 38.), "Étendre, dupliquer, un seul écran", Some(ic::MONITOR), Kind::Soft, Act::Open(Panel::Show));
+    y += 38. + S2;
     for (i, s) in a.screens.iter().enumerate().take(4) {
         let shade = s.veil == 1;
         // noir : rien à régler ; sinon chaque écran a sa jauge, ou dit pourquoi il n'en a pas
-        let b = r(c.x, y, c.w, 88. + if s.veil == 2 { 0. } else { 36. });
+        let d = a.displays.at(s.at).map(|k| (k, &a.displays.list[k]));
+        // ce qui peut être mieux : plus d'images par seconde, ou un autre écran principal
+        let fast = d.and_then(|(k, d)| d.faster().map(|f| (k, f)));
+        let base = 88. + if s.veil == 2 { 0. } else { 36. };
+        let b = r(c.x, y, c.w, base + if fast.is_some() { 44. } else { 0. } + if s.main || d.is_none() { 0. } else { 38. });
         ui.card(b);
         ui.text(&if s.main { "Écran principal".to_string() } else if n == 2 { "Autre écran".into() } else { format!("Écran {}", i + 1) }, r(b.x + S4, b.y + 10., 200., 22.), Font::Strong, 14., t.ink);
-        ui.c.text(&format!("{} × {}", s.size.0, s.size.1), r(b.right() - 130., b.y + 10., 114., 22.), Font::Text, 12.5, t.muted, Al::R);
+        ui.c.text(&(format!("{} × {}", s.size.0, s.size.1) + &d.filter(|d| d.1.hz > 1).map_or(String::new(), |d| format!(" · {} Hz", d.1.hz))), r(b.right() - 176., b.y + 10., 160., 22.), Font::Text, 12.5, t.muted, Al::R);
         ui.segments(r(b.x + S3, b.y + 40., b.w - 2. * S3, 36.), &format!("veil{i}"), &[("Allumé", None), ("Assombri", None), ("Noir", None)], s.veil as usize, |k| Act::Veil(s.mon, k as u8));
         let g = if shade { Some((ic::MOON, (a.cfg.dim_at(s.at) - 0.1) / 0.85, a.cfg.dim_at(s.at), Sl::Shade(i))) } else { s.light.filter(|_| s.veil == 0).map(|v| (ic::SUN, v, v, Sl::Light(i))) };
         if let Some((icon, v, shown, id)) = g {
@@ -175,6 +181,9 @@ pub fn screens(ui: &mut Ui, a: &App, c: R) -> f32 {
             ui.slider(r(b.x + 46., b.y + 88., b.w - 110., 22.), v, id);
             ui.c.text(&format!("{:.0} %", shown * 100.), r(b.right() - 62., b.y + 88., 48., 22.), Font::Strong, 12., t.ink, Al::R);
         } else if s.veil == 0 { ui.text("Pas de luminosité réglable : choisis « Assombri »", r(b.x + S4, b.y + 86., b.w - 2. * S4, 26.), Font::Text, 12., t.muted); }
+        let mut by = b.y + base;
+        if let Some((k, f)) = fast { ui.button(r(b.x + S3, by, b.w - 2. * S3, 34.), &format!("Passer à {f} Hz : plus fluide"), Some(ic::GAUGE), Kind::Main, Act::Display("hz", k)); by += 44.; }
+        if let Some((k, _)) = d.filter(|_| !s.main) { ui.button(r(b.x + S3, by - 4., b.w - 2. * S3, 34.), "En faire l'écran principal", None, Kind::Ghost, Act::Display("main", k)); }
         y = b.bottom() + S2;
     }
     if a.cfg.film == "assombri" && a.cfg.cinema {

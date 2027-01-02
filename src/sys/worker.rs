@@ -23,6 +23,8 @@ pub enum Msg {
     Launched(crate::core::places::Place, Result<(), bool>), DiscordVol(Option<f32>),
     /// Ménage relu, et ce qui vient d'être fait.
     Tidy(crate::core::tidy::State, String), Big(Vec<crate::core::tidy::Big>), Binned(String, bool), Sort(Option<crate::core::sort::Plan>), Read(Result<String, String>),
+    /// Écrans branchés ; et si le changement demandé est passé.
+    Displays(crate::core::display::Displays, Option<bool>),
     Light(crate::core::light::State), /// Jeu en plein écran reconnu : sa fenêtre.
     Game(isize),
     Arranged(Vec<crate::core::config::Pin>, crate::core::setup::Has),
@@ -182,6 +184,7 @@ pub fn hush(w: &Work) { let o = w.out.clone(); thread(move || o.send(Msg::Hushed
 pub fn unhush(p: String) { thread(move || super::quiet::back(&p)); }
 /// Test de débit.
 pub fn speed(w: &Work) { let o = w.out.clone(); thread(move || super::speed::run(|e| o.send(Msg::Speed(e)))); }
+pub fn display(w: &Work, a: super::display::Do) { let o = w.out.clone(); thread(move || { let (l, ok) = super::display::run(a); o.send(Msg::Displays(l, ok)); }); }
 pub fn play(p: Playlist) { thread(move || super::spotify::play(&p)); }
 pub fn pin_playlist(w: &Work, uri: String) { let o = w.out.clone(); thread(move || o.send(Msg::Playlist(super::spotify::named(uri)))); }
 /// Touche Windows, tant qu'AyBar remplace la barre.

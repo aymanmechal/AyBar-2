@@ -12,6 +12,7 @@ pub mod claude;
 pub mod clip;
 pub mod devices;
 pub mod discord;
+pub mod display;
 pub mod everything;
 pub mod files;
 pub mod foot;

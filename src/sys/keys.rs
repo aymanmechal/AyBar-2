@@ -1,4 +1,4 @@
-//! Touche Windows : seule, elle ouvre Démarrer d'AyBar ; avec un chiffre, l'app de ce rang. Le reste va à Windows.
+//! Touche Windows : seule, elle ouvre Démarrer d'AyBar ; avec un chiffre, l'app de ce rang ; avec P, l'affichage. Le reste va à Windows.
 use std::cell::Cell;
 use std::sync::{atomic::{AtomicBool, AtomicU32, Ordering::SeqCst}, OnceLock};
 use windows::Win32::Foundation::*;
@@ -8,12 +8,14 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Key { Start, /// Rang (0 à 8) ; vrai : nouvelle fenêtre.
-    App(usize, bool), Tray, Clock }
+    App(usize, bool), Tray, Clock, /// Win+P : choisir l'affichage ; encore P : le suivant ; Win relâchée ensuite : c'est choisi.
+    Show, ShowGo }
 #[derive(Clone, Copy, Default)]
 struct Held { win: bool, ctrl: bool, alt: bool, shift: bool }
 #[derive(Clone, Copy, Default)]
 struct Seen { /// Win est enfoncée et rien d'autre n'a été touché.
-    alone: bool, /// Touche gardée par AyBar jusqu'à son relâchement.
+    alone: bool, /// P appuyée depuis que Win est enfoncée.
+    show: bool, /// Touche gardée par AyBar jusqu'à son relâchement.
     eaten: u32 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Do { Pass, Eat, /// Action d'AyBar ; vrai : la touche ne va pas à Windows.
@@ -22,7 +24,8 @@ impl Seen {
     fn step(&mut self, vk: u32, down: bool, h: Held) -> Do {
         if vk == self.eaten && vk != 0 { if !down { self.eaten = 0; } return Do::Eat; }
         if vk == VK_LWIN.0 as u32 || vk == VK_RWIN.0 as u32 {
-            if down { if !h.win { self.alone = !(h.ctrl || h.alt || h.shift); } return Do::Pass; }
+            if down { if !h.win { self.alone = !(h.ctrl || h.alt || h.shift); self.show = false; } return Do::Pass; }
+            if std::mem::take(&mut self.show) { return Do::Run(Key::ShowGo, false); }
             return if std::mem::take(&mut self.alone) { Do::Run(Key::Start, false) } else { Do::Pass };
         }
         if !down { return Do::Pass; }
@@ -32,6 +35,7 @@ impl Seen {
             (0x31..=0x39, false, new) => Key::App(vk as usize - 0x31, new),
             (0x53 | 0x51, false, false) => Key::Start, // S, Q : recherche de Windows
             (0x42, false, false) => Key::Tray,
+            (0x50, false, false) => { self.show = true; Key::Show }
             (0x44, true, false) => Key::Clock,
             _ => return Do::Pass,
         };
@@ -44,7 +48,7 @@ const MINE: usize = 0xA7BA;
 static OUT: OnceLock<Box<dyn Fn(Key) + Send + Sync>> = OnceLock::new();
 static THREAD: AtomicU32 = AtomicU32::new(0);
 static ON: AtomicBool = AtomicBool::new(false);
-thread_local!(static SEEN: Cell<Seen> = const { Cell::new(Seen { alone: false, eaten: 0 }) });
+thread_local!(static SEEN: Cell<Seen> = const { Cell::new(Seen { alone: false, show: false, eaten: 0 }) });
 
 /// Touche non attribuée : après elle, Windows n'ouvre pas son menu au relâchement de Win.
 fn mask() {
@@ -117,6 +121,11 @@ mod tests {
         s.step(W, true, no);
         assert_eq!(s.step(0x53, true, Held { shift: true, ..win }), Do::Pass, "Win+Maj+S : capture de Windows");
         assert_eq!(s.step(0x44, true, Held { alt: true, ..win }), Do::Run(Key::Clock, true));
+        s = Seen::default();
+        s.step(W, true, no);
+        assert_eq!((s.step(0x50, true, win), s.step(0x50, true, win), s.step(0x50, false, win), s.step(0x50, true, win), s.step(0x50, false, win), s.step(W, false, win)), (Do::Run(Key::Show, true), Do::Eat, Do::Eat, Do::Run(Key::Show, true), Do::Eat, Do::Run(Key::ShowGo, false)), "Win+P deux fois, puis relâchée");
+        s.step(W, true, no);
+        assert_eq!(s.step(W, false, win), Do::Run(Key::Start, false), "le Win+P d'avant est oublié");
         s = Seen::default();
         s.step(W, true, Held { ctrl: true, ..no });
         assert_eq!(s.step(W, false, Held { ctrl: true, ..win }), Do::Pass);

@@ -51,7 +51,8 @@ pub struct Core {
     settled: bool,
 }
 /// Réglages et panneaux qu'on trouve depuis Démarrer : nom, autres mots, où ça mène.
-const PLACES: [(&str, &str, Act); 26] = [
+const PLACES: [(&str, &str, Act); 27] = [
+    ("Dupliquer ou étendre les écrans", "projeter télé second écran affichage win p principal", Act::Open(Panel::Show)),
     ("Couleur et thème d'AyBar", "sombre clair accent taille effets résumé matin", Act::Tab(0)), ("Cacher mes infos perso en direct", "obs stream live twitch privé", Act::Tab(0)), ("Tuiles de la barre", "widgets écran", Act::Tab(1)), ("Comportement de la barre", "démarrage mise à jour sauvegarde ville", Act::Tab(2)),
     ("Pastilles de Discord", "notifications messages", Act::Open(Panel::DiscordSet)), ("Où s'ouvrent les apps", "fenêtres place écran", Act::Open(Panel::Places)), ("Alléger ce PC", "démarrage lent jeu", Act::Open(Panel::Lighten)),
     ("Ménage", "ranger nettoyer corbeille", Act::Open(Panel::Tidy)), ("Luminosité des écrans", "cinéma", Act::Open(Panel::Screens)), ("Bluetooth", "casque manette", Act::Open(Panel::Bluetooth)),
@@ -123,6 +124,7 @@ impl Core {
         c.profile_start();
         c.rewatch();
         c.screens();
+        c.display(crate::sys::display::Do::Read);
         c.stuck_back();
         Ok(c)
     }
@@ -219,6 +221,7 @@ impl Core {
         unsafe { let _ = GetCursorPos(&mut m); }
         let i = self.bars.iter().position(|b| m.x >= b.screen.left && m.x < b.screen.right && m.y >= b.screen.top && m.y < b.screen.bottom).unwrap_or(0);
         let act = match k {
+            Key::Show => { self.show_key(i); return; } Key::ShowGo => { self.show_go(); return; }
             Key::Start => Act::Open(Panel::Start), Key::Tray => Act::Open(Panel::System), Key::Clock => Act::Open(Panel::Agenda),
             Key::App(n, new) => match self.a.slots.get(n) {
                 Some(Slot::App { key, .. }) => { let key = key.clone(); self.close(); if new { self.launch(&key) } else { self.app(&key) } return; }
@@ -284,6 +287,7 @@ impl Core {
             let same = |c: &Self| c.bars.iter().map(|b| (b.screen, b.v.scale)).collect::<Vec<_>>();
             let was = same(self);
             self.screens();
+            self.display(crate::sys::display::Do::Read);
             if same(self) != was { self.park(); self.pop = None; }
         }
         if due(&mut self.wins_at) {
@@ -368,6 +372,7 @@ impl Core {
         let img = |x: Option<(u32, u32, Vec<u8>)>| x.map(|(w, h, p)| Img::new(w, h, p));
         match m {
             Msg::Recents(l) => a.recents = l,
+            Msg::Displays(l, ok) => self.displayed(l, ok),
             Msg::Speed(e) => self.speed(e),
             Msg::Chat(e) => self.chat(e),
             Msg::Login(ok) => self.logged(ok),
@@ -1036,6 +1041,7 @@ impl Core {
         if self.pop.as_ref().is_none_or(|p| p.closing) { return; }
         let n = if self.a.focus == Some(Field::Search) { self.a.found.len() } else { 0 };
         if VIRTUAL_KEY(k) == VK_TAB { self.tab(!shift); return; }
+        if self.show_press(VIRTUAL_KEY(k)) { return; }
         match VIRTUAL_KEY(k) {
             VK_RETURN if self.pop.as_ref().is_some_and(|p| p.tab.is_some()) => { self.tab_go(); return; }
             VK_ESCAPE => { if matches!(self.a.focus, Some(Field::Name | Field::City)) { (self.a.focus, self.a.editing) = (None, false); self.dirty(); } else if self.a.focus == Some(Field::Search) && !self.a.search.text.is_empty() { self.a.search.clear(); self.typed(); } else { self.close(); } return; }

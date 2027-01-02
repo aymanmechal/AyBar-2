@@ -131,6 +131,25 @@ light = lambda: ImageGrab.grab((B[0] + 200, B[3] - 260, B[2] - 200, B[3] - 120),
 def deck(): click(has(A, 'Open(Deck)')); click(until(lambda: has(A, 'Deck("e1")', 'panneau'), 5))
 deck(); check('espace : second écran noir', until(lambda: light() < 8, 6), (was, light())); check('espace : panneau épinglé dessus', until(lambda: on(B, 'epingle'), 4)); time.sleep(0.8); shot('20-espace')
 deck(); check('espace quitté : écran et panneau rendus', until(lambda: abs(light() - was) < 6 and not zones('epingle'), 6), (was, light(), zones('epingle')[:3])); time.sleep(0.6)
+# Win+P : un seul écran et retour, dupliquer, étendre ; sans passer par le panneau de Windows
+def winp(n=1):
+    u.keybd_event(91, 0, 0, 0)
+    for _ in range(n): u.keybd_event(80, 0, 0, 0); time.sleep(0.05); u.keybd_event(80, 0, 2, 0); time.sleep(0.25)
+    u.keybd_event(91, 0, 2, 0); time.sleep(0.9)
+def views(): return [z for z in zones('panneau') if z[0].startswith('Display("view"')]
+def press(k): u.keybd_event(k, 0, 0, 0); time.sleep(0.05); u.keybd_event(k, 0, 2, 0)
+u.SetCursorPos((A[0] + A[2]) // 2, (A[1] + A[3]) // 2); winp(); check('Win+P : le panneau d\'AyBar', until(lambda: len(views()) == 4, 4), zones('panneau')[:6]); shot('21-win-p')
+press(27); check('Win+P : Échap ferme', until(lambda: not views(), 4)); time.sleep(0.5)
+winp(3); check('Win+P trois fois puis relâchée : un seul écran', until(lambda: len(screens()) == 1, 12), screens()); time.sleep(2.5); shot('22-un-ecran')
+winp(); until(views, 4); press(0x31); check('un seul écran, puis 1 : étendre', until(lambda: len(screens()) == 2, 12), screens())
+check('étendre : les deux barres reviennent', until(lambda: has(A, 'Open(Start)') and has(B, 'Open(Start)'), 12), (screens(), zones('barre')[:4])); time.sleep(2)
+winp(); until(views, 4); press(0x32); check('dupliquer', until(lambda: len(screens()) == 1, 12), screens()); time.sleep(2.5); shot('23-dupliquer')
+winp(); until(views, 4); press(0x31); check('dupliquer, puis étendre', until(lambda: len(screens()) == 2, 12), screens()); time.sleep(2.5)
+# écran éteint choisi : il faut confirmer, sinon tout revient
+winp(); until(views, 4); press(0x33); until(lambda: len(screens()) == 1, 12); time.sleep(2.5); winp(); until(views, 4); press(0x34)
+check('écran éteint choisi : confirmation demandée', until(lambda: any(z[0].startswith('Display("keep"') for z in zones('panneau')), 12), zones('panneau')[:6]); shot('24-confirmer')
+check('sans réponse, le panneau part et l\'affichage revient', until(lambda: not any(z[0].startswith('Display("keep"') for z in zones('panneau')), 25), zones('panneau')[:6]); time.sleep(3)
+winp(); until(views, 4); press(0x31); check('fin : deux écrans, deux barres', until(lambda: len(screens()) == 2 and has(A, 'Open(Start)') and has(B, 'Open(Start)'), 15), (screens(), zones('barre')[:4])); time.sleep(2)
 # réglages : le second écran garde sa barre
 u.SetCursorPos((B[0] + B[2]) // 2, (B[1] + B[3]) // 2); u.keybd_event(91, 0, 0, 0); u.keybd_event(91, 0, 2, 0); time.sleep(1.2); shot('04-touche-windows')
 pan = zones('panneau'); check('touche Windows : sur l\'écran de la souris', pan and all(inside(z, B) for z in pan), pan[:4])

@@ -318,6 +318,21 @@ pub fn run(dir: &Path, real: bool) -> Result<()> {
         s.panel(&format!("{mode}-chat"), &mut a, Panel::Chat, None);
         s.panel(&format!("{mode}-son"), &mut a, Panel::Sound, None);
         a.audio.name = name;
+        {
+            use crate::core::display::{Display, Displays};
+            let d = |i: u32, name: &str, link, on, x, hz, best| Display { key: (0, i), name: name.into(), link, on, main: x == 0, at: (x, 0), size: (1920, 1080), hz, best };
+            a.displays = Displays { list: vec![d(1, "DELL S2721DGF", "DisplayPort", true, 0, 60, 165), d(2, "LG ULTRAGEAR", "HDMI", true, -1920, 60, 60)], twin: false };
+            a.view = 1;
+            s.panel(&format!("{mode}-affichage"), &mut a, Panel::Show, None);
+            a.view_ask = Some(12);
+            s.panel(&format!("{mode}-affichage-sur"), &mut a, Panel::Show, None);
+            a.view_ask = None;
+            a.displays.list.push(d(3, "SAMSUNG TV", "HDMI", false, 0, 0, 0));
+            s.panel(&format!("{mode}-affichage-trois"), &mut a, Panel::Show, None);
+            let l = std::mem::take(&mut a.displays);
+            s.panel(&format!("{mode}-affichage-seul"), &mut a, Panel::Show, None);
+            a.displays = l;
+        }
         s.panel(&format!("{mode}-ecrans"), &mut a, Panel::Screens, None);
         let l = a.screens[0].light.take();
         s.panel(&format!("{mode}-ecrans-muet"), &mut a, Panel::Screens, None);
