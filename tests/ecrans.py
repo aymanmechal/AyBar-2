@@ -151,7 +151,11 @@ press(27); check('Win+P : Échap ferme', until(lambda: not views(), 4)); time.sl
 winp(3); check('Win+P trois fois puis relâchée : un seul écran', until(lambda: len(screens()) == 1, 12), screens()); time.sleep(2.5); shot('22-un-ecran')
 winp(); until(views, 4); press(0x31); check('un seul écran, puis 1 : étendre', until(lambda: len(screens()) == 2, 12), screens())
 check('étendre : les deux barres reviennent', until(lambda: has(A, 'Open(Start)') and has(B, 'Open(Start)'), 12), (screens(), zones('barre')[:4])); time.sleep(2)
-winp(); until(views, 4); press(0x32); check('dupliquer', until(lambda: len(screens()) == 1, 12), screens()); time.sleep(2.5); shot('23-dupliquer')
+winp(); until(views, 4); press(0x32); no = lambda: any('NoticeOff' in z[0] for z in on(A)); until(lambda: len(screens()) == 1 or no(), 12); twin = len(screens()) == 1
+if not twin:  # deux pilotes différents ici : Windows lui-même y arrive-t-il ?
+    check('dupliquer refusé : AyBar le dit', no(), on(A)[:8]); shot('23-refus')
+    subprocess.run(['DisplaySwitch.exe', '/clone']); twin = not until(lambda: len(screens()) == 1, 10); print('dupliquer : Windows aussi refuse ici' if twin else 'dupliquer : Windows y arrive, pas AyBar')
+check('dupliquer, comme Windows', twin, screens()); time.sleep(2.5); shot('23-dupliquer')
 winp(); until(views, 4); press(0x31); check('dupliquer, puis étendre', until(lambda: len(screens()) == 2, 12), screens()); time.sleep(2.5)
 # écran éteint choisi : il faut confirmer, sinon tout revient
 winp(); until(views, 4); press(0x33); until(lambda: len(screens()) == 1, 12); time.sleep(2.5); before = gdi(); winp(); until(views, 4); press(0x34)

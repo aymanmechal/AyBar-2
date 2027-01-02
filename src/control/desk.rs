@@ -148,7 +148,7 @@ impl Core {
             None => { if shown && !self.desk.picked && self.a.view_ask.is_none() && !self.a.showing { let d = &self.a.displays; if self.a.view >= d.views().len() { self.a.view = 0; } } }
             Some(ok) => {
                 self.a.showing = false;
-                if !ok { self.a.notice = Some(("Affichage inchangé".into(), "Windows l'a refusé".into(), self.a.clock + 8.)); }
+                if !ok { let twin = self.a.displays.views().get(self.a.view) == Some(&crate::core::display::View::Twin); self.a.notice = Some(("Affichage inchangé".into(), if twin { "Ces écrans ne peuvent pas montrer la même image" } else { "Windows l'a refusé" }.into(), self.a.clock + 8.)); }
                 else if std::mem::take(&mut self.desk.ask) { self.desk.sure = Some(Instant::now() + Duration::from_secs(15)); self.a.view_ask = Some(15); }
                 if shown && self.a.view_ask.is_none() { self.close(); }
             }
